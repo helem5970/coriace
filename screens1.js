@@ -85,7 +85,7 @@
     const footToday = T.kind === "foot";
 
     return html`<div class="screen">
-      <${window.SC5.Stories} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/>
+      <${window.SC5.Stories} st=${st} date=${date} go=${go} openWorkout=${openWorkout} checks=${{ def: checksDef, isOn, toggle: k => S.setDay(date, d => { d.checks[k] = !isOn(k); }) }}/>
       <section class="hero">
         <div class="hero-l">
           <p class="kick">${B.fmtLong(date)}</p>
