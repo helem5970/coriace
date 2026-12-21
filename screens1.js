@@ -1,0 +1,512 @@
+/* Écrans : tableau de bord, musculation (fiches, séance guidée), football & cardio */
+(function () {
+  const { useState, useEffect, useMemo, useRef } = React;
+  const { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Stat, Empty, Note } = window.UI;
+  const B = window.BP, V = window.BPV, S = window.BPStore;
+
+  // ---------- Aides partagées ----------
+  const latest = (measures, field, date) => {
+    const l = measures.list.filter(m => m[field] != null && (!date || m.date <= date)).sort((a, b) => a.date < b.date ? -1 : 1);
+    return l.length ? l[l.length - 1] : null;
+  };
+  const schedFor = (core, type) => core.schedule[type] || {};
+  const beep = (() => { let ctx = null; return { arm() { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { } }, play() { try { if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.25, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.5); } catch (e) { } } }; })();
+
+  const autoChecks = (day, core, date) => {
+    const v = (day.food || []).filter(i => i.validated);
+    const slot = s => v.some(i => i.meal === s);
+    const type = B.dayType(date, core);
+    const sl = B.sleepDur(day.sleep);
+    const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes));
+    return {
+      pdj: slot("pdj"), dej: slot("dej"), col: slot("col") || slot("col2"), din: slot("din"),
+      sport: trained || (["recup", "repos"].includes(type) ? null : false),
+      crea: day.creatine && day.creatine.taken ? true : B.creatineTotal(day, core).g > 0 ? true : false,
+      water: day.water >= core.goals.water,
+      steps: B.num(day.steps) != null && B.num(day.steps) >= core.goals.steps,
+      sleep: sl != null && sl >= core.goals.sleepMin * 60
+    };
+  };
+
+
+  // Glisser vers le haut / le bas entre les exercices (façon stories verticales).
+  // Le geste ne change d'exercice qu'une fois en bas (suivant) ou en haut (précédent) du contenu, pour ne pas gêner le défilement.
+  function SwipeBody({ idx, canPrev, canNext, onPrev, onNext, nextName, children }) {
+    const ref = useRef(null), g = useRef(null), dir = useRef(0);
+    const [pull, setPull] = useState(0);
+    const [anim, setAnim] = useState("");
+    const prevIdx = useRef(idx);
+    useEffect(() => { if (prevIdx.current !== idx) { setAnim(idx > prevIdx.current ? "sw-up" : "sw-down"); prevIdx.current = idx; if (ref.current) ref.current.scrollTop = 0; const t = setTimeout(() => setAnim(""), 380); return () => clearTimeout(t); } }, [idx]);
+    const TH = 80;
+    const start = ev => {
+      if (ev.touches.length !== 1 || ev.target.closest("input,select,textarea,video")) { g.current = null; return; }
+      const el = ref.current;
+      g.current = { y: ev.touches[0].clientY, x: ev.touches[0].clientX, bottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 4, top: el.scrollTop <= 2 };
+    };
+    const move = ev => {
+      const s = g.current; if (!s) return;
+      const dy = ev.touches[0].clientY - s.y, dx = ev.touches[0].clientX - s.x;
+      if (Math.abs(dx) > Math.abs(dy)) return;
+      if (dy < 0 && s.bottom && canNext) { dir.current = 1; setPull(Math.min(-dy, 160)); }
+      else if (dy > 0 && s.top && canPrev) { dir.current = -1; setPull(Math.min(dy, 160)); }
+      else if (pull) setPull(0);
+    };
+    const end = () => { if (pull >= TH) (dir.current > 0 ? onNext : onPrev)(); setPull(0); g.current = null; };
+    const off = pull ? (dir.current > 0 ? -1 : 1) * pull * 0.45 : 0;
+    return html`<div class=${"wo-b " + anim} ref=${ref} onTouchStart=${start} onTouchMove=${move} onTouchEnd=${end} onTouchCancel=${end}>
+      ${pull && dir.current < 0 ? html`<div class=${"sw-hint top" + (pull >= TH ? " go" : "")}><${Icon} n="up" s=${16}/> ${pull >= TH ? "Lâche pour revenir" : "Exercice précédent"}</div>` : null}
+      <div class="sw-in" style=${{ transform: off ? "translateY(" + off + "px)" : "", transition: pull ? "none" : "transform .25s ease" }}>${children}
+        ${canNext ? html`<div class=${"sw-hint" + (pull >= TH && dir.current > 0 ? " go" : "")}><${Icon} n="up" s=${16}/> ${pull >= TH && dir.current > 0 ? "Lâche pour passer à : " + nextName : "Glisse vers le haut : " + nextName}</div>` : null}</div>
+    </div>`;
+  }
+
+  // ---------- Tableau de bord ----------
+  function Dashboard({ st, date, go, openWorkout }) {
+    const { core, measures, days } = st;
+    const day = days[date] || B.emptyDay(date);
+    const pd = B.progDay(date), started = pd >= 1, ended = pd > B.total();
+    const type = B.dayType(date, core), T = B.DAY_TYPES[type];
+    const en = B.energy(day, core, measures);
+    const g = core.goals, c = en.consumed;
+    const wM = latest(measures, "weight", date), fM = latest(measures, "fat", date), mM = latest(measures, "muscle", date);
+    const sl = B.sleepDur(day.sleep);
+    const pct = B.clamp(pd / B.total() * 100, 0, 100);
+    const ac = autoChecks(day, core, date);
+    const sched = schedFor(core, type);
+    const [showEnergy, setShowEnergy] = useState(false);
+    const checksDef = [["pdj", "Petit-déjeuner"], ["dej", "Déjeuner"], ["col", "Collation"], ["din", "Dîner"], ["sport", T.kind === "muscu" ? "Musculation" : T.kind === "foot" ? "Football" : T.kind === "cardio" ? "Cardio (facultatif)" : "Récupération active"], ["crea", "Créatine (si utilisée)"], ["water", "Hydratation " + (g.water / 1000).toLocaleString("fr-FR") + " L"], ["steps", "Objectif de pas"], ["sleep", "Sommeil ≥ " + g.sleepMin + " h"]];
+    const isOn = k => day.checks[k] != null ? day.checks[k] : !!ac[k];
+    const doneCount = checksDef.filter(([k]) => isOn(k)).length;
+    const active = day.active;
+    // 7 derniers jours : calories validées
+    const last7 = Array.from({ length: 7 }, (_, i) => B.addDays(date, i - 6)).map(d => { const dd = days[d]; const k = dd ? B.consumed(dd).kcal : 0; const has = dd && dd.food.some(x => x.validated); return { x: B.fmtDM(d).slice(0, 2), v: has ? k : null, color: has ? (k > g.kcal * 1.1 ? "var(--blue)" : "var(--acc)") : null }; });
+    const wSeries = measures.list.filter(m => m.weight != null).sort((a, b) => a.date < b.date ? -1 : 1).slice(-14);
+    const dColor = en.incomplete.length ? "var(--gray)" : B.deficitColor(en.deficit);
+    const footToday = T.kind === "foot";
+
+    return html`<div class="screen">
+      <${window.SC5.Stories} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/>
+      <section class="hero">
+        <div class="hero-l">
+          <p class="kick">${B.fmtLong(date)}</p>
+          <h1>${!started ? "Début dans " + (1 - pd) + " jour" + (1 - pd > 1 ? "s" : "") : ended ? "Programme terminé" : "Jour " + pd + " sur " + B.total()}</h1>
+          <p class="sub">${started && !ended ? "Semaine " + B.weekOf(date) + " sur " + B.weeks() + " · " : B.fmtLong(B.START) + " → " + B.fmtLong(B.END) + " · "}${T.long}</p>
+          <div class="hero-train">
+            <div><span class=${"tag t-" + type}>${T.label}</span>
+              <p>${T.kind === "muscu" ? "Séance prévue" + (sched.training ? " à " + sched.training : " — horaire à définir") + " · objectif " + B.sessionTarget() + " min" : T.kind === "foot" ? "Football" + (sched.foot ? " à " + sched.foot : " — horaire à définir") : T.kind === "cardio" ? (core.plan && core.plan.cardio ? core.plan.cardio.txt : "Marche inclinée ou elliptique 30–40 min si récupération suffisante") : "Marche, mobilité, sommeil"}</p></div>
+            ${active ? html`<button class="btn" onClick=${() => openWorkout(active.type)}><${Icon} n="play" s=${16}/> Reprendre la séance</button>` :
+              T.kind === "muscu" ? html`<button class="btn" onClick=${() => openWorkout(type)}><${Icon} n="play" s=${16}/> Commencer ma séance</button>` :
+              footToday ? html`<button class="btn" onClick=${() => go("training", "foot")}><${Icon} n="ball" s=${16}/> Saisir le football</button>` :
+              T.kind === "cardio" ? html`<button class="btn ghost" onClick=${() => go("training", "foot")}>Saisir le cardio</button>` : null}
+          </div>
+        </div>
+        <${Ring} value=${pct} max=${100} size=${132} stroke=${12}><b class="big">${Math.round(pct)}<small>%</small></b><small>du programme</small><//>
+      </section>
+
+      <div class="grid g3">
+        <div class="card">
+          <h4>Poids</h4>
+          <div class="kpi"><b>${wM ? B.r1(wM.weight) : "—"}</b><small>kg</small></div>
+          <p class="muted">${wM ? "Mesure du " + B.fmtShort(wM.date) : "Aucune mesure"} · objectif ${B.r1(g.targetMin)}–${B.r1(g.targetMax)} kg</p>
+          ${wM ? html`<${Bar} value=${Math.max(0, (core.profile.weight || wM.weight) - wM.weight)} max=${(core.profile.weight || wM.weight) - (g.targetMin + g.targetMax) / 2}/>` : null}
+          <div class="mini2"><${Stat} k="Masse grasse" v=${fM ? B.r1(fM.fat) : "—"} u=" %"/><${Stat} k="Masse musculaire" v=${mM ? B.r1(mM.muscle) : "—"} u=" kg"/></div>
+          <button class="link" onClick=${() => go("progress")}>Ajouter une mesure</button>
+        </div>
+        <div class="card">
+          <h4>Calories</h4>
+          <div class="row center gap">
+            <${Ring} value=${c.kcal} max=${g.kcal} size=${118} over="var(--blue)"><b>${B.r0(c.kcal)}</b><small>/ ${B.r0(g.kcal)} kcal</small><//>
+            <div class="stack-s">
+              <${Stat} k="Restantes" v=${B.r0(g.kcal - c.kcal)} u=" kcal"/>
+              <${Stat} k="Dépense estimée" v=${B.r0(en.low) + "–" + B.r0(en.high)} u=" kcal"/>
+              <${Stat} k=${en.deficit >= 0 ? "Déficit estimé" : "Surplus estimé"} v=${en.incomplete.length ? "—" : B.r0(Math.abs(en.deficit))} u=${en.incomplete.length ? "" : " kcal"} color=${dColor}/>
+            </div>
+          </div>
+          ${en.incomplete.length ? html`<p class="chip warn">Estimation incomplète : ${en.incomplete.join(", ")}</p>` : html`<p class="chip" style=${{ color: dColor }}>${B.deficitLabel(en.deficit)}</p>`}
+          <button class="link" onClick=${() => setShowEnergy(true)}>Détail de la dépense</button>
+        </div>
+        <div class="card">
+          <h4>Macros validées</h4>
+          <${MacroRow} label="Protéines" v=${c.p} goal=${g.p} color="var(--acc)"/>
+          <${MacroRow} label="Glucides" v=${c.g} goal=${g.g} color="#00d1ff"/>
+          <${MacroRow} label="Lipides" v=${c.l} goal=${g.l} color="#ffb347"/>
+          <${MacroRow} label="Fibres" v=${c.f} goal=${g.f} color="#c38bff"/>
+        </div>
+      </div>
+
+      <div class="grid g3">
+        <${WaterCard} day=${day} date=${date} goal=${g.water}/>
+        <div class="card">
+          <h4>Pas</h4>
+          <div class="row center gap">
+            <${Ring} value=${B.num(day.steps) || 0} max=${g.steps} size=${104} stroke=${10}><b>${day.steps != null ? B.r0(day.steps) : "—"}</b><small>/ ${B.r0(g.steps)}</small><//>
+            <div class="grow"><${NumField} id="steps" label="Pas du jour" value=${day.steps} min=${0} max=${80000} onChange=${v => S.setDay(date, d => { d.steps = v; })}/></div>
+          </div>
+        </div>
+        <div class="card">
+          <h4>Sommeil (nuit précédente)</h4>
+          <div class="row center gap">
+            <${Ring} value=${sl || 0} max=${g.sleepMax * 60} size=${104} stroke=${10} color=${sl != null && sl < g.sleepMin * 60 ? "var(--orange)" : "var(--acc)"}><b>${sl != null ? B.hm(sl) : "—"}</b><small>cible ${g.sleepMin}–${g.sleepMax} h</small><//>
+            <div class="grow"><p class="muted">${day.sleep && day.sleep.quality != null ? "Qualité " + day.sleep.quality + "/10" : "Non renseigné"}</p><button class="btn ghost sm" onClick=${() => go("sleep")}>Renseigner</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g2">
+        <div class="card">
+          <div class="row between"><h4>Ma journée</h4><span class="pill">${doneCount}/${checksDef.length}</span></div>
+          <div class="checks">${checksDef.map(([k, l]) => html`<${Check} key=${k} on=${isOn(k)} label=${l} auto=${day.checks[k] == null && ac[k]} onClick=${() => S.setDay(date, d => { d.checks[k] = !isOn(k); })}/>`)}</div>
+          <p class="muted small">Les cases se cochent seules quand les données sont saisies ; tu peux toujours les modifier à la main.</p>
+        </div>
+        <div class="card">
+          <h4>Calories validées — 7 derniers jours</h4>
+          <${BarChart} data=${last7} band=${[g.kcal * 0.9, g.kcal * 1.1]} empty="Aucun repas validé cette semaine."/>
+          <h4 style=${{ marginTop: 14 }}>Poids — dernières mesures</h4>
+          <${LineChart} h=${130} xs=${wSeries.map(m => B.fmtDM(m.date))} series=${[{ pts: wSeries.map((m, i) => [i, m.weight]), color: "var(--acc)" }]} band=${[g.targetMin, g.targetMax]} empty="Aucune pesée."/>
+        </div>
+      </div>
+      ${showEnergy ? html`<${EnergySheet} en=${en} core=${core} day=${day} onClose=${() => setShowEnergy(false)}/>` : null}
+    </div>`;
+  }
+
+  function WaterCard({ day, date, goal }) {
+    const add = ml => S.setDay(date, d => { d.water = Math.max(0, (d.water || 0) + ml); });
+    return html`<div class="card">
+      <h4>Hydratation</h4>
+      <div class="row center gap">
+        <${Ring} value=${day.water || 0} max=${goal} size=${104} stroke=${10} color="#00d1ff"><b>${((day.water || 0) / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} L</b><small>/ ${(goal / 1000).toLocaleString("fr-FR")} L</small><//>
+        <div class="water-b">
+          ${[250, 500, 750].map(ml => html`<button key=${ml} class="btn sm" onClick=${() => add(ml)}>+ ${ml} ml</button>`)}
+          <button class="btn ghost sm" onClick=${() => add(-250)} disabled=${!day.water}>− 250 ml</button>
+        </div>
+      </div>
+      <p class="muted small">Repère indicatif 2–2,5 L de boissons ; ajoute 400–800 ml par heure de sport selon la transpiration.</p>
+    </div>`;
+  }
+
+  function EnergySheet({ en, core, day, onClose }) {
+    return html`<${Sheet} title="Dépense énergétique estimée" onClose=${onClose}>
+      <div class="grid g2 tight">
+        <${Stat} k="Métabolisme de base (Mifflin-St Jeor)" v=${B.r0(en.bmr)} u=" kcal" sub=${"Poids de référence " + B.r1(en.w) + " kg"}/>
+        <${Stat} k="Dépense totale estimée" v=${B.r0(en.tdee)} u=" kcal" sub=${"Fourchette " + B.r0(en.low) + "–" + B.r0(en.high)}/>
+        <${Stat} k="Calories consommées (validées)" v=${B.r0(en.consumed.kcal)} u=" kcal"/>
+        <${Stat} k="Écart" v=${en.incomplete.length ? "incomplet" : (en.deficit >= 0 ? "−" : "+") + B.r0(Math.abs(en.deficit))} u=${en.incomplete.length ? "" : " kcal"} color=${B.deficitColor(en.deficit)}/>
+      </div>
+      <h4>Décomposition (${en.method === "factor" ? "méthode facteur d'activité" : "méthode base + activités"})</h4>
+      <ul class="list">${en.parts.map((p, i) => html`<li key=${i}><span>${p.label}</span><b>${B.r0(p.v)} kcal${p.range ? html` <small>(${B.r0(p.range[0])}–${B.r0(p.range[1])})</small>` : null}</b></li>`)}</ul>
+      ${en.method === "factor" && en.acts.length ? html`<${Note}>Avec la méthode « facteur d'activité », le sport est déjà inclus dans le facteur : les séances saisies ne sont pas ajoutées (pas de double comptage).<//>` : null}
+      ${B.num(day.watchKcal) != null ? html`<${Note}>Les calories actives de ta montre remplacent l'estimation des pas et des activités pour ce jour.<//>` : null}
+      <${NumField} id="watch" label="Calories actives de ma montre (facultatif)" unit="kcal" value=${day.watchKcal} min=${0} max=${4000} onChange=${v => S.setDay(day.date, d => { d.watchKcal = v; })}/>
+      <p class="muted small">Formule : MB = 10 × poids + 6,25 × taille − 5 × âge + 5. Sport : MET × 3,5 × poids / 200 × minutes, en comptant MET − 1 au-dessus du repos. Ce sont des estimations : le déficit ne se traduit pas en une quantité certaine de graisse perdue.</p>
+    <//>`;
+  }
+
+  // ---------- Musculation ----------
+  function Training({ st, date, sub, setSub, openWorkout }) {
+    const { core, days } = st;
+    const legacy = B.isLegacy(core);
+    const opts = legacy ? [["push", "Lundi · PUSH"], ["pull", "Mardi · PULL"], ["legs", "Jeudi · LEGS"]]
+      : [1, 2, 3, 4, 5, 6, 0].map(d => [core.plan.week[d], d]).filter(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu").reduce((acc, [t, d]) => { const o = acc.find(x => x[0] === t); if (o) o[1] = o[1].replace(" · ", " + " + B.WD[d].slice(0, 3) + " · "); else acc.push([t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1, 3) + " · " + B.DAY_TYPES[t].label]); return acc; }, []);
+    const [dayT0, setDayT] = useState(opts.some(o => o[0] === B.dayType(date, core)) ? B.dayType(date, core) : (opts[0] || ["push"])[0]);
+    const dayT = opts.some(o => o[0] === dayT0) ? dayT0 : (opts[0] || ["push"])[0];
+    const [sheet, setSheet] = useState(null);
+    const plan = B.planSets(dayT, !!core.express[dayT]);
+    const full = B.planSets(dayT, false);
+    const groups = [];
+    plan.list.forEach(e => { let g = groups.find(x => x.name === e.group); if (!g) groups.push(g = { name: e.group, ex: [] }); g.ex.push(e); });
+    const totalSets = plan.list.reduce((a, e) => a + plan.sets[e.id], 0);
+    const sched = schedFor(core, dayT);
+    return html`<div class="screen">
+      <div class="row between wrap"><h2>Musculation</h2><${Seg} value=${sub || "plan"} onChange=${setSub} options=${[["plan", "Séances"], ["week", "Semaine"], ["foot", "Football & cardio"], ["hist", "Historique"]]}/></div>
+      ${(sub || "plan") === "plan" ? html`
+        <${Seg} value=${dayT} onChange=${setDayT} options=${opts}/>
+        <div class="card hero-card">
+          <div class="row between wrap gap">
+            <div><h3>${B.DAY_TYPES[dayT].long}</h3>
+              <p class="muted">${totalSets} séries · durée estimée ${Math.round(plan.minutes)} min (échauffement 5 min et récupérations compris)${sched.training ? " · prévue à " + sched.training : ""}</p></div>
+            <button class="btn" onClick=${() => openWorkout(dayT)}><${Icon} n="play" s=${16}/> Commencer ma séance</button>
+          </div>
+          ${full.minutes > B.expressCap() ? html`<div class="express"><${Check} on=${!!core.express[dayT]} onClick=${() => S.setCore(c => { c.express[dayT] = !c.express[dayT]; })} label=${"Version express ≤ " + B.expressCap() + " min"} sub=${"La séance complète est estimée à " + Math.round(full.minutes) + " min : la version express retire des séries d'isolation, sans toucher aux repos ni aux exercices de base."}/></div>` : html`<p class="muted small">La séance complète tient dans l'objectif de ${B.sessionTarget()} minutes.</p>`}
+          ${legacy && dayT === "legs" ? html`<${Note} kind="warn">Amplitude sans douleur sur les exercices de jambes. Douleur importante ou qui augmente : on arrête l'exercice.<//>` : null}
+        </div>
+        ${groups.map(g => html`<div key=${g.name} class="card"><h4>${g.name}</h4>
+          ${g.ex.map(e => { const h = B.history(days, e.id); const last = h[h.length - 1]; return html`<button key=${e.id} class="exrow" onClick=${() => setSheet(e.id)}>
+            <${window.BPMedia.ExThumb} id=${e.id}/>
+            <div class="grow"><b>${e.name}</b><span>${plan.sets[e.id]}${plan.sets[e.id] !== e.sets ? " (au lieu de " + e.sets + ")" : ""} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? " par bras" : ""} · repos ${e.restTxt || e.rest + " s"}${e.superset ? " · superset possible" : ""}</span>
+              <small>${last ? "Dernière fois : " + last.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : "") + (s.reps || "?")).join(" · ") : "Aucune performance enregistrée"}</small></div>
+            <${Icon} n="right" s=${18}/></button>`; })}
+        </div>`)}
+        <p class="muted small">${legacy ? "Total programme : PUSH 20 séries · PULL 18 séries · LEGS 18 séries. " : ""}Charges non pré-remplies : tu les saisis à la première séance.</p>
+      ` : null}
+      ${sub === "week" ? html`<${WeekPlan} core=${core}/>` : null}
+      ${sub === "foot" ? html`<${FootCardio} st=${st} date=${date}/>` : null}
+      ${sub === "hist" ? html`<${History} st=${st} onOpen=${setSheet}/>` : null}
+      ${sheet ? html`<${ExerciseSheet} ex=${groups.reduce((f, g) => f || g.ex.find(x => x.id === sheet), null) || B.EX[sheet]} days=${days} onClose=${() => setSheet(null)}/>` : null}
+    </div>`;
+  }
+
+  function WeekPlan({ core }) {
+    const rows = B.isLegacy(core) ? [["push", "Lundi", "PUSH"], ["pull", "Mardi", "PULL"], ["recup", "Mercredi", "Récupération"], ["legs", "Jeudi", "LEGS + abdos"], ["foot", "Vendredi", "Football"], ["cardio", "Samedi", "Cardio facultatif"], ["repos", "Dimanche", "Repos ou match"]]
+      : [1, 2, 3, 4, 5, 6, 0].map(d => { const t = core.plan.week[d]; return [t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1), B.DAY_TYPES[t].label, d]; }).filter((r, i, arr) => arr.findIndex(x => x[0] === r[0]) === i || B.DAY_TYPES[r[0]].kind !== "muscu");
+    return html`<div class="card"><h4>Planning hebdomadaire</h4>
+      <p class="muted small">Renseigne tes horaires réels : aucun horaire n'est imposé.${B.isLegacy(core) ? "" : " Une même séance prévue deux fois par semaine partage ses horaires."}</p>
+      ${rows.map(([t, d, l], ri) => { const s = schedFor(core, t); const isM = B.DAY_TYPES[t].kind === "muscu"; return html`<div key=${t + ri} class="wkrow">
+        <div><b>${d}</b><span class=${"tag t-" + t}>${l}</span></div>
+        <div class="row gap wrap">
+          ${isM || t === "cardio" ? html`<${TimeField} id=${"tr-" + t} label=${isM ? "Début séance" : "Début cardio"} value=${s.training} onChange=${v => S.setCore(c => { c.schedule[t] = Object.assign({}, c.schedule[t], { training: v }); })}/>` : null}
+          ${t === "foot" || t === "repos" ? html`<${TimeField} id=${"ft-" + t} label=${t === "foot" ? "Début football" : "Match (si prévu)"} value=${s.foot} onChange=${v => S.setCore(c => { c.schedule[t] = Object.assign({}, c.schedule[t], { foot: v }); })}/>` : null}
+          ${t === "foot" || t === "repos" ? html`<${TimeField} id=${"fe-" + t} label="Fin" value=${s.footEnd} onChange=${v => S.setCore(c => { c.schedule[t] = Object.assign({}, c.schedule[t], { footEnd: v }); })}/>` : null}
+        </div></div>`; })}
+    </div>`;
+  }
+
+  function History({ st, onOpen }) {
+    const { days } = st;
+    const sessions = [];
+    Object.keys(days).sort().reverse().forEach(d => (days[d].workouts || []).forEach((w, i) => sessions.push({ d, w, i })));
+    return html`<div class="card"><h4>Séances enregistrées</h4>
+      ${!sessions.length ? html`<${Empty}>Aucune séance enregistrée. Lance « Commencer ma séance » : tout sera sauvegardé ici.<//>` :
+        sessions.map(({ d, w, i }) => html`<details key=${d + i} class="hist"><summary><b>${B.fmtShort(d)}</b> · ${B.DAY_TYPES[w.type].label} · ${w.durationMin} min · ${w.setsDone} séries · ${B.r0(w.volume)} kg soulevés${w.prs && w.prs.length ? " · " + w.prs.length + " record" + (w.prs.length > 1 ? "s" : "") : ""}</summary>
+          ${Object.keys(w.ex || {}).map(id => { const s = (w.ex[id] || []).filter(x => x.done); return s.length ? html`<div key=${id} class="hrow"><button class="link" onClick=${() => onOpen(id)}>${B.EX[id] ? B.EX[id].name : id}</button><span>${s.map(x => (x.w != null && x.w !== "" ? B.r1(x.w) + "×" : "") + x.reps + (x.rir != null && x.rir !== "" ? " @RIR" + x.rir : "")).join(" · ")}</span></div>` : null; })}
+          ${w.fatigue != null ? html`<p class="muted small">Fatigue de fin de séance : ${w.fatigue}/10</p>` : null}
+          <button class="btn ghost sm" onClick=${() => S.setDay(d, dd => { dd.workouts.splice(i, 1); })}><${Icon} n="trash" s=${14}/> Supprimer</button>
+        </details>`)}
+    </div>`;
+  }
+
+  function ExerciseSheet({ ex, days, onClose }) {
+    const h = B.history(days, ex.id);
+    const sug = B.suggestion(ex, h);
+    const pts = h.map((x, i) => [i, B.bestOf(x.sets).v || null]);
+    return html`<${Sheet} title=${ex.name} onClose=${onClose} wide>
+      <div class="grid g2 tight">
+        <div class="animbox"><${window.BPMedia.ExMedia} id=${ex.id} name=${ex.name}/><small>Démo de l'exercice · tes propres vidéos restent uniquement sur cet appareil</small></div>
+        <div class="animbox"><${V.Anatomy} prim=${ex.prim} sec=${ex.sec}/><small>Bleu vif : muscles principaux · bleu pâle : secondaires</small></div>
+      </div>
+      <div class="grid g2 tight">
+        <div><h5>Muscles principaux</h5><p>${ex.prim.map(k => V.MNAME[k]).join(", ")}</p></div>
+        <div><h5>Muscles secondaires</h5><p>${ex.sec.length ? ex.sec.map(k => V.MNAME[k]).join(", ") : "—"}</p></div>
+      </div>
+      <div class="grid g4 tight">
+        <${Stat} k="Séries" v=${ex.sets}/><${Stat} k=${ex.unit === "sec" ? "Durée" : "Répétitions"} v=${ex.rmin === ex.rmax ? ex.rmin : ex.rmin + "–" + ex.rmax} u=${ex.unit === "sec" ? " s" : ex.perArm ? " /bras" : ""}/>
+        <${Stat} k="Récupération" v=${ex.restTxt || ex.rest + " s"}/><${Stat} k="Réserve" v=${ex.rir}/>
+      </div>
+      <h5>Position de départ</h5><p>${ex.start}</p>
+      <h5>Exécution</h5><p>${ex.exec}</p>
+      <h5>Respiration</h5><p>${ex.breath}</p>
+      <h5>Erreurs à éviter</h5><ul class="bul">${ex.errors.map((e, i) => html`<li key=${i}>${e}</li>`)}</ul>
+      <h5>Charge recommandée</h5><p>${ex.load}</p>
+      ${ex.knee && B.kneeCare() ? html`<${Note} kind="warn">Adapte l'amplitude ${B.isLegacy() ? "à ton genou" : "à ton genou"} et aux recommandations de ton kinésithérapeute.<//>` : null}
+      <h5>Charge réellement utilisée & progression</h5>
+      <p class=${sug.up ? "acc" : ""}>${sug.text}</p>
+      ${h.length ? html`<${LineChart} h=${150} xs=${h.map(x => B.fmtDM(x.date))} series=${[{ pts, color: "var(--acc)" }]} yfmt=${v => B.r0(v) + " kg"}/>
+        <p class="muted small">Courbe : meilleur 1RM estimé (formule d'Epley) par séance — indicateur de tendance, pas une mesure de ton maximum réel.</p>
+        <ul class="list">${h.slice().reverse().map((x, i) => html`<li key=${i}><span>${B.fmtShort(x.date)}</span><b>${x.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : "") + s.reps + (s.rir != null && s.rir !== "" ? " (RIR " + s.rir + ")" : "")).join(" · ")}</b></li>`)}</ul>` : html`<${Empty}>Historique vide : tes performances apparaîtront après ta première séance.<//>`}
+    <//>`;
+  }
+
+  // ---------- Séance guidée ----------
+  function Workout({ st, date, type, onClose }) {
+    const { core, days } = st;
+    const day = days[date] || B.emptyDay(date);
+    const [now, setNow] = useState(Date.now());
+    useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
+    const a = day.active && day.active.type === type ? day.active : null;
+    const start = express => { beep.arm(); S.setDay(date, d => { d.active = { type, startTs: Date.now(), express, idx: -1, ex: {}, pain: {}, restEnd: null, restTotal: 0, warmEnd: null, phase: "run" }; }); };
+    const upd = fn => S.setDay(date, d => { if (d.active) fn(d.active); });
+    const restLeft = a && a.restEnd ? Math.max(0, Math.round((a.restEnd - now) / 1000)) : 0;
+    const beeped = useRef(null);
+    useEffect(() => { if (a && a.restEnd && restLeft === 0 && beeped.current !== a.restEnd) { beeped.current = a.restEnd; if (core.settings.beep) beep.play(); } }, [restLeft]);
+
+    if (!a) {
+      const plan = B.planSets(type, false), ex = B.planSets(type, true);
+      return html`<div class="wo"><header class="wo-h"><button class="ib" onClick=${onClose} aria-label="Fermer"><${Icon} n="x"/></button><b>${B.DAY_TYPES[type].long}</b><span></span></header>
+        <div class="wo-b">
+          ${day.active ? html`<${Note} kind="warn">Une autre séance (${B.DAY_TYPES[day.active.type].label}) est en cours ce jour-là : la démarrer la remplacera.<//>` : null}
+          <h2>Prêt ?</h2>
+          <p class="muted">${B.fmtLong(date)}</p>
+          <div class="grid g2 tight">
+            <button class="card choice" onClick=${() => start(false)}><b>Séance complète</b><span>${plan.list.reduce((s, e) => s + plan.sets[e.id], 0)} séries · ≈ ${Math.round(plan.minutes)} min</span></button>
+            <button class="card choice" onClick=${() => start(true)} disabled=${plan.minutes <= B.expressCap()}><b>Version express</b><span>${ex.list.reduce((s, e) => s + ex.sets[e.id], 0)} séries · ≈ ${Math.round(ex.minutes)} min</span></button>
+          </div>
+          ${B.isLegacy() && type === "legs" ? html`<${Note} kind="warn">Jambes : vise RIR 3 (football le lendemain). Tu pourras noter douleur au genou et fatigue à chaque exercice.<//>` : null}
+        </div></div>`;
+    }
+    const plan = B.planSets(type, a.express);
+    const list = plan.list;
+    const totalSets = list.reduce((s, e) => s + plan.sets[e.id], 0);
+    const doneSets = list.reduce((s, e) => s + (a.ex[e.id] || []).filter(x => x.done).length, 0);
+    const elapsed = Math.floor((now - a.startTs) / 1000);
+    const mmss = s => B.pad(Math.floor(s / 60)) + ":" + B.pad(s % 60);
+
+    if (a.phase === "end") return html`<${WorkoutEnd} a=${a} list=${list} plan=${plan} days=${days} date=${date} core=${core} st=${st} onClose=${onClose}/>`;
+
+    const header = html`<header class="wo-h">
+      <button class="ib" onClick=${onClose} aria-label="Réduire (la séance reste en cours)"><${Icon} n="left"/></button>
+      <div class="wo-t"><b>${mmss(elapsed)}</b><small>${doneSets}/${totalSets} séries</small></div>
+      <button class="btn sm" onClick=${() => upd(x => { x.phase = "end"; x.endTs = Date.now(); })}>Terminer</button>
+    </header><div class="wo-p"><i style=${{ width: (doneSets / totalSets * 100) + "%" }}></i></div>`;
+
+    if (a.idx === -1) {
+      const wl = a.warmEnd ? Math.max(0, Math.round((a.warmEnd - now) / 1000)) : 300;
+      const first = list.find(e => !e.iso);
+      const h = first ? B.history(days, first.id) : [];
+      const lastW = h.length ? Math.max(...h[h.length - 1].sets.map(s => B.num(s.w) || 0)) : 0;
+      return html`<div class="wo">${header}<div class="wo-b">
+        <p class="kick">Étape 0</p><h2>Échauffement — 5 minutes</h2>
+        <div class="timer big">${mmss(wl)}</div>
+        <div class="row gap center">${a.warmEnd ? html`<button class="btn ghost" onClick=${() => upd(x => { x.warmEnd = null; })}>Réinitialiser</button>` : html`<button class="btn" onClick=${() => { beep.arm(); upd(x => { x.warmEnd = Date.now() + 300000; }); }}><${Icon} n="play" s=${16}/> Démarrer</button>`}</div>
+        <ul class="bul">
+          <li>2–3 min de vélo ou elliptique à allure facile.</li>
+          ${/^full/.test(type) ? html`<li>Rotations d'épaules et de hanches, 10 squats au poids du corps, 10 pompes inclinées.</li>` : /^upper/.test(type) || type === "push" ? html`<li>Rotations d'épaules, face pull léger 15 rép., pompes inclinées 10 rép.</li>` : type === "pull" ? html`<li>Rotations d'épaules, tirage vertical très léger 15 rép., suspension passive 20 s.</li>` : html`<li>Mobilité hanches et chevilles, pont fessier 15 rép., ${B.isLegacy() ? "presse très légère 15 rép. sans douleur au genou" : "10 squats au poids du corps, sans douleur"}.</li>`}
+          ${first ? html`<li><b>Séries de montée en charge sur ${first.name}</b> : ${lastW ? "≈ " + B.r1(lastW * 0.5) + " kg × 8 puis ≈ " + B.r1(lastW * 0.7) + " kg × 4 (50 % puis 70 % de ta dernière charge de travail)" : "1 série à ~50 % × 8 puis ~70 % × 4 de ta charge de travail prévue"}. Elles ne comptent pas dans les séries de travail.</li>` : null}
+        </ul>
+        <button class="btn wide" onClick=${() => upd(x => { x.idx = 0; })}>Passer au premier exercice <${Icon} n="right" s=${16}/></button>
+      </div></div>`;
+    }
+    const e = list[a.idx];
+    const n = plan.sets[e.id];
+    const rows = (a.ex[e.id] || []).slice();
+    while (rows.length < n) rows.push({ w: null, reps: null, rir: null, done: false });
+    const h = B.history(days, e.id); const last = h[h.length - 1]; const sug = B.suggestion(e, h);
+    const pains = (a.pain[e.id] || []);
+    const painMax = pains.reduce((m, p) => Math.max(m, p.knee || 0), 0);
+    const rising = pains.length >= 2 && (pains[pains.length - 1].knee || 0) > (pains[pains.length - 2].knee || 0);
+    const setRow = (i, k, v) => upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); r[i] = Object.assign({}, r[i], { [k]: v }); x.ex[e.id] = r; });
+    const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done; r[i] = Object.assign({}, r[i], { done: !was }); x.ex[e.id] = r; if (!was) { const rest = e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; } }); };
+    const prevRow = i => (last && last.sets[i]) || (last && last.sets[last.sets.length - 1]) || null;
+    const nextE = list[a.idx + 1];
+    return html`<div class="wo">${header}<${SwipeBody} idx=${a.idx} canPrev=${a.idx > 0} canNext=${a.idx < list.length - 1}
+        onPrev=${() => upd(x => { x.idx--; })} onNext=${() => upd(x => { x.idx++; })} nextName=${nextE ? nextE.name : ""}>
+      <p class="kick">Exercice ${a.idx + 1} / ${list.length} · ${e.group}</p>
+      <h2>${e.name}</h2>
+      <div class="wo-anim"><${window.BPMedia.ExMedia} id=${e.id} name=${e.name} compact=${true}/></div>
+      <div class="row wrap gap chips">
+        <span class="pill">${n} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? " par bras" : ""}</span>
+        <span class="pill">Repos ${e.restTxt || e.rest + " s"}</span><span class="pill">${e.rir}</span>
+        ${e.superset ? html`<span class="pill acc">Superset possible avec ${B.EX[e.superset].name}</span>` : null}
+      </div>
+      <p class="muted">${last ? "Séance précédente (" + B.fmtShort(last.date) + ") : " + last.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : "") + s.reps).join(" · ") : "Première fois : renseigne la charge utilisée."}</p>
+      <p class=${sug.up ? "acc" : "muted"}>${sug.text}</p>
+      <div class="sets">
+        <div class="set-h"><span>Série</span><span>${e.unit === "sec" ? "—" : "Charge (kg)"}</span><span>${e.unit === "sec" ? "Secondes" : "Rép."}</span><span>RIR</span><span></span></div>
+        ${rows.map((r, i) => { const p = prevRow(i); return html`<div key=${i} class=${"set" + (r.done ? " done" : "")}>
+          <span>${i + 1}</span>
+          ${e.unit === "sec" ? html`<span class="muted">PDC</span>` : html`<input inputmode="decimal" aria-label=${"Charge série " + (i + 1)} value=${r.w == null ? "" : r.w} placeholder=${p && p.w != null && p.w !== "" ? String(p.w) : "kg"} onInput=${ev => setRow(i, "w", ev.target.value.replace(",", "."))}/>`}
+          <input inputmode="numeric" aria-label=${"Répétitions série " + (i + 1)} value=${r.reps == null ? "" : r.reps} placeholder=${p ? String(p.reps) : String(e.rmax)} onInput=${ev => setRow(i, "reps", ev.target.value)}/>
+          <select aria-label=${"RIR série " + (i + 1)} value=${r.rir == null ? "" : r.rir} onChange=${ev => setRow(i, "rir", ev.target.value)}><option value="">–</option>${[0, 1, 2, 3, 4].map(v => html`<option key=${v} value=${v}>${v}</option>`)}</select>
+          <button class=${"setok" + (r.done ? " on" : "")} aria-label=${"Valider la série " + (i + 1)} onClick=${() => toggle(i)}><${Icon} n="check" s=${18} w=${3}/></button>
+        </div>`; })}
+      </div>
+      <p class="muted small">RIR : répétitions en réserve (3 = trois restantes, 0 = échec). ${B.isLegacy() ? (e.day === "legs" ? "Jambes : vise RIR 3 avant le football." : "Haut du corps : vise RIR 1–2.") : "Vise " + (e.rir || "RIR 1–2") + "."}</p>
+      ${(B.isLegacy() && e.day === "legs") || (!B.isLegacy() && B.kneeCare() && e.knee) ? html`<div class="card inset">
+        <h5>${B.isLegacy() ? "Genou gauche" : "Genou"} & fatigue sur cet exercice</h5>
+        <${Scale} label="Douleur au genou (0 = aucune)" value=${pains.length ? pains[pains.length - 1].knee : null} danger=${4} onChange=${v => upd(x => { const l = (x.pain[e.id] || []).slice(); l.push({ knee: v, ts: Date.now() }); x.pain[e.id] = l; })}/>
+        <${Scale} label="Fatigue des jambes" value=${a.legFatigue == null ? null : a.legFatigue} onChange=${v => upd(x => { x.legFatigue = v; })}/>
+        ${painMax >= 4 || rising ? html`<${Note} kind="bad">Douleur ${rising ? "qui augmente" : "importante"} : arrête cet exercice. Ne force pas, réduis l'amplitude ou remplace-le selon les consignes de ton kinésithérapeute, et consulte si la douleur persiste.<//>` : null}
+      </div>` : null}
+      <div class="row between gap wo-nav">
+        <button class="btn ghost" disabled=${a.idx === 0} onClick=${() => upd(x => { x.idx--; })}><${Icon} n="left" s=${16}/> Précédent</button>
+        ${a.idx < list.length - 1 ? html`<button class="btn" onClick=${() => upd(x => { x.idx++; })}>Exercice suivant <${Icon} n="right" s=${16}/></button>` : html`<button class="btn" onClick=${() => upd(x => { x.phase = "end"; x.endTs = Date.now(); })}>Finir la séance</button>`}
+      </div>
+      <div class="dots">${list.map((x, i) => { const d = (a.ex[x.id] || []).filter(s => s.done).length; return html`<button key=${x.id} aria-label=${x.name} class=${"dot" + (i === a.idx ? " cur" : "") + (d >= plan.sets[x.id] ? " ok" : d ? " part" : "")} onClick=${() => upd(y => { y.idx = i; })}></button>`; })}</div>
+    <//>
+    ${a.restEnd && restLeft > 0 ? html`<div class="rest"><div><small>Récupération</small><b>${mmss(restLeft)}</b></div>
+      <div class="bar"><i style=${{ width: (100 - restLeft / (a.restTotal || 60) * 100) + "%" }}></i></div>
+      <button class="btn ghost sm" onClick=${() => upd(x => { x.restEnd += 15000; x.restTotal += 15; })}>+15 s</button>
+      <button class="btn sm" onClick=${() => upd(x => { x.restEnd = null; })}>Passer</button></div>` : a.restEnd && restLeft === 0 ? html`<div class="rest go"><b>Repos terminé — série suivante</b><button class="btn sm" onClick=${() => upd(x => { x.restEnd = null; })}>OK</button></div>` : null}
+    </div>`;
+  }
+
+  function WorkoutEnd({ a, list, plan, days, date, core, st, onClose }) {
+    const [fatigue, setFatigue] = useState(null);
+    const end = a.endTs || Date.now();
+    const durationMin = Math.max(1, Math.round((end - a.startTs) / 60000));
+    let setsDone = 0, volume = 0, exDone = 0; const prs = [];
+    list.forEach(e => {
+      const s = (a.ex[e.id] || []).filter(x => x.done); setsDone += s.length;
+      if (s.length >= plan.sets[e.id]) exDone++;
+      s.forEach(x => { volume += (B.num(x.w) || 0) * (B.num(x.reps) || 0) * (e.perArm ? 2 : 1); });
+      if (s.length && e.unit !== "sec") {
+        const before = B.history(Object.fromEntries(Object.entries(days).map(([d, v]) => [d, d === date ? Object.assign({}, v, { workouts: v.workouts }) : v])), e.id);
+        const prev = before.reduce((m, x) => Math.max(m, B.bestOf(x.sets).v), 0);
+        const now = B.bestOf(s);
+        if (now.v > 0 && prev > 0 && now.v > prev + 0.01) prs.push({ id: e.id, name: e.name, w: now.s.w, reps: now.s.reps });
+      }
+    });
+    const w = B.weightAt(st.measures, date);
+    const lo = B.metActive(B.MET.muscu.low, w, durationMin), hi = B.metActive(B.MET.muscu.high, w, durationMin);
+    const save = () => {
+      S.setDay(date, d => {
+        d.workouts = d.workouts || [];
+        d.workouts.push({ type: a.type, start: B.fromMin(new Date(a.startTs).getHours() * 60 + new Date(a.startTs).getMinutes()), durationMin, express: a.express, ex: a.ex, pain: a.pain, legFatigue: a.legFatigue, fatigue, setsDone, volume, prs, ts: Date.now() });
+        delete d.active;
+      });
+      onClose();
+    };
+    return html`<div class="wo"><header class="wo-h"><button class="ib" onClick=${() => S.setDay(date, d => { d.active.phase = "run"; })} aria-label="Retour"><${Icon} n="left"/></button><b>Bilan de séance</b><span></span></header>
+      <div class="wo-b">
+        <h2>Séance terminée</h2>
+        <div class="grid g4 tight">
+          <${Stat} k="Durée totale" v=${durationMin} u=" min"/><${Stat} k="Exercices terminés" v=${exDone + " / " + list.length}/>
+          <${Stat} k="Séries réalisées" v=${setsDone}/><${Stat} k="Volume soulevé" v=${B.r0(volume)} u=" kg"/>
+          <${Stat} k="Calories actives estimées" v=${B.r0(lo) + "–" + B.r0(hi)} u=" kcal" sub="Séance entière, repos compris (MET 3,5–6)"/>
+          <${Stat} k="Records personnels" v=${prs.length} sub=${prs.map(p => p.name + " " + B.r1(p.w) + " kg × " + p.reps).join(" · ") || "1RM estimé comparé à tes séances précédentes"}/>
+        </div>
+        <${Scale} label="Niveau de fatigue" value=${fatigue} onChange=${setFatigue} lowTxt="Frais" highTxt="Épuisé"/>
+        <div class="row gap end"><button class="btn ghost" onClick=${() => S.setDay(date, d => { delete d.active; }) || onClose()}>Abandonner sans enregistrer</button><button class="btn" onClick=${save}>Enregistrer la séance</button></div>
+      </div></div>`;
+  }
+
+  // ---------- Football & cardio ----------
+  function FootCardio({ st, date }) {
+    const { core, measures } = st;
+    const day = st.days[date] || B.emptyDay(date);
+    const fb = day.football || {};
+    const w = B.weightAt(measures, date);
+    const setFb = (k, v) => S.setDay(date, d => { d.football = Object.assign({}, d.football, { [k]: v }); });
+    const dur = B.num(fb.duration) || B.durationOf(fb.start, fb.end);
+    const met = B.footMET(Object.assign({ intensity: "modere" }, fb));
+    const c = day.cardio || {};
+    const setC = (k, v) => S.setDay(date, d => { d.cardio = Object.assign({}, d.cardio, { [k]: v }); });
+    const cm = B.MET.cardio[c.type || "marche"];
+    const tomorrow = B.dayType(B.addDays(date, 1), core);
+    const matchSunday = B.parse(date).getDay() === 6 && !!(core.schedule.repos && core.schedule.repos.foot);
+    return html`<div class="grid g2">
+      <div class="card">
+        <div class="row between"><h4>Football — ${B.fmtShort(date)}</h4>${day.football ? html`<button class="btn ghost sm" onClick=${() => S.setDay(date, d => { d.football = null; })}><${Icon} n="trash" s=${14}/> Effacer</button>` : null}</div>
+        <div class="grid g3 tight">
+          <${TimeField} id="fb-s" label="Heure de début" value=${fb.start} onChange=${v => setFb("start", v)}/>
+          <${TimeField} id="fb-e" label="Heure de fin" value=${fb.end} onChange=${v => setFb("end", v)}/>
+          <${NumField} id="fb-d" label="Durée" unit="min" value=${fb.duration != null ? fb.duration : B.durationOf(fb.start, fb.end)} min=${5} max=${240} onChange=${v => setFb("duration", v)}/>
+        </div>
+        <div class="grid g2 tight">
+          <${Select} id="fb-p" label="Poste occupé" value=${fb.position || ""} onChange=${v => setFb("position", v)} options=${[["", "Choisir…"], ["Gardien", "Gardien de but"], ["Défenseur", "Défenseur"], ["Milieu", "Milieu"], ["Attaquant", "Attaquant"], ["Mixte (gardien + champ)", "Mixte (gardien + champ)"]]}/>
+          <${Select} id="fb-i" label="Intensité" value=${fb.intensity || "modere"} onChange=${v => setFb("intensity", v)} options=${[["leger", "Légère (loisir, peu de sprints)"], ["modere", "Modérée"], ["intense", "Intense (match, nombreux sprints)"]]}/>
+        </div>
+        <div class="kcal-est">${dur && fb.position ? html`<b>${B.r0(B.metActive(met[0], w, dur))}–${B.r0(B.metActive(met[1], w, dur))} kcal actives</b><small>dépense brute ${B.r0(B.metKcal(met[0], w, dur))}–${B.r0(B.metKcal(met[1], w, dur))} kcal · MET ${B.r1(met[0])}–${B.r1(met[1])} · ${dur} min · ${B.r1(w)} kg</small>` : html`<small>Renseigne la durée et le poste pour estimer la dépense.</small>`}</div>
+        <p class="muted small">Gardien : MET plus bas que joueur de champ (efforts brefs, plus de temps statique) — valeurs indicatives.</p>
+        <${Scale} label="Fatigue après le match" value=${fb.fatigue == null ? null : fb.fatigue} onChange=${v => setFb("fatigue", v)}/>
+        <${NumField} id="fb-h" label="Hydratation pendant le sport" unit="ml" value=${fb.hydration} min=${0} max=${5000} onChange=${v => setFb("hydration", v)}/>
+        <${TextField} id="fb-mb" label="Repas avant le football" value=${fb.mealBefore} placeholder="ex. riz-poulet à 16 h, banane à 18 h 30" onChange=${v => setFb("mealBefore", v)}/>
+        <${TextField} id="fb-ma" label="Repas après le football" value=${fb.mealAfter} placeholder="ex. repas de récupération" onChange=${v => setFb("mealAfter", v)}/>
+        <${Note}>Avant un football en soirée : pas de pré-workout stimulant recommandé (sommeil). Repas complet 3 h avant, collation glucidique 60–90 min avant, repas de récupération dans l'heure qui suit.<//>
+      </div>
+      <div class="card">
+        <div class="row between"><h4>Cardio — ${B.fmtShort(date)}</h4>${day.cardio ? html`<button class="btn ghost sm" onClick=${() => S.setDay(date, d => { d.cardio = null; })}><${Icon} n="trash" s=${14}/> Effacer</button>` : null}</div>
+        <p class="muted">Samedi, si la récupération est suffisante : 30–40 min d'intensité modérée — tu dois pouvoir parler pendant l'effort. Gainage facultatif.</p>
+        ${matchSunday ? html`<${Note} kind="warn">Match prévu dimanche : 20–30 min légères ou repos.<//>` : null}
+        <${Select} id="c-t" label="Activité" value=${c.type || "marche"} onChange=${v => setC("type", v)} options=${[["marche", "Marche inclinée"], ["elliptique", "Vélo elliptique"], ["velo", "Vélo"]]}/>
+        <${NumField} id="c-m" label="Durée" unit="min" value=${c.minutes} min=${1} max=${180} onChange=${v => setC("minutes", v)}/>
+        <${Check} on=${!!c.core} onClick=${() => setC("core", !c.core)} label="Gainage réalisé"/>
+        ${B.num(c.minutes) ? html`<div class="kcal-est"><b>${B.r0(B.metActive(cm[0], w, c.minutes))}–${B.r0(B.metActive(cm[1], w, c.minutes))} kcal actives</b><small>MET ${B.r1(cm[0])}–${B.r1(cm[1])} · estimation</small></div>` : null}
+        <h4 style=${{ marginTop: 16 }}>Douleur & fatigue du jour</h4>
+        ${B.kneeCare() ? html`<${Scale} label=${B.isLegacy() ? "Genou gauche (0 = aucune douleur)" : "Genou (0 = aucune douleur)"} value=${day.pain.knee == null ? null : day.pain.knee} danger=${4} onChange=${v => S.setDay(date, d => { d.pain = Object.assign({}, d.pain, { knee: v }); })}/>` : null}
+        <${Scale} label="Fatigue générale" value=${day.pain.fatigue == null ? null : day.pain.fatigue} onChange=${v => S.setDay(date, d => { d.pain = Object.assign({}, d.pain, { fatigue: v }); })}/>
+        ${(day.pain.knee || 0) >= 4 ? html`<${Note} kind="bad">Douleur au genou marquée : évite les exercices qui la réveillent et parles-en à ton kinésithérapeute.<//>` : null}
+      </div>
+    </div>`;
+  }
+
+  window.SC1 = { Dashboard, Training, Workout, FootCardio, WaterCard, latest, schedFor, autoChecks };
+})();

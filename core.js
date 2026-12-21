@@ -1,0 +1,276 @@
+/* CORIACE — logique : dates, stockage, calculs (énergie, nutrition, sommeil, progression) */
+(function () {
+  const { FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES } = window.BP_DATA;
+
+  // ---------- Dates (toujours en heure locale) ----------
+  const pad = n => String(n).padStart(2, "0");
+  const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+  const diffDays = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
+  const today = () => ymd(new Date());
+  const START0 = "2026-12-21";
+  // Profil actif (chaque personne a ses propres données) ; l'ancien profil sans plan généré garde le programme d'origine
+  const curCore = () => (window.BPStore && window.BPStore.st && window.BPStore.st.core) || null;
+  const start = () => { const c = curCore(); return (c && c.profile && /^\d{4}-\d{2}-\d{2}$/.test(c.profile.start || "") && c.profile.start) || START0; };
+  // Durée du programme : estimée pour chaque personne (semaines), 12 semaines pour le profil d'origine
+  const weeks = () => { const c = curCore(); const w = c && c.plan && +c.plan.weeks; return w >= 4 && w <= 52 ? w : 12; };
+  const total = () => weeks() * 7;
+  const isLegacy = core => { core = core || curCore(); return !(core && core.plan); };
+  const WD = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  const MO = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const fmtLong = s => { const d = parse(s); return WD[d.getDay()] + " " + d.getDate() + " " + MO[d.getMonth()] + " " + d.getFullYear(); };
+  const MOS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  const fmtShort = s => { const d = parse(s); return d.getDate() + " " + MOS[d.getMonth()]; };
+  const fmtDM = s => { const d = parse(s); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1); };
+  const progDay = s => diffDays(start(), s) + 1; // 1..84
+  const weekOf = s => Math.floor((progDay(s) - 1) / 7) + 1;
+  // Type de journée selon le jour de la semaine
+  const TYPE_BY_WD = { 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" };
+  const dayType = (s, core) => { core = core || curCore(); return (core && core.typeOverride && core.typeOverride[s]) || (core && core.plan && core.plan.week ? core.plan.week[parse(s).getDay()] : null) || TYPE_BY_WD[parse(s).getDay()]; };
+  const menuIndex = s => ((progDay(s) - 1) % 14 + 14) % 14;
+  const toMin = t => { if (!t || !/^\d{1,2}:\d{2}$/.test(t)) return null; const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const fromMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ":" + pad(m % 60); };
+  const hm = min => { if (min == null || isNaN(min)) return "—"; const h = Math.floor(min / 60), m = Math.round(min % 60); return h + " h " + pad(m); };
+
+  // ---------- Nombres ----------
+  const num = v => { if (v === "" || v == null) return null; const n = Number(String(v).replace(",", ".")); return isFinite(n) ? n : null; };
+  const r0 = v => (v == null || isNaN(v) ? "—" : Math.round(v).toLocaleString("fr-FR"));
+  const r1 = v => (v == null || isNaN(v) ? "—" : (Math.round(v * 10) / 10).toLocaleString("fr-FR"));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  // ---------- État par défaut ----------
+  const defaultCore = () => ({
+    v: 1,
+    profile: { start: START0 },
+    goals: { kcal: 2500, p: 160, g: 310, l: 70, f: 30, water: 2250, steps: 10000, sleepMin: 7, sleepMax: 9, targetMin: null, targetMax: null },
+    goalsHistory: [],
+    settings: { energyMethod: "base", baseFactor: 1.2, pal: 1.55, stepsBaseline: 2500, caffeineLimit: 400, caffeineCutoff: 8, creatineMin: 3, creatineMax: 5, photosCloud: false, beep: true },
+    schedule: {}, // { push: { wake, breakfast, lunch, snack, pre, training, dinner, bed }, ... } — vide par défaut
+    foods: {}, // aliments personnels ou valeurs d'étiquette { id: {name, cat, kcal, p, g, l, f, ...} }
+    recipes: {}, // recettes personnelles { id: {name, items:[[foodId, g]]} }
+    favorites: [],
+    menuPlan: DAYS.map(d => d.m.slice()),
+    portions: 1,
+    shopping: { w1: {}, w2: {} },
+    supp: { preName: "", preCaffeine: null, preCreatine: null, preBeta: null, preDoseLabel: "", creaProduct: "", creaDose: null, sensitivity: "élevée" },
+    caffeinePresets: [
+      { name: "Café (tasse)", mg: null },
+      { name: "Red Bull 250 ml", mg: 80 },
+      { name: "Café au lait", mg: null }
+    ],
+    reviews: {},
+    express: {},
+    typeOverride: {},
+    lastWeights: {}
+  });
+  const seedMeasures = () => ({
+    list: []
+  });
+  const emptyDay = date => ({ date, food: [], water: 0, steps: null, sleep: {}, checks: {}, workouts: [], football: null, cardio: null, watchKcal: null, pre: [], caffeine: [], creatine: { taken: false, g: null }, pain: {}, notes: "" });
+
+  // ---------- Aliments ----------
+  const food = (id, core) => (core && core.foods[id]) ? Object.assign({}, FOODS[id] || {}, core.foods[id], { id }) : FOODS[id];
+  const allFoods = core => { const out = Object.assign({}, FOODS); for (const k in core.foods) out[k] = food(k, core); return out; };
+  const macroOf = (f, g) => ({ kcal: f.kcal * g / 100, p: f.p * g / 100, g: f.g * g / 100, l: f.l * g / 100, f: (f.f || 0) * g / 100 });
+  const sumM = arr => arr.reduce((a, b) => ({ kcal: a.kcal + b.kcal, p: a.p + b.p, g: a.g + b.g, l: a.l + b.l, f: a.f + b.f }), { kcal: 0, p: 0, g: 0, l: 0, f: 0 });
+  const itemsMacro = (items, core) => sumM(items.map(([id, g]) => { const f = food(id, core); return f ? macroOf(f, g) : macroOf({ kcal: 0, p: 0, g: 0, l: 0, f: 0 }, 0); }));
+  const scaleItems = (items, k) => items.map(([id, g]) => { if (!k || k === 1) return [id, g]; const f = FOODS[id]; let v = g * k;
+    if (f && f.unit) v = Math.max(1, Math.round(v / f.unit[0])) * f.unit[0]; else v = Math.max(5, Math.round(v / 5) * 5); return [id, v]; });
+  const mealMacro = (mid, core) => { const m = getMeal(mid, core); return m ? itemsMacro(m.items, core) : sumM([]); };
+  const getMeal = (mid, core) => MEALS[mid] ? (core && core.menuScale && core.menuScale !== 1 ? Object.assign({}, MEALS[mid], { items: scaleItems(MEALS[mid].items, core.menuScale) }) : MEALS[mid]) : (core && core.recipes[mid] && Object.assign({ kind: "perso", prep: null, steps: [], alt: "" }, core.recipes[mid]));
+  const logMacro = item => macroOf(item.per100, item.grams);
+  const consumed = day => sumM((day && day.food || []).filter(i => i.validated).map(logMacro));
+
+  // ---------- Énergie ----------
+  // Poids de référence : dernière mesure à la date ou avant
+  const weightAt = (measures, date) => {
+    const l = measures.list.filter(m => m.weight != null && m.date <= date).sort((a, b) => a.date < b.date ? -1 : 1);
+    const c = curCore(); return l.length ? l[l.length - 1].weight : (measures.list.find(m => m.weight != null) || {}).weight || (c && c.profile && c.profile.weight) || 75;
+  };
+  const bmr = (w, core) => { const p = core.profile; return 10 * w + 6.25 * p.height - 5 * p.age + (p.sex === "F" ? -161 : 5); };
+  const metKcal = (met, w, min) => met * 3.5 * w / 200 * min; // dépense brute
+  const metActive = (met, w, min) => Math.max(0, met - 1) * 3.5 * w / 200 * min; // au-dessus du repos
+  // MET indicatifs (Compendium of Physical Activities, valeurs arrondies) — fourchettes
+  const MET = {
+    muscu: { low: 3.5, high: 6.0, label: "Musculation (3,5 modérée → 6 intense)" },
+    foot: {
+      gardien: { leger: [3.5, 4.5], modere: [4.5, 5.5], intense: [5.5, 7] },
+      champ: { leger: [6, 7], modere: [7, 8], intense: [9, 10.5] }
+    },
+    cardio: { marche: [4.5, 6.5], elliptique: [4.5, 6], velo: [5, 7] },
+    walkRecup: [3, 3.5]
+  };
+  const footMET = fb => {
+    if (!fb) return null;
+    const pos = fb.position === "Gardien" ? "gardien" : "champ";
+    const r = MET.foot[pos][fb.intensity || "modere"];
+    if (fb.position === "Mixte (gardien + champ)") { const a = MET.foot.gardien[fb.intensity || "modere"], b = MET.foot.champ[fb.intensity || "modere"]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+    return r;
+  };
+  const durationOf = (s, e) => { const a = toMin(s), b = toMin(e); if (a == null || b == null) return null; let d = b - a; if (d <= 0) d += 1440; return d; };
+  // Activités du jour : renvoie [{label, low, high}] calories actives (MET-1)
+  const activities = (day, w) => {
+    const out = [];
+    (day.workouts || []).forEach(wo => { if (wo.durationMin) out.push({ label: "Séance " + (DAY_TYPES[wo.type] ? DAY_TYPES[wo.type].label : ""), low: metActive(MET.muscu.low, w, wo.durationMin), high: metActive(MET.muscu.high, w, wo.durationMin) }); });
+    const fb = day.football; if (fb) { const d = num(fb.duration) || durationOf(fb.start, fb.end); const m = footMET(fb); if (d && m) out.push({ label: "Football (" + (fb.position || "poste ?") + ")", low: metActive(m[0], w, d), high: metActive(m[1], w, d) }); }
+    const c = day.cardio; if (c && num(c.minutes)) { const m = MET.cardio[c.type] || MET.cardio.marche; out.push({ label: "Cardio", low: metActive(m[0], w, num(c.minutes)), high: metActive(m[1], w, num(c.minutes)) }); }
+    return out;
+  };
+  // Dépense totale : méthode cohérente unique
+  const energy = (day, core, measures) => {
+    const w = weightAt(measures, day.date), B = bmr(w, core), s = core.settings;
+    const acts = activities(day, w);
+    let tdee, low, high, parts = [], method = s.energyMethod, incomplete = [];
+    if (method === "factor") {
+      tdee = B * s.pal; low = tdee * 0.9; high = tdee * 1.1;
+      parts = [{ label: "Métabolisme de base × facteur " + String(s.pal).replace(".", ","), v: tdee }];
+    } else {
+      const base = B * s.baseFactor; parts.push({ label: "Base hors sport (MB × " + String(s.baseFactor).replace(".", ",") + ")", v: base });
+      const watch = num(day.watchKcal);
+      if (watch != null) {
+        parts.push({ label: "Calories actives (montre) — remplacent pas + activités", v: watch });
+        tdee = base + watch; low = tdee * 0.93; high = tdee * 1.07;
+      } else {
+        const st = num(day.steps);
+        let stepK = 0; if (st == null) incomplete.push("pas non renseignés"); else { stepK = Math.max(0, st - s.stepsBaseline) * w * 0.0005; parts.push({ label: "Pas au-delà de " + s.stepsBaseline.toLocaleString("fr-FR"), v: stepK }); }
+        const aL = acts.reduce((a, b) => a + b.low, 0), aH = acts.reduce((a, b) => a + b.high, 0);
+        acts.forEach(a => parts.push({ label: a.label + " (actif, MET − 1)", v: (a.low + a.high) / 2, range: [a.low, a.high] }));
+        tdee = base + stepK + (aL + aH) / 2; low = (base + stepK) * 0.92 + aL; high = (base + stepK) * 1.08 + aH;
+      }
+    }
+    const c = consumed(day);
+    const hasFood = (day.food || []).some(i => i.validated);
+    if (!hasFood) incomplete.push("aucun aliment validé");
+    return { w, bmr: B, tdee, low, high, parts, acts, consumed: c, deficit: tdee - c.kcal, incomplete, method };
+  };
+  const deficitColor = d => d == null ? "var(--gray)" : d > 550 ? "var(--orange)" : d >= 150 ? "var(--ok)" : d >= -150 ? "var(--gray)" : "var(--blue)";
+  const deficitLabel = d => d == null ? "—" : d > 550 ? "Déficit important à surveiller" : d >= 150 ? "Déficit modéré" : d >= -150 ? "Maintien estimé" : "Surplus estimé";
+
+  // ---------- Sommeil ----------
+  const sleepDur = sl => {
+    if (!sl) return null;
+    const start = toMin(sl.asleep) != null ? toMin(sl.asleep) : toMin(sl.bed);
+    const end = toMin(sl.wake);
+    if (start == null || end == null) return null;
+    let d = end - start; if (d <= 0) d += 1440;
+    const awake = num(sl.awakeMin) || 0;
+    return Math.max(0, d - awake);
+  };
+  const recoveryScore = sl => {
+    if (!sl) return null;
+    const dur = sleepDur(sl);
+    const vals = [];
+    if (dur != null) vals.push(clamp((dur / 60 - 5) / 3, 0, 1) * 10);
+    ["quality", "energy", "motivation"].forEach(k => { if (num(sl[k]) != null) vals.push(num(sl[k])); });
+    ["fatigue", "soreness"].forEach(k => { if (num(sl[k]) != null) vals.push(10 - num(sl[k])); });
+    if (!vals.length) return null;
+    return vals.reduce((a, b) => a + b, 0) / vals.length;
+  };
+  const recoveryAdvice = (score, sl) => {
+    if (score == null) return { level: "na", text: "Renseigne ta nuit et ton ressenti pour obtenir une recommandation." };
+    const fat = num(sl && sl.fatigue), sore = num(sl && sl.soreness);
+    if (score < 4 || (fat != null && fat >= 8))
+      return { level: "bad", text: "Récupération faible : réduis le volume aujourd'hui (−1 série par exercice, RIR 3) ou prends un jour de repos. Priorité au sommeil, à l'hydratation et aux glucides." };
+    if (score < 6 || (sore != null && sore >= 7))
+      return { level: "mid", text: "Récupération moyenne : séance possible mais sans aller à l'échec (RIR 2–3). Version express conseillée si tu manques d'énergie." };
+    return { level: "good", text: "Bonne récupération : programme normal, RIR 1–2 sur le haut du corps." };
+  };
+
+  // ---------- Caféine / créatine ----------
+  const caffeineTotal = (day, core) => {
+    let mg = 0, unknown = 0;
+    (day.pre || []).forEach(p => { const c = num(core.supp.preCaffeine); if (c == null) unknown++; else mg += c * (num(p.qty) || 1); });
+    (day.caffeine || []).forEach(c => { const v = num(c.mg); if (v == null) unknown++; else mg += v; });
+    return { mg, unknown };
+  };
+  const creatineTotal = (day, core) => {
+    let g = 0, unknown = 0;
+    (day.pre || []).forEach(p => { const c = num(core.supp.preCreatine); if (c == null) unknown++; else g += c * (num(p.qty) || 1); });
+    if (day.creatine && day.creatine.taken) { const v = num(day.creatine.g) != null ? num(day.creatine.g) : num(core.supp.creaDose); if (v == null) unknown++; else g += v; }
+    return { g, unknown };
+  };
+
+  // ---------- Musculation ----------
+  const EX = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
+  const exFor = type => { const c = curCore(); const ses = c && c.plan && c.plan.sessions && c.plan.sessions[type];
+    if (ses) { const ids = ses.map(x => x.id); return ses.filter(x => EX[x.id]).map(x => { const e = Object.assign({}, EX[x.id], x, { day: type }); if (e.superset && !ids.includes(e.superset)) delete e.superset; return e; }); }
+    return EXERCISES.filter(e => e.day === type); };
+  const kneeCare = core => { core = core || curCore(); return isLegacy(core) || !!(core.profile && (core.profile.injuries || []).includes("genou")); };
+  const estDuration = (list, setsOf) => {
+    // 5 min échauffement + travail (≈40 s/série, ×2 si par bras) + repos + 1 min de transition/exercice + séries de montée en charge (2 min/polyarticulaire)
+    let s = 300;
+    list.forEach(e => {
+      const n = setsOf(e); const work = e.unit === "sec" ? e.rmax : 40;
+      s += n * (work * (e.perArm ? 2 : 1)) + Math.max(0, n - 1) * e.rest + e.rest * 0.5 + 60 + (e.iso ? 0 : 120);
+    });
+    return s / 60;
+  };
+  const sessionTarget = () => { const c = curCore(); return isLegacy(c) ? 45 : +(c.profile.answers && c.profile.answers.sessionMin) || 60; };
+  const expressCap = () => isLegacy() ? 45 : Math.max(25, sessionTarget() - 15);
+  const planSets = (type, express) => {
+    const list = exFor(type);
+    const sets = Object.fromEntries(list.map(e => [e.id, e.sets]));
+    if (express) {
+      let guard = 0;
+      while (estDuration(list, e => sets[e.id]) > expressCap() && guard++ < 30) {
+        const cand = list.filter(e => e.iso && sets[e.id] > 1).sort((a, b) => sets[b.id] - sets[a.id]);
+        if (!cand.length) break; sets[cand[0].id]--;
+      }
+    }
+    return { list, sets, minutes: estDuration(list, e => sets[e.id]) };
+  };
+  // Historique par exercice à partir des journées
+  const history = (days, exId) => {
+    const out = [];
+    Object.keys(days).sort().forEach(d => (days[d].workouts || []).forEach(wo => {
+      const s = (wo.ex && wo.ex[exId]) || []; const done = s.filter(x => x.done);
+      if (done.length) out.push({ date: d, sets: done });
+    }));
+    return out;
+  };
+  const e1rm = (w, r) => (w && r ? w * (1 + r / 30) : 0);
+  const bestOf = sets => sets.reduce((b, s) => { const v = e1rm(num(s.w), num(s.reps)); return v > b.v ? { v, s } : b; }, { v: 0, s: null });
+  const suggestion = (ex, hist) => {
+    if (!hist.length) return { text: "Première séance : choisis une charge qui laisse " + (isLegacy() && ex.day === "legs" ? "3" : String(ex.rir || "RIR 1–2").replace("RIR ", "").replace("—", "1 à 2")) + " répétitions en réserve et note-la.", up: false };
+    const last = hist[hist.length - 1].sets;
+    if (ex.unit === "sec") return { text: "Dernière fois : " + last.map(s => (s.reps || "?") + " s").join(" · "), up: false };
+    const allTop = last.length >= ex.sets && last.every(s => num(s.reps) >= ex.rmax && (s.rir == null || s.rir === "" || num(s.rir) >= 1 || ex.day !== "legs"));
+    if (ex.unit === "reps" && ex.equip && !ex.equip.includes("salle") && !ex.equip.includes("hal") && allTop) return { text: "Toutes les séries au maximum : passe à une variante plus difficile ou ralentis la descente (3 s).", up: true };
+    const w = Math.max(...last.map(s => num(s.w) || 0));
+    if (allTop && w > 0) {
+      const inc = ex.iso ? (w < 20 ? 1 : 2.5) : (w < 40 ? 2.5 : 5);
+      return { text: "Toutes les séries au maximum de répétitions : propose " + r1(w + inc) + " kg (+" + r1(inc) + ") si la technique est restée propre.", up: true, w: w + inc };
+    }
+    return { text: "Garde " + r1(w) + " kg et vise +1 répétition sur une série.", up: false, w };
+  };
+
+  // ---------- Courses ----------
+  const shoppingFor = (core, week) => {
+    const days = core.menuPlan.slice(week === 1 ? 0 : 7, week === 1 ? 7 : 14);
+    const tot = {};
+    days.forEach(d => d.forEach(mid => { const m = getMeal(mid, core); if (!m) return; m.items.forEach(([id, g]) => { tot[id] = (tot[id] || 0) + g * (core.portions || 1); }); }));
+    return tot;
+  };
+  const CATS = ["Viandes", "Poissons", "Œufs", "Produits laitiers", "Féculents", "Fruits", "Légumes", "Matières grasses", "Épicerie", "Boissons"];
+
+  // ---------- Stockage ----------
+  // Ordre : base Claude (db, privée à l'utilisateur) → localStorage (cet appareil) → mémoire seule.
+  const LS = {
+    ok: (() => { try { localStorage.setItem("__bp", "1"); localStorage.removeItem("__bp"); return true; } catch (e) { return false; } })(),
+    get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { } }
+  };
+
+  window.BP = {
+    FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
+    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
+    num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,
+    food, allFoods, macroOf, sumM, itemsMacro, mealMacro, getMeal, logMacro, consumed,
+    weightAt, bmr, metKcal, metActive, footMET, durationOf, activities, energy, deficitColor, deficitLabel,
+    sleepDur, recoveryScore, recoveryAdvice, caffeineTotal, creatineTotal,
+    exFor, estDuration, planSets, sessionTarget, expressCap, history, e1rm, bestOf, suggestion, shoppingFor, LS
+  };
+})();

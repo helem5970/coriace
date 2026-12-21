@@ -1,0 +1,5 @@
+const V="coriace-v17";const FILES=["./", "index.html", "manifest.webmanifest", "vendor/react.production.min.js", "vendor/react-dom.production.min.js", "vendor/htm.umd.js", "data.js", "core.js", "store.js", "ui.js", "anim.js", "vendor/three.min.js", "man3d.js", "anim3d.js", "man.json", "brown_eye.png", "media.js", "plan.js", "reminders.js", "onboard.js", "stories.js", "demos/lat_pull.mp4", "screens1.js", "screens2.js", "screens3.js", "app.js", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
+self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
+// Réseau d'abord (mises à jour), cache en secours (hors ligne)
+self.addEventListener("fetch",e=>{if(e.request.method!=="GET")return;e.respondWith(fetch(e.request).then(r=>{if(r.ok||r.type==="opaque"){const c=r.clone();caches.open(V).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(r=>r||caches.match("index.html"))))});

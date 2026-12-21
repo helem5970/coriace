@@ -1,0 +1,467 @@
+/* Écrans : sommeil, compléments, progression & bilans, paramètres & données */
+(function () {
+  const { useState, useEffect, useMemo } = React;
+  const { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note } = window.UI;
+  const B = window.BP, V = window.BPV, S = window.BPStore;
+  const rangeDays = (end, n) => Array.from({ length: n }, (_, i) => B.addDays(end, i - n + 1));
+
+  // ---------- Sommeil ----------
+  function Sleep({ st, date }) {
+    const { core, days } = st;
+    const day = days[date] || B.emptyDay(date);
+    const sl = day.sleep || {};
+    const set = (k, v) => S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, { [k]: v }); });
+    const dur = B.sleepDur(sl);
+    const score = B.recoveryScore(sl);
+    const adv = B.recoveryAdvice(score, sl);
+    const [n, setN] = useState(7);
+    const g = core.goals;
+    const data = rangeDays(date, n).map(d => { const v = days[d] && B.sleepDur(days[d].sleep); return { x: B.fmtDM(d).slice(0, 2), v: v != null ? v / 60 : null, color: v != null && v < g.sleepMin * 60 ? "var(--orange)" : "var(--acc)" }; });
+    const vals = data.filter(x => x.v != null).map(x => x.v);
+    const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    return html`<div class="screen">
+      <h2>Sommeil & récupération</h2>
+      <div class="grid g2">
+        <div class="card"><h4>Nuit du ${B.fmtShort(B.addDays(date, -1))} au ${B.fmtShort(date)}</h4>
+          <div class="grid g2 tight">
+            <${TimeField} id="sl-b" label="Heure du coucher" value=${sl.bed} onChange=${v => set("bed", v)}/>
+            <${TimeField} id="sl-a" label="Endormissement estimé" value=${sl.asleep} onChange=${v => set("asleep", v)}/>
+            <${TimeField} id="sl-w" label="Heure du réveil" value=${sl.wake} onChange=${v => set("wake", v)}/>
+            <${NumField} id="sl-n" label="Réveils nocturnes" value=${sl.wakeups} min=${0} max=${30} onChange=${v => set("wakeups", v)}/>
+            <${NumField} id="sl-m" label="Temps éveillé la nuit" unit="min" value=${sl.awakeMin} min=${0} max=${600} onChange=${v => set("awakeMin", v)}/>
+          </div>
+          <div class="kcal-est"><b>Durée de sommeil : ${B.hm(dur)}</b><small>Calcul depuis l'endormissement (ou le coucher) jusqu'au réveil, passage de minuit compris, moins le temps éveillé.</small></div>
+          <${Scale} label="Qualité du sommeil" value=${sl.quality ?? null} onChange=${v => set("quality", v)} lowTxt="Très mauvaise" highTxt="Excellente"/>
+          <${Scale} label="Fatigue au réveil" value=${sl.fatigue ?? null} onChange=${v => set("fatigue", v)} lowTxt="Aucune" highTxt="Extrême"/>
+          <${Scale} label="Douleurs musculaires" value=${sl.soreness ?? null} onChange=${v => set("soreness", v)} lowTxt="Aucune" highTxt="Fortes"/>
+          <${Scale} label="Motivation" value=${sl.motivation ?? null} onChange=${v => set("motivation", v)}/>
+          <${Scale} label="Niveau d'énergie" value=${sl.energy ?? null} onChange=${v => set("energy", v)}/>
+        </div>
+        <div class="stackc">
+          <div class=${"card adv " + adv.level}><h4>Recommandation du jour</h4>
+            <div class="row gap center"><${Ring} value=${score || 0} max=${10} size=${96} stroke=${9} color=${adv.level === "bad" ? "var(--red)" : adv.level === "mid" ? "var(--orange)" : "var(--acc)"}><b>${score != null ? B.r1(score) : "—"}</b><small>/10</small><//>
+              <p>${adv.text}</p></div>
+            ${adv.level === "bad" ? html`<div class="row gap wrap"><button class="btn sm" onClick=${() => S.setCore(c => { const t = B.dayType(date, c); if (B.DAY_TYPES[t].kind === "muscu") c.express[t] = true; })}>Activer la version express</button><button class="btn ghost sm" onClick=${() => S.setCore(c => { c.typeOverride[date] = "repos"; })}>Transformer en jour de repos</button></div>` : null}
+          </div>
+          <div class="card"><div class="row between"><h4>Durée de sommeil</h4><${Seg} value=${n} onChange=${setN} options=${[[7, "7 j"], [14, "14 j"]]}/></div>
+            <${BarChart} data=${data} band=${[g.sleepMin, g.sleepMax]} yfmt=${v => B.r1(v) + " h"} empty="Aucune nuit renseignée."/>
+            <p class="muted small">Moyenne : ${avg != null ? B.r1(avg) + " h" : "—"} · objectif ${g.sleepMin}–${g.sleepMax} h (bande verte).</p>
+          </div>
+        </div>
+      </div></div>`;
+  }
+
+  // ---------- Compléments ----------
+  function Supplements({ st, date }) {
+    const { core, days } = st;
+    const day = days[date] || B.emptyDay(date);
+    const sp = core.supp;
+    const setSp = (k, v) => S.setCore(c => { c.supp[k] = v; });
+    const caf = B.caffeineTotal(day, core), cre = B.creatineTotal(day, core);
+    const type = B.dayType(date, core);
+    const sched = core.schedule[type] || {};
+    const [pre, setPre] = useState({ time: "", qty: 1, train: sched.training || "", bed: sched.bed || "", effects: [], note: "" });
+    const [cf, setCf] = useState({ name: "", mg: null, time: "" });
+    const cutoff = core.settings.caffeineCutoff;
+    const gapH = (a, b) => { const x = B.toMin(a), y = B.toMin(b); if (x == null || y == null) return null; let d = y - x; if (d <= 0) d += 1440; return d / 60; };
+    const preGap = gapH(pre.time, pre.bed);
+    const EFF = ["Picotements", "Énergie / focus", "Nervosité", "Cœur rapide", "Troubles digestifs", "Sommeil perturbé", "Aucun effet notable"];
+    const allPre = Object.keys(days).sort().flatMap(d => (days[d].pre || []).map(p => Object.assign({ d }, p))).reverse().slice(0, 12);
+    return html`<div class="screen">
+      <h2>Compléments alimentaires</h2>
+      <${Note}>Aucun complément n'est obligatoire. Les dosages viennent uniquement de l'étiquette réelle de ton produit : rien n'est pré-rempli.<//>
+      <div class="grid g3">
+        <div class="card"><h4>Caféine du jour</h4>
+          <${Ring} value=${caf.mg} max=${core.settings.caffeineLimit} size=${110} color=${caf.mg > core.settings.caffeineLimit ? "var(--red)" : caf.mg > 300 ? "var(--orange)" : "var(--acc)"}><b>${B.r0(caf.mg)}</b><small>mg / ${core.settings.caffeineLimit}</small><//>
+          ${caf.unknown ? html`<p class="chip warn">${caf.unknown} prise(s) sans dosage connu : total sous-estimé</p>` : null}
+          <p class="muted small">400 mg/jour est une limite générale pour un adulte en bonne santé, pas un objectif.</p>
+        </div>
+        <div class="card"><h4>Créatine du jour</h4>
+          <${Ring} value=${cre.g} max=${core.settings.creatineMax} size=${110}><b>${B.r1(cre.g)}</b><small>g · repère 3–5</small><//>
+          ${cre.g > core.settings.creatineMax ? html`<p class="chip warn">Au-delà de 5 g : double prise inutile (pré-workout + créatine).</p>` : null}
+          ${cre.unknown ? html`<p class="chip warn">Dosage à renseigner pour ${cre.unknown} prise(s)</p>` : null}
+          <${Check} on=${!!(day.creatine && day.creatine.taken)} onClick=${() => S.setDay(date, d => { d.creatine = Object.assign({}, d.creatine, { taken: !(d.creatine && d.creatine.taken) }); })} label="Créatine prise aujourd'hui" sub=${sp.creaProduct || "Produit à renseigner"}/>
+          ${(day.pre || []).length && B.num(sp.preCreatine) ? html`<p class="muted small">Ton pré-workout apporte déjà ${B.r1(B.num(sp.preCreatine) * (day.pre || []).reduce((a, p) => a + (B.num(p.qty) || 1), 0))} g : ajuste la créatine seule pour rester entre 3 et 5 g.</p>` : null}
+        </div>
+        <div class="card"><h4>Protéines</h4><p>Skyr, boissons protéinées et whey (facultative) se saisissent dans le journal alimentaire : elles sont comptées dans les calories et les macros.</p>
+          <p class="muted small">La whey des menus est une valeur générique : saisis l'étiquette de ta poudre dans Nutrition › Aliments.</p></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><h4>Pré-workout — étiquette</h4>
+          <${TextField} id="pw-n" label="Produit" value=${sp.preName} onChange=${v => setSp("preName", v)}/>
+          <${TextField} id="pw-dl" label="Définition d'une dose (ex. 1 scoop = … g)" value=${sp.preDoseLabel} onChange=${v => setSp("preDoseLabel", v)}/>
+          <div class="grid g3 tight">
+            <${NumField} id="pw-c" label="Caféine / dose" unit="mg" value=${sp.preCaffeine} min=${0} max=${600} onChange=${v => setSp("preCaffeine", v)} placeholder="étiquette"/>
+            <${NumField} id="pw-cr" label="Créatine / dose" unit="g" value=${sp.preCreatine} min=${0} max=${20} onChange=${v => setSp("preCreatine", v)} placeholder="étiquette"/>
+            <${NumField} id="pw-b" label="Bêta-alanine / dose" unit="g" value=${sp.preBeta} min=${0} max=${10} onChange=${v => setSp("preBeta", v)} placeholder="étiquette"/>
+          </div>
+          <${Select} id="pw-s" label="Sensibilité à la caféine" value=${sp.sensitivity} onChange=${v => setSp("sensitivity", v)} options=${[["normale", "Normale"], ["élevée", "Élevée (prise à 17 h → sommeil perturbé jusqu'à ~1 h)"], ["très élevée", "Très élevée"]]}/>
+          <${NumField} id="pw-cut" label="Délai minimal entre caféine et coucher" unit="h" value=${core.settings.caffeineCutoff} min=${4} max=${14} onChange=${v => v && S.setCore(c => { c.settings.caffeineCutoff = v; })}/>
+          <p class="muted small">Historique perso : prise à 10 h mieux tolérée pour le sommeil ; picotements compatibles avec la bêta-alanine (effet connu et en principe bénin).</p>
+          <h4 style=${{ marginTop: 14 }}>Créatine seule</h4>
+          <div class="grid g2 tight"><${TextField} id="cr-p" label="Produit utilisé" value=${sp.creaProduct} onChange=${v => setSp("creaProduct", v)}/><${NumField} id="cr-d" label="Dose habituelle" unit="g" value=${sp.creaDose} min=${0} max=${20} onChange=${v => setSp("creaDose", v)}/></div>
+        </div>
+        <div class="card"><h4>Noter une prise de pré-workout — ${B.fmtShort(date)}</h4>
+          <div class="grid g2 tight">
+            <${TimeField} id="pp-t" label="Heure de prise" value=${pre.time} onChange=${v => setPre(Object.assign({}, pre, { time: v }))}/>
+            <${NumField} id="pp-q" label="Quantité" unit="dose(s)" value=${pre.qty} min=${0.25} max=${3} onChange=${v => setPre(Object.assign({}, pre, { qty: v }))}/>
+            <${TimeField} id="pp-tr" label="Heure de l'entraînement" value=${pre.train} onChange=${v => setPre(Object.assign({}, pre, { train: v }))}/>
+            <${TimeField} id="pp-b" label="Coucher prévu" value=${pre.bed} onChange=${v => setPre(Object.assign({}, pre, { bed: v }))}/>
+          </div>
+          ${preGap != null && preGap < cutoff ? html`<${Note} kind="bad">Prise ${B.r1(preGap)} h avant le coucher (moins de ${cutoff} h) : risque élevé de sommeil perturbé, comme lors de ta prise à 17 h. Préfère une prise le matin, une demi-dose ou pas de stimulant.<//>` : preGap != null ? html`<${Note}>${B.r1(preGap)} h avant le coucher : délai compatible avec ton réglage (${cutoff} h).<//>` : null}
+          ${B.DAY_TYPES[type].kind === "foot" ? html`<${Note} kind="warn">Jour de football en soirée : aucun pré-workout stimulant n'est recommandé par l'app.<//>` : null}
+          ${B.num(sp.preCaffeine) != null && caf.mg + B.num(sp.preCaffeine) * (pre.qty || 1) > core.settings.caffeineLimit ? html`<${Note} kind="bad">Cette prise ferait dépasser ${core.settings.caffeineLimit} mg de caféine aujourd'hui.<//>` : null}
+          <div class="chips row wrap gap">${EFF.map(e => html`<button key=${e} class=${"pill btnp" + (pre.effects.includes(e) ? " on" : "")} onClick=${() => setPre(Object.assign({}, pre, { effects: pre.effects.includes(e) ? pre.effects.filter(x => x !== e) : pre.effects.concat(e) }))}>${e}</button>`)}</div>
+          <${TextField} id="pp-n" label="Notes" value=${pre.note} onChange=${v => setPre(Object.assign({}, pre, { note: v }))}/>
+          <button class="btn wide" disabled=${!pre.time} onClick=${() => { S.setDay(date, d => { d.pre = (d.pre || []).concat([Object.assign({ id: B.uid() }, pre)]); }); setPre(Object.assign({}, pre, { time: "", effects: [], note: "" })); }}>Enregistrer la prise</button>
+          ${allPre.length ? html`<h5>Dernières prises</h5><ul class="list">${allPre.map(p => html`<li key=${p.id}><span>${B.fmtShort(p.d)} · ${p.time} · ${p.qty} dose(s)${p.bed ? " · coucher " + p.bed : ""}${p.effects && p.effects.length ? " · " + p.effects.join(", ") : ""}</span><button class="ib" aria-label="Supprimer" onClick=${() => S.setDay(p.d, d => { d.pre = d.pre.filter(x => x.id !== p.id); })}><${Icon} n="trash" s=${15}/></button></li>`)}</ul>` : null}
+        </div>
+      </div>
+      <div class="card"><h4>Autres sources de caféine — ${B.fmtShort(date)}</h4>
+        <div class="row wrap gap">${core.caffeinePresets.map((p, i) => html`<button key=${i} class="btn ghost sm" onClick=${() => setCf({ name: p.name, mg: p.mg, time: cf.time })}>${p.name}${p.mg != null ? " · " + p.mg + " mg" : ""}</button>`)}</div>
+        <div class="grid g3 tight">
+          <${TextField} id="cf-n" label="Boisson" value=${cf.name} onChange=${v => setCf(Object.assign({}, cf, { name: v }))}/>
+          <${NumField} id="cf-mg" label="Caféine" unit="mg" value=${cf.mg} min=${0} max=${500} onChange=${v => setCf(Object.assign({}, cf, { mg: v }))} placeholder="selon l'étiquette"/>
+          <${TimeField} id="cf-t" label="Heure" value=${cf.time} onChange=${v => setCf(Object.assign({}, cf, { time: v }))}/>
+        </div>
+        <p class="muted small">Red Bull 250 ml : 80 mg (indiqué sur la canette). Café : très variable selon la préparation — renseigne ta valeur si tu la connais, sinon la prise est signalée comme « dosage inconnu ».</p>
+        <button class="btn" disabled=${!cf.name} onClick=${() => { S.setDay(date, d => { d.caffeine = (d.caffeine || []).concat([{ id: B.uid(), name: cf.name, mg: cf.mg, time: cf.time }]); }); setCf({ name: "", mg: null, time: "" }); }}>Ajouter</button>
+        ${(day.caffeine || []).length || (day.pre || []).length ? html`<ul class="list">
+          ${(day.pre || []).map(p => html`<li key=${p.id}><span>${p.time} · Pré-workout ${p.qty} dose(s)</span><b>${B.num(sp.preCaffeine) != null ? B.r0(B.num(sp.preCaffeine) * (p.qty || 1)) + " mg" : "dosage inconnu"}</b></li>`)}
+          ${day.caffeine.map((c, i) => html`<li key=${c.id}><span>${c.time || "—"} · ${c.name}</span><b>${c.mg != null ? c.mg + " mg" : "dosage inconnu"} <button class="ib" aria-label="Supprimer" onClick=${() => S.setDay(date, d => { d.caffeine.splice(i, 1); })}><${Icon} n="trash" s=${14}/></button></b></li>`)}
+        </ul>` : null}
+      </div>
+    </div>`;
+  }
+
+  // ---------- Progression ----------
+  const FIELDS = [["weight", "Poids", "kg", 40, 200], ["fat", "Masse grasse", "%", 3, 60], ["muscle", "Masse musculaire", "kg", 10, 80], ["water", "Eau corporelle", "%", 30, 75], ["waist", "Tour de taille", "cm", 50, 160], ["chest", "Tour de poitrine", "cm", 60, 160], ["arm", "Tour de bras", "cm", 20, 60], ["thigh", "Tour de cuisse", "cm", 30, 90], ["hips", "Tour de hanches", "cm", 60, 160]];
+  const resize = file => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => { const img = new Image(); img.onload = () => { const k = Math.min(1, 720 / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.8)); }; img.onerror = rej; img.src = fr.result; }; fr.readAsDataURL(file); });
+  const photoSrc = ref => !ref ? null : ref.startsWith("asset:") ? "/_blob/" + ref.slice(6) : S.photos[ref] || null;
+
+  function Progress({ st, date, sub, setSub }) {
+    const { measures, core, days } = st;
+    const s = sub || "mesures";
+    return html`<div class="screen">
+      <div class="row between wrap"><h2>Progression</h2><${Seg} value=${s} onChange=${setSub} options=${[["mesures", "Mesures"], ["courbes", "Courbes"], ["photos", "Photos"], ["bilans", "Bilans 14 j"]]}/></div>
+      ${s === "mesures" ? html`<${Measures} st=${st} date=${date}/>` : null}
+      ${s === "courbes" ? html`<${Curves} st=${st}/>` : null}
+      ${s === "photos" ? html`<${Photos} st=${st} date=${date}/>` : null}
+      ${s === "bilans" ? html`<${Reviews} st=${st}/>` : null}
+    </div>`;
+  }
+
+  function Measures({ st, date }) {
+    const { measures } = st;
+    const [f, setF] = useState({ date });
+    const [edit, setEdit] = useState(null);
+    const list = measures.list.slice().sort((a, b) => a.date < b.date ? 1 : -1);
+    const save = () => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || "")) return;
+      S.setMeasures(m => { if (edit) { const i = m.list.findIndex(x => x.id === edit); m.list[i] = Object.assign({}, m.list[i], f); } else m.list.push(Object.assign({ id: B.uid(), photos: {} }, f)); });
+      setF({ date }); setEdit(null);
+    };
+    const has = FIELDS.some(([k]) => f[k] != null);
+    return html`<div class="grid g2">
+      <div class="card"><h4>${edit ? "Modifier la mesure" : "Nouvelle mesure"}</h4>
+        <${TextField} id="ms-d" type="date" label="Date" value=${f.date} onChange=${v => setF(Object.assign({}, f, { date: v }))}/>
+        <div class="grid g3 tight">${FIELDS.map(([k, l, u, mi, ma]) => html`<${NumField} key=${k + (edit || "")} id=${"ms-" + k} label=${l} unit=${u} value=${f[k]} min=${mi} max=${ma} onChange=${v => setF(Object.assign({}, f, { [k]: v }))}/>`)}</div>
+        <${TextField} id="ms-n" label="Conditions de mesure (à jeun, après sport…)" value=${f.note} onChange=${v => setF(Object.assign({}, f, { note: v }))}/>
+        <div class="row gap end">${edit ? html`<button class="btn ghost" onClick=${() => { setEdit(null); setF({ date }); }}>Annuler</button>` : null}<button class="btn" disabled=${!has} onClick=${save}>Enregistrer</button></div>
+        <p class="muted small">Pèse-toi dans les mêmes conditions (au réveil, à jeun, après les toilettes). Les valeurs de balance à impédance (masse grasse, muscle, eau) sont approximatives et varient avec l'hydratation et le moment de la mesure. L'« âge biologique » affiché n'est pas un diagnostic médical.</p>
+      </div>
+      <div class="card"><h4>Historique des mesures</h4>
+        ${list.map(m => html`<details key=${m.id} class="hist"><summary><b>${B.fmtShort(m.date)}</b> · ${m.weight != null ? B.r1(m.weight) + " kg" : "—"}${m.fat != null ? " · " + B.r1(m.fat) + " % MG" : ""}${m.waist != null ? " · taille " + B.r1(m.waist) + " cm" : ""}</summary>
+          <ul class="list">${FIELDS.filter(([k]) => m[k] != null).map(([k, l, u]) => html`<li key=${k}><span>${l}</span><b>${B.r1(m[k])} ${u}</b></li>`)}
+            ${m.weight != null && m.fat != null ? html`<li><span>Masse grasse estimée</span><b>${B.r1(m.weight * m.fat / 100)} kg</b></li><li><span>Masse maigre estimée</span><b>${B.r1(m.weight * (1 - m.fat / 100))} kg</b></li>` : null}
+            ${m.bmi != null ? html`<li><span>IMC (balance)</span><b>${B.r1(m.bmi)}</b></li>` : null}
+            ${m.bioAge != null ? html`<li><span>Âge biologique affiché (non médical)</span><b>${m.bioAge} ans</b></li>` : null}</ul>
+          ${m.note ? html`<p class="muted small">${m.note}</p>` : null}
+          <div class="row gap"><button class="btn ghost sm" onClick=${() => { setEdit(m.id); setF(Object.assign({}, m)); }}>Modifier</button><button class="btn ghost sm" onClick=${() => S.setMeasures(x => { x.list = x.list.filter(y => y.id !== m.id); })}><${Icon} n="trash" s=${14}/> Supprimer</button></div>
+        </details>`)}
+      </div></div>`;
+  }
+
+  function Curves({ st }) {
+    const { measures, days, core } = st;
+    const ms = measures.list.slice().sort((a, b) => a.date < b.date ? -1 : 1);
+    const w = ms.filter(m => m.weight != null);
+    const avg7 = w.map(m => { const win = w.filter(x => B.diffDays(x.date, m.date) >= 0 && B.diffDays(x.date, m.date) < 7); return win.reduce((a, b) => a + b.weight, 0) / win.length; });
+    const waist = ms.filter(m => m.waist != null);
+    const fatKg = ms.filter(m => m.weight != null && m.fat != null);
+    const [ex, setEx] = useState("incline_bb");
+    const h = B.history(days, ex);
+    const end = B.today() < B.START ? B.addDays(B.START, 13) : B.today();
+    const d28 = rangeDays(end, 28);
+    const sleep = d28.map(d => { const v = days[d] && B.sleepDur(days[d].sleep); return { x: B.fmtDM(d).slice(0, 2), v: v != null ? v / 60 : null, color: "var(--acc)" }; });
+    const def = d28.map(d => { const dd = days[d]; if (!dd) return { x: B.fmtDM(d).slice(0, 2), v: null }; const e = B.energy(dd, core, measures); return { x: B.fmtDM(d).slice(0, 2), v: e.incomplete.length ? null : e.deficit, color: B.deficitColor(e.deficit) }; });
+    const comp = def.filter(x => x.v != null);
+    const sum7 = comp.slice(-7).reduce((a, b) => a + b.v, 0), sum14 = comp.slice(-14).reduce((a, b) => a + b.v, 0);
+    return html`<div class="grid g2">
+      <div class="card"><h4>Poids et moyenne sur 7 jours</h4><${LineChart} xs=${w.map(m => B.fmtDM(m.date))} band=${[core.goals.targetMin, core.goals.targetMax]} series=${[{ pts: w.map((m, i) => [i, m.weight]), color: "rgba(47,128,255,.55)", label: "Pesées", w: 1.5 }, { pts: avg7.map((v, i) => [i, v]), color: "var(--acc)", label: "Moyenne 7 jours", dots: false, w: 3 }]}/><p class="muted small">Bande verte : poids cible ${B.r1(core.goals.targetMin)}–${B.r1(core.goals.targetMax)} kg.</p></div>
+      <div class="card"><h4>Tour de taille</h4><${LineChart} xs=${waist.map(m => B.fmtDM(m.date))} series=${[{ pts: waist.map((m, i) => [i, m.waist]), color: "#00d1ff" }]} yfmt=${v => B.r1(v) + " cm"} empty="Aucun tour de taille saisi : ajoute-le dans Mesures."/></div>
+      <div class="card"><h4>Masse grasse estimée</h4><${LineChart} xs=${fatKg.map(m => B.fmtDM(m.date))} series=${[{ pts: fatKg.map((m, i) => [i, m.weight * m.fat / 100]), color: "#ffb347" }]} yfmt=${v => B.r1(v) + " kg"}/><p class="muted small">Poids × % de masse grasse de la balance : tendance seulement.</p></div>
+      <div class="card"><div class="row between wrap gap"><h4>Performances</h4><${Select} id="cv-ex" value=${ex} onChange=${setEx} options=${B.EXERCISES.filter(e => e.unit !== "sec").map(e => [e.id, e.name])}/></div>
+        <${LineChart} xs=${h.map(x => B.fmtDM(x.date))} series=${[{ pts: h.map((x, i) => [i, B.bestOf(x.sets).v || null]), color: "var(--acc)" }]} yfmt=${v => B.r0(v) + " kg"} empty="Aucune séance enregistrée pour cet exercice."/><p class="muted small">1RM estimé (Epley) de la meilleure série.</p></div>
+      <div class="card"><h4>Sommeil — 28 jours</h4><${BarChart} data=${sleep} band=${[core.goals.sleepMin, core.goals.sleepMax]} yfmt=${v => B.r1(v) + " h"}/></div>
+      <div class="card"><h4>Déficit calorique estimé — 28 jours</h4><${BarChart} data=${def} zero yfmt=${v => B.r0(v)}/>
+        <div class="grid g4 tight"><${Stat} k="Moyenne 7 j" v=${comp.length ? B.r0(sum7 / Math.min(7, comp.length)) : "—"} u=" kcal"/><${Stat} k="Cumul 7 j" v=${comp.length ? B.r0(sum7) : "—"} u=" kcal"/><${Stat} k="Moyenne 14 j" v=${comp.length ? B.r0(sum14 / Math.min(14, comp.length)) : "—"} u=" kcal"/><${Stat} k="Cumul 14 j" v=${comp.length ? B.r0(sum14) : "—"} u=" kcal"/></div>
+        <p class="muted small">Seuls les jours complets (repas validés, pas ou montre renseignés) sont comptés : ${comp.length} jour(s) sur les 28. Vert : déficit modéré · orange : déficit important · gris : maintien · bleu : surplus — un surplus ponctuel est normal.</p></div>
+    </div>`;
+  }
+
+  function Photos({ st, date }) {
+    const { measures, core } = st;
+    const [pose, setPose] = useState("front");
+    const [err, setErr] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const withPh = measures.list.filter(m => m.photos && Object.keys(m.photos).length).sort((a, b) => a.date < b.date ? -1 : 1);
+    const dates = withPh.filter(m => m.photos[pose]).map(m => m.date);
+    const [A, setA] = useState(null), [Bd, setBd] = useState(null), [cut, setCut] = useState(50);
+    const a = A || dates[0], b = Bd || dates[dates.length - 1];
+    const ref = d => { const m = measures.list.find(x => x.date === d && x.photos && x.photos[pose]); return m ? photoSrc(m.photos[pose]) : null; };
+    const POSES = [["front", "Face"], ["side", "Profil"], ["back", "Dos"]];
+    const upload = async (p, file) => {
+      setErr(null); setBusy(true);
+      try {
+        const url = await resize(file);
+        let refId;
+        if (core.settings.photosCloud) {
+          const assets = window.claude && await window.claude.use("assets");
+          if (!assets) throw new Error("Stockage de photos dans ton espace Claude indisponible ici.");
+          const bin = atob(url.split(",")[1]); const arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          const r = await assets.upload(new Blob([arr], { type: "image/jpeg" }));
+          refId = "asset:" + r.id;
+        } else {
+          refId = "ph" + B.uid();
+          if (!S.savePhoto(refId, url)) throw new Error("Mémoire locale pleine : supprime d'anciennes photos ou active le stockage dans ton espace Claude.");
+        }
+        S.setMeasures(m => { let x = m.list.find(y => y.date === date); if (!x) { x = { id: B.uid(), date, photos: {} }; m.list.push(x); } x.photos = Object.assign({}, x.photos, { [p]: refId }); });
+      } catch (e) { setErr(e.message || String(e)); }
+      setBusy(false);
+    };
+    return html`<div class="grid g2">
+      <div class="card"><h4>Photos du ${B.fmtShort(date)}</h4>
+        <${Note}>Tes photos restent privées. Par défaut elles sont gardées uniquement sur cet appareil. Elles ne sont envoyées nulle part sans ton accord ; l'app ne les analyse pas et ne déduit rien de ton potentiel.<//>
+        <${Check} on=${core.settings.photosCloud} onClick=${() => S.setCore(c => { c.settings.photosCloud = !c.settings.photosCloud; })} label="Synchroniser les nouvelles photos dans mon espace Claude privé" sub="Accord explicite : les photos seront stockées avec cet artefact (visibles par toi et par toute personne à qui tu donnerais un accès d'édition)."/>
+        <div class="grid g3 tight">${POSES.map(([p, l]) => { const m = measures.list.find(x => x.date === date); const src = m && m.photos && photoSrc(m.photos[p]); return html`<div key=${p} class="phslot">
+          ${src ? html`<img src=${src} alt=${"Photo " + l}/>` : html`<div class="phempty"><${Icon} n="camera" s=${26}/></div>`}
+          <label class="btn ghost sm"><input type="file" accept="image/*" hidden onChange=${e => e.target.files[0] && upload(p, e.target.files[0])}/>${src ? "Remplacer" : l}</label>
+          ${src ? html`<button class="link" onClick=${() => { const r = m.photos[p]; if (r && !r.startsWith("asset:")) S.delPhoto(r); S.setMeasures(x => { const y = x.list.find(z => z.id === m.id); delete y.photos[p]; }); }}>Supprimer</button>` : null}
+        </div>`; })}</div>
+        ${busy ? html`<p class="muted">Traitement…</p>` : null}${err ? html`<p class="err">${err}</p>` : null}
+      </div>
+      <div class="card"><div class="row between wrap gap"><h4>Avant / après</h4><${Seg} value=${pose} onChange=${p => { setPose(p); setA(null); setBd(null); }} options=${POSES}/></div>
+        ${dates.length < 2 ? html`<${Empty}>Ajoute au moins deux photos « ${POSES.find(x => x[0] === pose)[1]} » à des dates différentes pour comparer.<//>` : html`
+          <div class="grid g2 tight"><${Select} id="ph-a" label="Avant" value=${a} onChange=${setA} options=${dates.map(d => [d, B.fmtShort(d)])}/><${Select} id="ph-b" label="Après" value=${b} onChange=${setBd} options=${dates.map(d => [d, B.fmtShort(d)])}/></div>
+          <div class="cmp"><img src=${ref(a)} alt="Avant"/><div class="cmp-b" style=${{ clipPath: `inset(0 0 0 ${cut}%)` }}><img src=${ref(b)} alt="Après"/></div><i style=${{ left: cut + "%" }}></i></div>
+          <input type="range" min="0" max="100" value=${cut} onInput=${e => setCut(+e.target.value)} aria-label="Curseur avant/après" class="range"/>`}
+      </div></div>`;
+  }
+
+  // ---------- Bilans tous les 14 jours ----------
+  const analyze = (st, n) => {
+    const { core, days, measures } = st;
+    const start = B.addDays(B.START, (n - 1) * 14), end = B.addDays(start, 13), today = B.today();
+    const ds = Array.from({ length: 14 }, (_, i) => B.addDays(start, i));
+    const elapsed = ds.filter(d => d <= today);
+    const msIn = (a, b) => measures.list.filter(m => m.date >= a && m.date <= b);
+    const avgW = l => { const x = l.filter(m => m.weight != null); return x.length ? x.reduce((a, b) => a + b.weight, 0) / x.length : null; };
+    const prev = msIn(B.addDays(start, -7), B.addDays(start, -1)).concat(n === 1 ? measures.list.filter(m => m.date < B.START && m.date >= B.addDays(B.START, -10)) : []);
+    const w1 = avgW(prev.length ? prev : msIn(start, B.addDays(start, 6))), w2 = avgW(msIn(B.addDays(start, 7), end));
+    const span = prev.length ? 2 : 1;
+    const rate = w1 != null && w2 != null ? (w2 - w1) / span : null; // kg/semaine (négatif = perte)
+    const wsIn = msIn(B.addDays(start, -7), end).filter(m => m.waist != null).sort((a, b) => a.date < b.date ? -1 : 1);
+    const waistD = wsIn.length >= 2 ? wsIn[wsIn.length - 1].waist - wsIn[0].waist : null;
+    const logged = elapsed.filter(d => days[d] && days[d].food.some(x => x.validated));
+    const kc = logged.map(d => B.consumed(days[d]));
+    const avgK = kc.length ? kc.reduce((a, b) => a + b.kcal, 0) / kc.length : null;
+    const avgP = kc.length ? kc.reduce((a, b) => a + b.p, 0) / kc.length : null;
+    const adh = kc.length ? kc.filter(x => Math.abs(x.kcal - core.goals.kcal) <= core.goals.kcal * 0.1).length / kc.length : null;
+    const defs = elapsed.map(d => days[d] ? B.energy(days[d], core, measures) : null).filter(e => e && !e.incomplete.length);
+    const avgDef = defs.length ? defs.reduce((a, b) => a + b.deficit, 0) / defs.length : null;
+    let up = 0, down = 0;
+    B.EXERCISES.forEach(e => {
+      const h = B.history(days, e.id);
+      const cur = h.filter(x => x.date >= start && x.date <= end).reduce((m, x) => Math.max(m, B.bestOf(x.sets).v), 0);
+      const pv = h.filter(x => x.date < start).reduce((m, x) => Math.max(m, B.bestOf(x.sets).v), 0);
+      if (cur && pv) { if (cur > pv * 1.01) up++; else if (cur < pv * 0.97) down++; }
+    });
+    const foot = elapsed.filter(d => days[d] && days[d].football);
+    const footFat = foot.map(d => B.num(days[d].football.fatigue)).filter(v => v != null);
+    const sl = elapsed.map(d => days[d] && B.sleepDur(days[d].sleep)).filter(v => v != null);
+    const fat = elapsed.map(d => days[d] && days[d].sleep && B.num(days[d].sleep.fatigue)).filter(v => v != null);
+    const muscuPlanned = elapsed.filter(d => B.DAY_TYPES[B.dayType(d, core)].kind === "muscu").length;
+    const muscuDone = elapsed.filter(d => days[d] && (days[d].workouts || []).length).length;
+    const avg = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+    const r = { n, start, end, done: today > end, elapsed: elapsed.length, rate, waistD, logged: logged.length, avgK, avgP, adh, avgDef, defDays: defs.length, up, down, foot: foot.length, footFat: avg(footFat), sleep: avg(sl), fatigue: avg(fat), muscuPlanned, muscuDone, w1, w2 };
+    // Règles
+    const reliable = logged.length >= 10 && rate != null;
+    const loss = rate != null ? -rate : null;
+    let rec, action = null;
+    if (!elapsed.length) rec = "Période pas encore commencée.";
+    else if (rate == null) rec = "Pas assez de pesées pour mesurer l'évolution : pèse-toi au moins 2 à 3 fois par semaine dans les mêmes conditions.";
+    else if ((loss > 0.5) || (r.fatigue != null && r.fatigue >= 7) || (down > up && down >= 2)) {
+      rec = (loss > 0.5 ? "Perte plus rapide que prévu (" + B.r1(loss) + " kg/sem.)" : r.fatigue >= 7 ? "Fatigue élevée" : "Performances en baisse") + " : je propose d'augmenter légèrement les apports (+100 à +150 kcal, surtout en glucides) ou de réduire la charge d'entraînement (version express).";
+      action = { kcal: +125, g: +31, label: "+125 kcal (+31 g de glucides)" };
+    } else if (loss >= 0.17 && loss <= 0.5) rec = "Progression satisfaisante (" + B.r1(loss) + " kg/sem., objectif 0,17–0,33) : conserve le programme.";
+    else if (waistD != null && waistD <= -0.5) rec = "Poids stable mais tour de taille en baisse (" + B.r1(waistD) + " cm) : recomposition probable, on ne réduit pas les calories.";
+    else if (reliable) { rec = "Aucune évolution malgré un suivi fiable : je propose un ajustement modéré de −125 kcal (−31 g de glucides)."; action = { kcal: -125, g: -31, label: "−125 kcal (−31 g de glucides)" }; }
+    else rec = "Évolution faible mais suivi incomplet (" + logged.length + " jours de repas validés sur " + elapsed.length + ") : améliore le suivi avant de modifier les apports.";
+    r.rec = rec; r.action = action; r.reliable = reliable;
+    return r;
+  };
+
+  function Reviews({ st }) {
+    const { core } = st;
+    const cur = B.clamp(Math.ceil(B.progDay(B.today()) / 14), 1, 6);
+    const [n, setN] = useState(cur);
+    const [conf, setConf] = useState(null);
+    const r = analyze(st, n);
+    const saved = core.reviews[n];
+    const yes = v => v == null ? "—" : v;
+    return html`<div>
+      <${Seg} value=${n} onChange=${setN} options=${[1, 2, 3, 4, 5, 6].map(i => [i, "Bilan " + i])}/>
+      <div class="card"><div class="row between wrap gap"><div><h4>Bilan ${n} · ${B.fmtShort(r.start)} → ${B.fmtShort(r.end)}</h4><p class="muted small">${r.done ? "Période terminée" : r.elapsed ? "En cours : " + r.elapsed + " jour(s) écoulé(s) sur 14 — analyse provisoire" : "À venir"}</p></div>
+        ${saved ? html`<span class="pill acc">${saved.decision}</span>` : null}</div>
+        <div class="grid g4 tight">
+          <${Stat} k="Évolution du poids" v=${r.rate != null ? (r.rate > 0 ? "+" : "") + B.r1(r.rate) : "—"} u=" kg/sem." sub="objectif −0,17 à −0,33"/>
+          <${Stat} k="Tour de taille" v=${r.waistD != null ? (r.waistD > 0 ? "+" : "") + B.r1(r.waistD) : "—"} u=" cm"/>
+          <${Stat} k="Calories moyennes" v=${r.avgK != null ? B.r0(r.avgK) : "—"} u=" kcal" sub=${r.adh != null ? Math.round(r.adh * 100) + " % des jours à ±10 % de l'objectif" : ""}/>
+          <${Stat} k="Protéines moyennes" v=${r.avgP != null ? B.r0(r.avgP) : "—"} u=${" / " + core.goals.p + " g"}/>
+          <${Stat} k="Déficit estimé moyen" v=${r.avgDef != null ? B.r0(r.avgDef) : "—"} u=" kcal" sub=${r.defDays + " jour(s) complets"}/>
+          <${Stat} k="Performances muscu" v=${r.up + " ↑ · " + r.down + " ↓"} sub="exercices en progrès / en baisse"/>
+          <${Stat} k="Football" v=${r.foot} u=" séance(s)" sub=${r.footFat != null ? "fatigue moy. " + B.r1(r.footFat) + "/10" : ""}/>
+          <${Stat} k="Sommeil moyen" v=${r.sleep != null ? B.hm(r.sleep) : "—"} sub=${r.fatigue != null ? "fatigue au réveil " + B.r1(r.fatigue) + "/10" : ""}/>
+          <${Stat} k="Régularité" v=${r.muscuDone + " / " + r.muscuPlanned} sub="séances de musculation réalisées"/>
+          <${Stat} k="Suivi alimentaire" v=${r.logged + " / " + r.elapsed} sub="jours avec repas validés"/>
+        </div>
+        <div class=${"note " + (r.action ? "warn" : "info")}><${Icon} n="info" s=${16}/><div><b>Recommandation</b><br/>${r.rec}</div></div>
+        ${r.elapsed ? html`<div class="row gap wrap end">
+          <button class="btn ghost" onClick=${() => S.setCore(c => { c.reviews[n] = { decision: "Programme conservé", ts: Date.now() }; })}>Conserver le programme</button>
+          ${r.action ? html`<button class="btn" onClick=${() => setConf(r.action)}>Appliquer ${r.action.label}</button>` : null}
+        </div>` : null}
+        <p class="muted small">Aucun objectif n'est modifié sans ta validation. Un déficit estimé ne correspond pas à une quantité certaine de graisse perdue, et la perte localisée (ventre, hanches) ne peut pas être garantie.</p>
+      </div>
+      ${core.goalsHistory.length ? html`<div class="card"><h4>Ajustements validés</h4><ul class="list">${core.goalsHistory.map((h, i) => html`<li key=${i}><span>${new Date(h.ts).toLocaleDateString("fr-FR")} · bilan ${h.n}</span><b>${h.from} → ${h.to} kcal</b></li>`)}</ul></div>` : null}
+      ${conf ? html`<${Confirm} title="Valider l'ajustement" text=${"Nouveaux objectifs : " + (core.goals.kcal + conf.kcal) + " kcal et " + (core.goals.g + conf.g) + " g de glucides (protéines et lipides inchangés). Tu pourras revenir en arrière dans Paramètres."} onOk=${() => S.setCore(c => { c.goalsHistory.push({ ts: Date.now(), n, from: c.goals.kcal, to: c.goals.kcal + conf.kcal }); c.goals.kcal += conf.kcal; c.goals.g += conf.g; c.reviews[n] = { decision: "Ajustement " + conf.label, ts: Date.now() }; })} onClose=${() => setConf(null)}/>` : null}
+    </div>`;
+  }
+
+  // ---------- Paramètres & données ----------
+  function Settings({ st, status }) {
+    const { core } = st;
+    const g = core.goals, s = core.settings, p = core.profile;
+    const setG = (k, v) => v != null && S.setCore(c => { c.goals[k] = v; });
+    const setS = (k, v) => S.setCore(c => { c.settings[k] = v; });
+    const [msg, setMsg] = useState(null);
+    const [txt, setTxt] = useState(null);
+    const [confirm, setConfirm] = useState(null);
+    const [imp, setImp] = useState("");
+    const w = B.weightAt(st.measures, B.today());
+    const bmr = B.bmr(w, core);
+    const download = async (filename, data, mime) => {
+      try {
+        const dl = window.claude && await window.claude.use("downloads");
+        if (dl) { await dl.save({ filename, data: new Blob([data], { type: mime }) }); setMsg("Fichier « " + filename + " » proposé au téléchargement."); return; }
+      } catch (e) { setMsg("Téléchargement refusé ou indisponible : copie le contenu ci-dessous."); setTxt({ filename, data }); return; }
+      try { const u = URL.createObjectURL(new Blob([data], { type: mime })); const a = document.createElement("a"); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); setMsg("Fichier « " + filename + " » téléchargé."); return; } catch (e) { }
+      setTxt({ filename, data });
+    };
+    const csv = () => {
+      const esc = v => v == null ? "" : /[";\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v).replace(".", ",");
+      const m = [["date", "poids_kg", "masse_grasse_pct", "masse_musculaire_kg", "eau_pct", "taille_cm", "poitrine_cm", "bras_cm", "cuisse_cm", "hanches_cm", "note"]].concat(st.measures.list.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(x => [x.date, x.weight, x.fat, x.muscle, x.water, x.waist, x.chest, x.arm, x.thigh, x.hips, x.note]));
+      const sRows = [["date", "seance", "duree_min", "exercice", "serie", "charge_kg", "repetitions", "rir"]];
+      Object.keys(st.days).sort().forEach(d => (st.days[d].workouts || []).forEach(wo => Object.keys(wo.ex || {}).forEach(id => (wo.ex[id] || []).filter(x => x.done).forEach((x, i) => sRows.push([d, B.DAY_TYPES[wo.type].label, wo.durationMin, B.EX[id] ? B.EX[id].name : id, i + 1, x.w, x.reps, x.rir])))));
+      return { m: m.map(r => r.map(esc).join(";")).join("\n"), s: sRows.map(r => r.map(esc).join(";")).join("\n") };
+    };
+    const cloudTxt = { pending: "connexion…", on: "active", cache: "copie en cache (non confirmée)", off: "indisponible dans cette vue", error: "erreur : " + status.error }[status.cloud];
+    return html`<div class="screen">
+      <h2>Paramètres</h2>
+      <div class="grid g2">
+        <div class="card"><h4>Sauvegarde de mes données</h4>
+          <ul class="list">
+            <li><span>Espace privé Claude (multi-appareils)</span><b class=${status.cloud === "on" ? "acc" : status.cloud === "error" ? "err" : ""}>${cloudTxt}</b></li>
+            <li><span>Copie sur cet appareil</span><b class=${status.local ? "acc" : "err"}>${status.local ? "active" : "indisponible"}</b></li>
+            <li><span>Dernière écriture</span><b>${status.lastCloud ? new Date(status.lastCloud).toLocaleTimeString("fr-FR") + " (cloud)" : status.lastLocal ? new Date(status.lastLocal).toLocaleTimeString("fr-FR") + " (appareil)" : "—"}</b></li>
+          </ul>
+          ${status.cloud !== "on" && !status.local ? html`<${Note} kind="bad">Aucun stockage persistant n'est disponible : tes saisies seront perdues à la fermeture. Exporte régulièrement en JSON.<//>` : status.cloud !== "on" ? html`<${Note} kind="warn">Seule la copie locale fonctionne : tes données restent dans ce navigateur. Exporte un JSON de temps en temps.<//>` : html`<${Note}>Chaque modification est enregistrée automatiquement dans ton espace privé (dossier personnel, invisible des autres personnes) et sur cet appareil.<//>`}
+          <div class="row wrap gap">
+            <button class="btn" onClick=${async () => { try { const r = await S.backup(); setMsg("Point de restauration créé" + (r.cloud ? " dans ton espace Claude et" : "") + " sur cet appareil."); } catch (e) { setMsg("Échec de la sauvegarde : " + (e.code || e.message)); } }}>Sauvegarde manuelle</button>
+            <button class="btn ghost" onClick=${async () => { try { const b = await S.lastBackup(); if (!b) { setMsg("Aucun point de restauration trouvé."); return; } setConfirm({ title: "Restaurer la sauvegarde", text: "Restaurer la sauvegarde du " + new Date(b.ts).toLocaleString("fr-FR") + " (" + b.where + ") ? Les données actuelles seront remplacées.", ok: () => S.replaceAll(b.data).then(() => setMsg("Données restaurées.")) }); } catch (e) { setMsg("Lecture impossible : " + (e.code || e.message)); } }}>Restaurer</button>
+            <button class="btn ghost" onClick=${() => download("coriace-" + B.today() + ".json", JSON.stringify(S.full(), null, 1), "application/json")}>Export JSON</button>
+            <button class="btn ghost" onClick=${() => download("coriace-mesures-" + B.today() + ".csv", csv().m, "text/csv")}>CSV mesures</button>
+            <button class="btn ghost" onClick=${() => download("coriace-seances-" + B.today() + ".csv", csv().s, "text/csv")}>CSV séances</button>
+          </div>
+          <details class="hist"><summary>Importer un fichier JSON</summary>
+            <label class="btn ghost sm"><input type="file" accept="application/json,.json" hidden onChange=${e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => setImp(t)); }}/>Choisir un fichier</label>
+            <textarea id="imp-txt" class="ta" rows="4" placeholder="…ou colle le contenu JSON ici" value=${imp} onInput=${e => setImp(e.target.value)}></textarea>
+            <button class="btn sm" disabled=${!imp} onClick=${() => { try { const d = JSON.parse(imp); setConfirm({ title: "Importer", text: "Remplacer toutes tes données par celles du fichier ?", ok: () => S.replaceAll(d).then(() => { setMsg("Import réussi."); setImp(""); }) }); } catch (e) { setMsg("JSON invalide : " + e.message); } }}>Importer</button>
+          </details>
+          <button class="btn danger sm" onClick=${() => setConfirm({ title: "Réinitialiser", text: "Toutes tes saisies (repas, séances, mesures, sommeil, réglages) seront effacées, ici et dans ton espace Claude. Pense à exporter avant.", typed: "EFFACER", danger: true, ok: () => S.resetAll().then(() => setMsg("Données réinitialisées.")) })}>Réinitialiser toutes les données</button>
+          ${msg ? html`<p class="chip">${msg}</p>` : null}
+          ${txt ? html`<div class="card inset"><div class="row between"><b>${txt.filename}</b><button class="btn sm" onClick=${() => navigator.clipboard.writeText(txt.data).then(() => setMsg("Copié dans le presse-papiers."), () => setMsg("Copie refusée : sélectionne le texte à la main."))}>Copier</button></div><textarea class="ta" rows="6" readonly value=${txt.data}></textarea></div>` : null}
+        </div>
+        <div class="card"><h4>Mon programme</h4>
+          ${B.isLegacy(core) ? html`<p class="muted small">Programme d'origine (Push / Pull / Legs, football le vendredi).</p>` : html`<p class="muted small">${[1, 2, 3, 4, 5, 6, 0].map(d => B.WD[d].slice(0, 3) + " " + B.DAY_TYPES[core.plan.week[d]].label).join(" · ")}</p>`}
+          ${!B.isLegacy(core) && core.plan.analysis ? html`<details class="hist"><summary><b>Analyse et étapes de mon programme</b> · ${core.plan.weeks} semaines</summary><${window.SC4.PlanInsight} plan=${core.plan}/></details>` : null}
+          <button class="btn ghost" onClick=${() => window.BPRedo && window.BPRedo()}>Refaire le questionnaire</button>
+          <p class="muted small">Nouveau poids, nouvel objectif, plus ou moins de séances, autre matériel : le programme et les objectifs sont recalculés, puis tu les valides. Ton historique est conservé.</p>
+        </div>
+        <${window.BPRem.Reminders} core=${core} download=${download}/>
+        <div class="card"><h4>Objectifs quotidiens</h4>
+          <div class="grid g3 tight">
+            <${NumField} id="g-k" label="Calories" unit="kcal" value=${g.kcal} min=${1200} max=${5000} onChange=${v => setG("kcal", v)}/>
+            <${NumField} id="g-p" label="Protéines" unit="g" value=${g.p} min=${50} max=${350} onChange=${v => setG("p", v)}/>
+            <${NumField} id="g-g" label="Glucides" unit="g" value=${g.g} min=${50} max=${700} onChange=${v => setG("g", v)}/>
+            <${NumField} id="g-l" label="Lipides" unit="g" value=${g.l} min=${30} max=${200} onChange=${v => setG("l", v)}/>
+            <${NumField} id="g-f" label="Fibres" unit="g" value=${g.f} min=${10} max=${80} onChange=${v => setG("f", v)}/>
+            <${NumField} id="g-w" label="Eau" unit="ml" value=${g.water} min=${1000} max=${6000} onChange=${v => setG("water", v)}/>
+            <${NumField} id="g-s" label="Pas" value=${g.steps} min=${1000} max=${40000} onChange=${v => setG("steps", v)}/>
+            <${NumField} id="g-t1" label="Poids cible min" unit="kg" value=${g.targetMin} min=${50} max=${150} onChange=${v => setG("targetMin", v)}/>
+            <${NumField} id="g-t2" label="Poids cible max" unit="kg" value=${g.targetMax} min=${50} max=${150} onChange=${v => setG("targetMax", v)}/>
+          </div>
+          <p class="muted small">Macros actuelles = ${B.r0(g.p * 4 + g.g * 4 + g.l * 9)} kcal (P×4 + G×4 + L×9) pour un objectif de ${g.kcal} kcal : petite différence d'arrondi acceptée.</p>
+          <h4>Profil</h4>
+          <div class="grid g3 tight">
+            <${NumField} id="p-a" label="Âge" unit="ans" value=${p.age} min=${14} max=${90} onChange=${v => v && S.setCore(c => { c.profile.age = v; })}/>
+            <${NumField} id="p-h" label="Taille" unit="cm" value=${p.height} min=${120} max=${230} onChange=${v => v && S.setCore(c => { c.profile.height = v; })}/>
+            <${Select} id="p-s" label="Sexe" value=${p.sex} onChange=${v => S.setCore(c => { c.profile.sex = v; })} options=${[["H", "Homme"], ["F", "Femme"]]}/>
+          </div>
+          <p class="muted small">Poids utilisé : dernière mesure (${B.r1(w)} kg). ${B.isLegacy(core) ? "" : [{ halal: "Halal", sanporc: "Sans porc", vege: "Végétarien", aucun: "" }[p.diet] || "", (p.injuries || []).length ? "À ménager : " + p.injuries.join(", ") : "", p.answers && p.answers.dislikes ? "N'aime pas : " + p.answers.dislikes : ""].filter(Boolean).join(" · ")}</p>
+        </div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><h4>Dépense énergétique : méthode de calcul</h4>
+          <${Seg} value=${s.energyMethod} onChange=${v => setS("energyMethod", v)} options=${[["base", "Base + activités"], ["factor", "Facteur d'activité global"]]}/>
+          ${s.energyMethod === "base" ? html`<div class="grid g2 tight"><${NumField} id="s-bf" label="Facteur de base hors sport" value=${s.baseFactor} min=${1.1} max=${1.4} onChange=${v => v && setS("baseFactor", v)}/><${NumField} id="s-sb" label="Pas déjà inclus dans la base" value=${s.stepsBaseline} min=${0} max=${8000} onChange=${v => v != null && setS("stepsBaseline", v)}/></div>
+            <p class="muted small">Dépense = MB × ${String(s.baseFactor).replace(".", ",")} + pas au-delà de ${s.stepsBaseline} (≈ 0,0005 kcal × kg par pas) + calories actives des séances (MET − 1). Les calories actives d'une montre, si tu les saisis, remplacent pas + séances.</p>` :
+            html`<${NumField} id="s-pal" label="Facteur d'activité (NAP)" value=${s.pal} min=${1.2} max=${2.2} onChange=${v => v && setS("pal", v)}/><p class="muted small">Dépense = MB × ${String(s.pal).replace(".", ",")}. Le sport est déjà inclus : les séances ne sont pas ajoutées.</p>`}
+          <ul class="list">
+            <li><span>Métabolisme de base</span><b>${B.r0(bmr)} kcal</b></li>
+          </ul>
+          <details class="hist"><summary>Comprendre les termes</summary>
+            <p><b>Métabolisme de base</b> : énergie dépensée au repos complet (organes, température). Estimé par Mifflin-St Jeor.</p>
+            <p><b>Dépense énergétique totale</b> : métabolisme de base + digestion + mouvements quotidiens (pas) + sport.</p>
+            <p><b>Calories actives</b> : la part liée au mouvement, au-dessus du repos (d'où MET − 1).</p>
+            <p><b>Calories consommées</b> : ce que tu as réellement mangé et validé dans le journal.</p>
+            <p><b>Déficit calorique</b> : dépense totale − calories consommées. Exemple : 2 800 − 2 500 = 300 kcal. C'est une estimation : il ne se convertit pas en une quantité certaine de graisse perdue.</p>
+          </details>
+        </div>
+        <div class="card"><h4>Installer sur l'écran d'accueil de l'iPhone</h4>
+          <ol class="bul">
+            <li>Ouvre ce lien d'artefact dans Safari (bouton de partage › « Ouvrir dans Safari » si besoin).</li>
+            <li>Touche Partager › « Sur l'écran d'accueil ». L'app s'ouvre ensuite en un geste, avec la sauvegarde dans ton espace Claude.</li>
+            <li>Les applications web hébergées dans Claude ne peuvent pas fonctionner hors ligne (pas de service worker dans le cadre sécurisé).</li>
+          </ol>
+          <p class="muted small">Pour une version 100 % autonome : télécharge les fichiers de l'app (index.html et tous les fichiers .js) et dépose-les sur un hébergeur statique (GitHub Pages, Netlify). La sauvegarde utilisera alors le stockage local du navigateur ; transfère tes données avec Export/Import JSON.</p>
+          <h4>Divers</h4>
+          <${Check} on=${s.beep} onClick=${() => setS("beep", !s.beep)} label="Signal sonore à la fin du repos"/>
+        </div>
+      </div>
+      ${confirm ? html`<${Confirm} title=${confirm.title} text=${confirm.text} typed=${confirm.typed} danger=${confirm.danger} onOk=${confirm.ok} onClose=${() => setConfirm(null)}/>` : null}
+    </div>`;
+  }
+
+  window.SC3 = { Sleep, Supplements, Progress, Settings, analyze };
+})();
