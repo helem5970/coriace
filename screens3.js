@@ -189,7 +189,9 @@
     const avg7 = w.map(m => { const win = w.filter(x => B.diffDays(x.date, m.date) >= 0 && B.diffDays(x.date, m.date) < 7); return win.reduce((a, b) => a + b.weight, 0) / win.length; });
     const waist = ms.filter(m => m.waist != null);
     const fatKg = ms.filter(m => m.weight != null && m.fat != null);
-    const [ex, setEx] = useState("incline_bb");
+    const exOpts = B.EXERCISES.filter(e => e.unit !== "sec").map(e => [e.id, e.name, B.history(days, e.id).length]);
+    const done = exOpts.filter(o => o[2] > 0).sort((a, b) => b[2] - a[2]);
+    const [ex, setEx] = useState(done.length ? done[0][0] : "incline_bb");
     const h = B.history(days, ex);
     const end = B.today() < B.START ? B.addDays(B.START, 13) : B.today();
     const d28 = rangeDays(end, 28);
@@ -201,7 +203,7 @@
       <div class="card"><h4>Poids et moyenne sur 7 jours</h4><${LineChart} xs=${w.map(m => B.fmtDM(m.date))} band=${[core.goals.targetMin, core.goals.targetMax]} series=${[{ pts: w.map((m, i) => [i, m.weight]), color: "rgba(47,128,255,.55)", label: "Pesées", w: 1.5 }, { pts: avg7.map((v, i) => [i, v]), color: "var(--acc)", label: "Moyenne 7 jours", dots: false, w: 3 }]}/><p class="muted small">Bande verte : poids cible ${B.r1(core.goals.targetMin)}–${B.r1(core.goals.targetMax)} kg.</p></div>
       <div class="card"><h4>Tour de taille</h4><${LineChart} xs=${waist.map(m => B.fmtDM(m.date))} series=${[{ pts: waist.map((m, i) => [i, m.waist]), color: "#00d1ff" }]} yfmt=${v => B.r1(v) + " cm"} empty="Aucun tour de taille saisi : ajoute-le dans Mesures."/></div>
       <div class="card"><h4>Masse grasse estimée</h4><${LineChart} xs=${fatKg.map(m => B.fmtDM(m.date))} series=${[{ pts: fatKg.map((m, i) => [i, m.weight * m.fat / 100]), color: "#ffb347" }]} yfmt=${v => B.r1(v) + " kg"}/><p class="muted small">Poids × % de masse grasse de la balance : tendance seulement.</p></div>
-      <div class="card"><div class="row between wrap gap"><h4>Performances</h4><${Select} id="cv-ex" value=${ex} onChange=${setEx} options=${B.EXERCISES.filter(e => e.unit !== "sec").map(e => [e.id, e.name])}/></div>
+      <div class="card"><div class="row between wrap gap"><h4>Performances</h4><${Select} id="cv-ex" value=${ex} onChange=${setEx} options=${done.map(o => [o[0], o[1] + " (" + o[2] + ")"]).concat(exOpts.filter(o => !o[2]).map(o => [o[0], o[1]]))}/></div>
         <${LineChart} xs=${h.map(x => B.fmtDM(x.date))} series=${[{ pts: h.map((x, i) => [i, B.bestOf(x.sets).v || null]), color: "var(--acc)" }]} yfmt=${v => B.r0(v) + " kg"} empty="Aucune séance enregistrée pour cet exercice."/><p class="muted small">1RM estimé (Epley) de la meilleure série.</p></div>
       <div class="card"><h4>Sommeil — 28 jours</h4><${BarChart} data=${sleep} band=${[core.goals.sleepMin, core.goals.sleepMax]} yfmt=${v => B.r1(v) + " h"}/></div>
       <div class="card"><h4>Déficit calorique estimé — 28 jours</h4><${BarChart} data=${def} zero yfmt=${v => B.r0(v)}/>
