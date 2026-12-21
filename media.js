@@ -108,5 +108,5 @@
       ${err ? html`<span class="err small">${err}</span>` : null}</div>`;
   };
 
-  window.BPMedia = Object.assign(M, { ExMedia, ExThumb });
+  window.BPMedia = Object.assign(M, { ExMedia, ExThumb, useMedia });
 })();

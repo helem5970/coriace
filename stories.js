@@ -1,24 +1,108 @@
-/* Accueil en « stories » plein écran : une info par écran, on touche à droite pour avancer, à gauche pour revenir.
-   Couleur dynamique selon le moment : réveil (violet), repas (vert), séance (orange), bilan (rose), soirée (bleu nuit). */
+/* Accueil « Ma journée » : la journée défile dans l'ordre, du réveil au coucher, un écran par moment.
+   Tout se fait ici (nuit, repas, photo d'un plat, séance, eau, petites tâches). Les onglets donnent le détail.
+   Couleur selon le moment : réveil (violet), repas (vert), séance (orange), eau (bleu), tâches (turquoise), soir (nuit). */
 (function () {
   const { useState, useRef, useEffect } = React;
   const { html, Icon } = window.UI;
   const B = window.BP, S = window.BPStore, V = window.BPV;
   const KIND_TO_SLOT = { pdj: "pdj", dej: "dej", col: "col", din: "din", col2: "col2", perso: "col" };
   const SLOTN = { pdj: "Petit-déjeuner", dej: "Déjeuner", col: "Collation", din: "Dîner", col2: "Collation du soir" };
-  const fr = n => Math.round(n).toLocaleString("fr-FR");
+  const fr = n => Math.round(n || 0).toLocaleString("fr-FR");
+  const stop = e => e && e.stopPropagation();
 
-  // Jauge horizontale qui monte en douceur quand on valide
   const Gauge = ({ v, max, label, unit }) => {
     const p = max > 0 ? Math.min(100, v / max * 100) : 0;
     return html`<div class="sg"><div class="sg-h"><span>${label}</span><b>${fr(v)}<small> / ${fr(max)} ${unit}</small></b></div><div class="sg-t"><i style=${{ width: p + "%" }}></i></div></div>`;
   };
+  const PhotoThumb = ({ id }) => { const r = window.BPMedia.useMedia(id); return r && r.url ? html`<img class="s-photo s-photo-sm" src=${r.url} alt="Photo de ton plat"/>` : null; };
+  const Done = ({ children }) => html`<div class="s-done"><${Icon} n="check" s=${18} w=${3}/> ${children}</div>`;
 
+  // ---------- Photo d'un plat ----------
+  // La photo reste sur le téléphone. Elle n'est envoyée à Claude que si on touche « Analyser » (version Claude de l'app).
+  let samplerP = null;
+  const getSampler = () => samplerP || (samplerP = (window.claude && window.claude.use ? Promise.resolve(window.claude.use("sample")).catch(() => null) : Promise.resolve(null))
+    .then(async s => { if (!s) return null; try { const l = await s.limits(); return l && l.images ? s : null; } catch (e) { return null; } }));
+  const shrink = (file, max, q) => new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(new Error("image")), "image/jpeg", q); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error("image")); };
+    img.src = u;
+  });
+  const PROMPT = `Tu es diététicien. Regarde la photo de ce repas et estime ce qu'il contient.
+Réponds uniquement avec un objet JSON de cette forme :
+{"plat": "nom court du plat", "aliments": [{"nom": "aliment", "grammes": 150, "kcal": 200, "proteines": 20, "glucides": 10, "lipides": 8}], "confiance": "faible" | "moyenne" | "bonne", "remarque": "phrase courte"}
+Les valeurs kcal/proteines/glucides/lipides sont pour la quantité en grammes indiquée (pas pour 100 g). Estime les portions visibles de façon réaliste.
+Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le dans "remarque".`;
+
+  function PhotoMeal({ date, slot, onClose }) {
+    const inp = useRef(null);
+    const [img, setImg] = useState(null);      // { full, thumb, url }
+    const [sampler, setSampler] = useState(null);
+    const [st, setSt] = useState("pick");      // pick | ready | busy | result | error
+    const [res, setRes] = useState(null);      // { plat, items:[{nom,g,g0,kcal,p,c,l}], confiance, remarque }
+    const [err, setErr] = useState("");
+    const [man, setMan] = useState({ nom: "", kcal: "", p: "" });
+    useEffect(() => { let live = true; getSampler().then(s => live && setSampler(() => s)); return () => { live = false; }; }, []);
+    const onFile = async ev => {
+      const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;
+      try { const full = await shrink(f, 1024, 0.82), thumb = await shrink(f, 420, 0.75); setImg({ full, thumb, url: URL.createObjectURL(thumb) }); setErr(""); setSt("ready"); }
+      catch (e) { setErr("Impossible de lire cette photo. Essaie avec une autre."); setSt("error"); }
+    };
+    const analyse = async () => {
+      setSt("busy"); setErr("");
+      try {
+        const v = await sampler.json(PROMPT, { images: [img.full], modelTier: "default" });
+        const items = (v && Array.isArray(v.aliments) ? v.aliments : []).map(a => { const g0 = Math.max(1, Math.round(+a.grammes || 100)); return { nom: String(a.nom || "Aliment"), g: g0, g0, kcal: +a.kcal || 0, p: +a.proteines || 0, c: +a.glucides || 0, l: +a.lipides || 0 }; });
+        setRes({ plat: String(v && v.plat || "Mon plat"), items, confiance: String(v && v.confiance || ""), remarque: String(v && v.remarque || "") });
+        setSt("result");
+      } catch (e) {
+        setErr(e && e.code === "not_granted" ? "Analyse refusée : tu peux saisir le plat à la main." : e && e.code === "rate_limited" ? "Trop de demandes pour l'instant : réessaie dans un moment, ou saisis le plat à la main." : "L'analyse n'a pas marché. Réessaie, ou saisis le plat à la main.");
+        setSt("ready");
+      }
+    };
+    const k = it => it.g / it.g0;
+    const tot = res ? res.items.reduce((a, it) => ({ kcal: a.kcal + it.kcal * k(it), p: a.p + it.p * k(it) }), { kcal: 0, p: 0 }) : null;
+    const save = async entries => {
+      let pid = null;
+      if (img) { pid = "plat_" + B.uid(); try { await window.BPMedia.put(pid, img.thumb); } catch (e) { pid = null; } }
+      S.setDay(date, d => { entries.forEach(x => d.food.push(Object.assign({ id: B.uid(), foodId: null, meal: slot, validated: true, src: "Photo", photo: pid }, x))); });
+      onClose(true);
+    };
+    const addAnalysed = () => save(res.items.filter(it => it.g > 0).map(it => ({ name: it.nom, grams: it.g, per100: { kcal: it.kcal / it.g0 * 100, p: it.p / it.g0 * 100, g: it.c / it.g0 * 100, l: it.l / it.g0 * 100, f: 0 } })));
+    const addManual = () => { const kc = +String(man.kcal).replace(",", "."), pr = +String(man.p).replace(",", ".") || 0; if (!(kc > 0)) return setErr("Indique au moins les calories."); save([{ name: man.nom || "Mon plat", grams: 100, per100: { kcal: kc, p: pr, g: 0, l: 0, f: 0 } }]); };
+    const setG = (i, v) => setRes(Object.assign({}, res, { items: res.items.map((it, j) => j === i ? Object.assign({}, it, { g: Math.max(0, Math.round(+v || 0)) }) : it) }));
+    const manual = html`<div class="s-man"><label>Nom du plat<input value=${man.nom} onInput=${e => setMan(Object.assign({}, man, { nom: e.target.value }))} placeholder="Ex. : kebab, salade…"/></label>
+      <div class="s-row"><label>Calories<input inputmode="decimal" value=${man.kcal} onInput=${e => setMan(Object.assign({}, man, { kcal: e.target.value }))} placeholder="kcal"/></label>
+      <label>Protéines<input inputmode="decimal" value=${man.p} onInput=${e => setMan(Object.assign({}, man, { p: e.target.value }))} placeholder="g"/></label></div>
+      <button class="s-cta ghost" onClick=${addManual}>Ajouter à la main</button></div>`;
+
+    return html`<div class="s-sheet" onClick=${stop} onTouchStart=${stop} onTouchEnd=${stop}>
+      <div class="s-sheet-h"><b>Photo de mon plat · ${SLOTN[slot] || "Repas"}</b><button class="s-x" aria-label="Fermer" onClick=${() => onClose(false)}><${Icon} n="x" s=${18}/></button></div>
+      <input ref=${inp} type="file" accept="image/*" capture="environment" hidden onChange=${onFile}/>
+      ${img ? html`<img class="s-photo" src=${img.url} alt="Photo du plat"/>` : null}
+      ${err ? html`<p class="s-err">${err}</p>` : null}
+      ${st === "pick" || st === "error" ? html`<p class="s-p">Tu as mangé autre chose que le menu ? Prends ton plat en photo : elle reste sur ton téléphone.</p>
+        <button class="s-cta" onClick=${() => inp.current && inp.current.click()}><${Icon} n="camera" s=${18}/> Prendre la photo</button>
+        <details class="s-more"><summary>Sans photo : saisir à la main</summary>${manual}</details>` : null}
+      ${st === "ready" || st === "busy" ? html`
+        ${sampler ? html`<button class="s-cta" disabled=${st === "busy"} onClick=${analyse}>${st === "busy" ? "Analyse en cours…" : "Analyser les calories"}</button>
+          <p class="s-hint">La photo est envoyée à Claude seulement pour cette analyse. Le résultat est une estimation : tu pourras corriger les quantités.</p>` :
+          html`<p class="s-hint">L'analyse automatique de la photo marche dans la version Claude de l'app. Ici, note le plat à la main (calories de l'emballage, ou ton estimation).</p>`}
+        ${manual}` : null}
+      ${st === "result" ? html`
+        <h3 class="s-res-t">${res.plat}</h3>
+        ${res.items.length ? html`<div class="s-items">${res.items.map((it, i) => html`<div key=${i} class="s-it"><span>${it.nom}</span>
+            <label><input inputmode="numeric" aria-label=${"Grammes de " + it.nom} value=${it.g} onInput=${e => setG(i, e.target.value)}/> g</label><b>${fr(it.kcal * k(it))} kcal</b></div>`)}</div>
+          <p class="s-p"><b>Total : ${fr(tot.kcal)} kcal · ${fr(tot.p)} g de protéines</b></p>` : null}
+        <p class="s-hint">Estimation de Claude${res.confiance ? " (confiance " + res.confiance + ")" : ""}${res.remarque ? " : " + res.remarque : "."} Corrige les grammes si besoin.</p>
+        ${res.items.length ? html`<button class="s-cta" onClick=${addAnalysed}><${Icon} n="check" s=${18} w=${3}/> Ajouter à ma journée</button>` : null}
+        <button class="s-cta ghost" onClick=${() => setSt("ready")}>Saisir à la main</button>` : null}
+    </div>`;
+  }
+
+  // ---------- La journée ----------
   function Stories({ st, date, go, openWorkout, checks }) {
-    const [nb, setNb] = useState({ bed: "", wake: "" });
-    const [tuto, setTuto] = useState(() => { try { return !localStorage.getItem("coriace_tuto_jour"); } catch (e) { return false; } });
-    const done = checks ? checks.def.filter(([k]) => checks.isOn(k)).length : 0;
-    const closeTuto = e => { e && e.stopPropagation(); try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (x) { } setTuto(false); };
     const { core, days } = st;
     const day = days[date] || B.emptyDay(date);
     const g = core.goals, c = B.consumed(day);
@@ -27,90 +111,137 @@
     const name = (core.profile && core.profile.name) || "";
     const pd = B.progDay(date);
     const menu = (core.menuPlan || [])[B.menuIndex(date)] || [];
-    const logged = mid => { const m = B.getMeal(mid, core); return !m || (day.food || []).some(x => x.src === m.name && x.meal === KIND_TO_SLOT[m.kind]); };
-    const nextMid = menu.find(mid => !logged(mid));
-    const meal = nextMid && B.getMeal(nextMid, core);
-    const mm = nextMid && B.mealMacro(nextMid, core);
     const sl = B.sleepDur(day.sleep);
     const need = (g.sleepNeed || 8) * 60;
-    const wake = sched.wake || "07:00";
-    const bedRec = B.fromMin(((B.toMin(wake) - need - 15) % 1440 + 1440) % 1440);
+    const wake = sched.wake || "07:00", wakeM = B.toMin(wake);
+    const bedRec = B.fromMin(wakeM - need - 15);
     const ex = T.kind === "muscu" ? B.exFor(type, core) : [];
-    const h = new Date().getHours();
+    const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+    const isToday = date === B.today();
+    const [nb, setNb] = useState({ bed: "", wake: "" });
+    const [editNight, setEditNight] = useState(false);
+    const [photo, setPhoto] = useState(null);
+    const [tuto, setTuto] = useState(() => { try { return !localStorage.getItem("coriace_tuto_jour"); } catch (e) { return false; } });
+    const closeTuto = e => { stop(e); try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (x) { } setTuto(false); };
+    const done = checks ? checks.def.filter(([k]) => checks.isOn(k)).length : 0;
+    const water = day.water || 0;
+
+    // Heures de la journée : celles de ton planning, sinon des heures par défaut
+    const at = (t, dflt) => { const m = B.toMin(t); return m != null ? m : dflt; };
+    const mealAt = { pdj: at(sched.breakfast, wakeM + 30), col: at(sched.snack, 16 * 60 + 30), dej: at(sched.lunch, 12 * 60 + 30), din: at(sched.dinner, 20 * 60), col2: 21 * 60 + 30, perso: at(sched.snack, 16 * 60 + 30) };
+    const trainAt = at(T.kind === "foot" ? sched.foot : sched.training, 18 * 60);
+    const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
+    const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
 
     const logMeal = mid => S.setDay(date, d => {
       const m = B.getMeal(mid, core), slot = KIND_TO_SLOT[m.kind] || "col";
       m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); });
     });
 
-    const slides = [
-      { k: "matin", tone: "t-dawn", body: html`
-        <small class="s-kick">${B.fmtLong(date)}${pd >= 1 && pd <= B.total() ? " · jour " + pd + "/" + B.total() : ""}</small>
-        <h1 class="s-big">${h < 12 ? "Bonjour" : h < 18 ? "Salut" : "Bonsoir"}${name ? " " + name : ""}.</h1>
-        ${sl != null ? html`<p class="s-p">Tu as dormi <b>${B.hm(sl)}</b>${sl >= need - 20 ? " : bonne récupération." : " : un peu court, vise " + B.hm(need) + " ce soir."}</p>`
-          : html`<p class="s-p"><b>Question du matin :</b> à quelle heure tu t'es couché et levé ?</p>
-            <div class="s-row s-times"><label>Couché à<input type="time" value=${nb.bed || bedRec} onInput=${e => setNb(Object.assign({}, nb, { bed: e.target.value }))}/></label>
-              <label>Levé à<input type="time" value=${nb.wake || wake} onInput=${e => setNb(Object.assign({}, nb, { wake: e.target.value }))}/></label></div>
-            <button class="s-cta" onClick=${e => { e.stopPropagation(); const bed = nb.bed || bedRec, wk = nb.wake || wake; S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, { bed, wake: wk }); }); }}><${Icon} n="check" s=${18} w=${3}/> Valider ma nuit</button>`}
-        <p class="s-p">Aujourd'hui : <b>${T.long}</b>.</p>` },
-      { k: "repas", tone: "t-food", body: meal ? html`
-        <small class="s-kick">Prochain repas · ${SLOTN[KIND_TO_SLOT[meal.kind]] || "Repas"}</small>
-        <div class="s-plate"><${V.Plate} items=${meal.items} size=${150} seed=${nextMid.length}/></div>
-        <h2 class="s-mid">${meal.name}</h2>
-        <p class="s-p">${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines</p>
-        <${Gauge} v=${c.kcal} max=${g.kcal} label="Calories du jour" unit="kcal"/>
-        <button class="s-cta" onClick=${e => { e.stopPropagation(); logMeal(nextMid); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ce repas</button>` : html`
-        <small class="s-kick">Repas</small><h2 class="s-mid">${menu.length ? "Tous les repas prévus sont validés." : "Pas de menu prévu."}</h2>
-        <${Gauge} v=${c.kcal} max=${g.kcal} label="Calories du jour" unit="kcal"/>
-        <button class="s-cta ghost" onClick=${e => { e.stopPropagation(); go("nutrition"); }}>Ajouter un aliment</button>` },
-      { k: "sport", tone: "t-train", body: T.kind === "muscu" ? html`
-        <small class="s-kick">Séance${sched.training ? " · " + sched.training : ""}</small>
-        <h1 class="s-big">${B.DAY_TYPES[type].label}</h1>
-        <p class="s-p">${ex.length} exercices · environ ${B.sessionTarget()} min</p>
-        <ul class="s-list">${ex.slice(0, 4).map(e => html`<li key=${e.id}>${e.name}<span>${e.sets} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax}</span></li>`)}${ex.length > 4 ? html`<li>+ ${ex.length - 4} autres</li>` : null}</ul>
-        <button class="s-cta" onClick=${e => { e.stopPropagation(); openWorkout(type); }}><${Icon} n="play" s=${18}/> Commencer la séance</button>` : html`
-        <small class="s-kick">Sport</small><h1 class="s-big">${T.label}</h1>
-        <p class="s-p">${T.kind === "foot" ? "Football" + (sched.foot ? " à " + sched.foot : "") + " : note ta séance après le match." : T.kind === "cardio" ? (core.plan && core.plan.cardio ? core.plan.cardio.txt : "Cardio modéré 30–40 min si tu es récupéré.") : "Récupération : marche, mobilité, et un bon sommeil."}</p>
-        <button class="s-cta ghost" onClick=${e => { e.stopPropagation(); go("training", "foot"); }}>Saisir une activité</button>` },
-      { k: "bilan", tone: "t-sum", body: html`
-        <small class="s-kick">Ton bilan en direct</small><h2 class="s-mid">${c.kcal >= g.kcal * 0.9 ? "Objectif presque atteint." : "Il te reste " + fr(Math.max(0, g.kcal - c.kcal)) + " kcal."}</h2>
-        <${Gauge} v=${c.kcal} max=${g.kcal} label="Calories" unit="kcal"/>
-        <${Gauge} v=${c.p} max=${g.p} label="Protéines" unit="g"/>
-        <${Gauge} v=${day.water || 0} max=${g.water} label="Eau" unit="ml"/>
-        <div class="s-row"><button class="s-cta" onClick=${e => { e.stopPropagation(); S.setDay(date, d => { d.water = (d.water || 0) + 250; }); }}>+ 250 ml d'eau</button></div>` },
-      ...(checks ? [{ k: "taches", tone: "t-task", body: html`
-        <small class="s-kick">Tes petites tâches · ${done}/${checks.def.length}</small>
-        <h2 class="s-mid">${done === checks.def.length ? "Tout est fait. Journée bouclée !" : "Coche ce que tu as fait aujourd'hui."}</h2>
-        <div class="s-checks">${checks.def.map(([k, l]) => html`<button key=${k} class=${"s-chk" + (checks.isOn(k) ? " on" : "")} onClick=${e => { e.stopPropagation(); checks.toggle(k); }}><i>${checks.isOn(k) ? html`<${Icon} n="check" s=${16} w=${3}/>` : null}</i>${l}</button>`)}</div>
-        <p class="s-hint">Les repas, l'eau et la séance se cochent tout seuls quand tu les valides.</p>` }] : []),
-      { k: "soir", tone: "t-night", body: html`
-        <small class="s-kick">Ce soir</small><h1 class="s-big">Au lit vers ${bedRec}.</h1>
-        <p class="s-p">Pour dormir ${B.hm(need)} avant ton réveil de ${wake}. Écrans coupés 30 min avant.</p>
-        ${checks ? html`<p class="s-p">Ta journée : <b>${done}/${checks.def.length}</b> tâches faites${done === checks.def.length ? ". Bravo, lâche rien !" : "."}</p>` : null}
-        <button class="s-cta ghost" onClick=${e => { e.stopPropagation(); go("settings"); }}>Mes rappels</button>` }
-    ];
-    const first = () => { if (h < 10) return 0; if (T.kind === "muscu" && sched.training && B.toMin(sched.training) - 120 <= h * 60 && h * 60 <= B.toMin(sched.training) + 60) return 2; if (h >= 21) return slides.length - 1; return nextMid ? 1 : 3; };
+    const slides = [];
+    // 1. Réveil
+    slides.push({ k: "reveil", t: wakeM, tone: "t-dawn", done: sl != null, body: html`
+      <small class="s-kick">${wake} · ${B.fmtLong(date)}${pd >= 1 && pd <= B.total() ? " · jour " + pd + "/" + B.total() : ""}</small>
+      <h1 class="s-big">${nowM < 12 * 60 ? "Bonjour" : nowM < 18 * 60 ? "Salut" : "Bonsoir"}${name ? " " + name : ""}.</h1>
+      ${sl != null && !editNight ? html`<${Done}>Nuit notée : ${B.hm(sl)}<//><p class="s-p">${sl >= need - 20 ? "Bonne récupération." : "Un peu court : vise " + B.hm(need) + " ce soir."}</p>
+          <button class="s-link" onClick=${e => { stop(e); setNb({ bed: day.sleep.bed || "", wake: day.sleep.wake || "" }); setEditNight(true); }}>Modifier ma nuit</button>`
+        : html`<p class="s-p"><b>Question du matin :</b> à quelle heure tu t'es couché et levé ?</p>
+          <div class="s-row s-times"><label>Couché à<input type="time" value=${nb.bed || bedRec} onInput=${e => setNb(Object.assign({}, nb, { bed: e.target.value }))}/></label>
+            <label>Levé à<input type="time" value=${nb.wake || wake} onInput=${e => setNb(Object.assign({}, nb, { wake: e.target.value }))}/></label></div>
+          <button class="s-cta" onClick=${e => { stop(e); const bed = nb.bed || bedRec, wk = nb.wake || wake; S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, { bed, wake: wk }); }); setEditNight(false); }}><${Icon} n="check" s=${18} w=${3}/> Valider ma nuit</button>`}
+      <p class="s-p">Aujourd'hui : <b>${T.long}</b>.</p>` });
+
+    // 2. Chaque repas du menu, à son heure
+    menu.forEach(mid => {
+      const m = B.getMeal(mid, core); if (!m) return;
+      const slot = KIND_TO_SLOT[m.kind] || "col", t = mealAt[m.kind] != null ? mealAt[m.kind] : 13 * 60;
+      const eaten = ate(slot), isDone = eaten.length > 0, mm = B.mealMacro(mid, core);
+      const kc = eaten.reduce((a, x) => a + B.logMacro(x).kcal, 0);
+      slides.push({ k: "m_" + mid + "_" + slot, t, tone: "t-food", done: isDone, body: html`
+        <small class="s-kick">${B.fromMin(t)} · ${SLOTN[slot] || "Repas"}</small>
+        ${(() => { const ph = eaten.find(x => x.photo); return ph ? html`<${PhotoThumb} id=${ph.photo}/>` : html`<div class="s-plate"><${V.Plate} items=${m.items} size=${130} seed=${mid.length}/></div>`; })()}
+        <h2 class="s-mid">${m.name}</h2>
+        <p class="s-p">Prévu : ${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines</p>
+        ${isDone ? html`<${Done}>${eaten.some(x => x.src === m.name) ? "Repas validé" : "Noté : " + eaten.map(x => x.name).slice(0, 2).join(", ")} · ${fr(kc)} kcal<//>` : html`
+          <button class="s-cta" onClick=${e => { stop(e); logMeal(mid); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ce repas</button>
+          <button class="s-cta ghost" onClick=${e => { stop(e); setPhoto(slot); }}><${Icon} n="camera" s=${18}/> J'ai mangé autre chose (photo)</button>`}
+        <${Gauge} v=${c.kcal} max=${g.kcal} label="Calories du jour" unit="kcal"/>` });
+    });
+    if (!menu.length) slides.push({ k: "repas", t: at(sched.lunch, 750), tone: "t-food", done: ate("dej").length > 0, body: html`
+      <small class="s-kick">Repas</small><h2 class="s-mid">Pas de menu prévu aujourd'hui.</h2>
+      <button class="s-cta" onClick=${e => { stop(e); setPhoto("dej"); }}><${Icon} n="camera" s=${18}/> Prendre mon plat en photo</button>
+      <${Gauge} v=${c.kcal} max=${g.kcal} label="Calories du jour" unit="kcal"/>` });
+
+    // 3. Sport
+    const active = day.active;
+    slides.push({ k: "sport", t: trainAt, tone: "t-train", done: trained, body: T.kind === "muscu" ? html`
+      <small class="s-kick">${B.fromMin(trainAt)} · Séance</small>
+      <h1 class="s-big">${T.label}</h1>
+      <p class="s-p">${ex.length} exercices · environ ${B.sessionTarget()} min</p>
+      <ul class="s-list">${ex.slice(0, 4).map(e => html`<li key=${e.id}>${e.name}<span>${e.sets} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax}</span></li>`)}${ex.length > 4 ? html`<li>+ ${ex.length - 4} autres</li>` : null}</ul>
+      ${trained ? html`<${Done}>Séance faite. Bien joué !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(type); }}><${Icon} n="play" s=${18}/> ${active ? "Reprendre la séance" : "Commencer la séance"}</button>`}` : html`
+      <small class="s-kick">${T.kind === "foot" || T.kind === "cardio" ? B.fromMin(trainAt) + " · " : ""}Sport</small><h1 class="s-big">${T.label}</h1>
+      <p class="s-p">${T.kind === "foot" ? "Football" + (sched.foot ? " à " + sched.foot : "") + "." : T.kind === "cardio" ? (core.plan && core.plan.cardio ? core.plan.cardio.txt : "Cardio modéré 30–40 min si tu es récupéré.") : "Récupération : 20–30 min de marche, un peu de mobilité, et un bon sommeil."}</p>
+      ${trained ? html`<${Done}>C'est fait !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>`}` });
+
+    // 4. Eau (milieu d'après-midi)
+    slides.push({ k: "eau", t: 15 * 60, tone: "t-water", done: water >= g.water, body: html`
+      <small class="s-kick">Hydratation</small>
+      <h2 class="s-mid">${water >= g.water ? "Objectif d'eau atteint." : "Encore " + fr(g.water - water) + " ml à boire."}</h2>
+      <${Gauge} v=${water} max=${g.water} label="Eau" unit="ml"/>
+      <div class="s-row"><button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.water = (d.water || 0) + 250; }); }}>+ 250 ml</button>
+        <button class="s-cta ghost" onClick=${e => { stop(e); S.setDay(date, d => { d.water = (d.water || 0) + 500; }); }}>+ 500 ml</button></div>
+      <${Gauge} v=${c.p} max=${g.p} label="Protéines du jour" unit="g"/>` });
+
+    // 5. Petites tâches, puis 6. coucher
+    const bedM = B.toMin(bedRec);
+    if (checks) slides.push({ k: "taches", t: bedM - 60, tone: "t-task", done: done === checks.def.length, body: html`
+      <small class="s-kick">Tes petites tâches · ${done}/${checks.def.length}</small>
+      <h2 class="s-mid">${done === checks.def.length ? "Tout est fait. Journée bouclée !" : "Coche ce que tu as fait aujourd'hui."}</h2>
+      <div class="s-checks">${checks.def.map(([k, l]) => html`<button key=${k} class=${"s-chk" + (checks.isOn(k) ? " on" : "")} onClick=${e => { stop(e); checks.toggle(k); }}><i>${checks.isOn(k) ? html`<${Icon} n="check" s=${16} w=${3}/>` : null}</i>${l}</button>`)}</div>
+      <p class="s-hint">Les repas, l'eau et la séance se cochent tout seuls quand tu les valides.</p>` });
+    slides.push({ k: "soir", t: bedM, tone: "t-night", done: false, body: html`
+      <small class="s-kick">${bedRec} · Ce soir</small><h1 class="s-big">Au lit vers ${bedRec}.</h1>
+      <p class="s-p">Pour dormir ${B.hm(need)} avant ton réveil de ${wake}. Écrans coupés 30 min avant.</p>
+      ${checks ? html`<p class="s-p">Ta journée : <b>${done}/${checks.def.length}</b> tâches faites · <b>${fr(c.kcal)}</b> / ${fr(g.kcal)} kcal${done === checks.def.length ? ". Bravo, lâche rien !" : "."}</p>` : null}
+      <p class="s-hint">Demain matin, une nouvelle journée recommence ici.</p>` });
+
+    // Ordre de la journée : du réveil au coucher
+    const rel = m => (m - wakeM + 1440) % 1440;
+    const rank = s => s.k === "reveil" ? -1 : s.k === "soir" ? 1e5 : s.k === "taches" ? 1e5 - 1 : rel(s.t);
+    slides.sort((a, b) => rank(a) - rank(b));
+
+    // Écran de départ : la première étape passée et pas encore faite, sinon le moment présent
+    const first = () => {
+      if (!isToday) return 0;
+      const nr = rel(nowM);
+      const late = slides.findIndex(s => !s.done && rank(s) <= nr + 30);
+      if (late >= 0) return late;
+      let cur = 0; slides.forEach((s, j) => { if (rank(s) <= nr + 30) cur = j; });
+      return cur;
+    };
     const [i, setI] = useState(first);
     const [key, setKey] = useState(date);
     if (key !== date) { setKey(date); setI(first()); }
     const sx = useRef(null);
     const n = slides.length, s = slides[Math.min(i, n - 1)];
     const move = d => setI(x => Math.max(0, Math.min(n - 1, x + d)));
-    useEffect(() => { const k = e => { if (e.key === "ArrowRight") move(1); if (e.key === "ArrowLeft") move(-1); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
-    const tap = e => { if (e.target.closest("button,input,label,select")) return; const r = e.currentTarget.getBoundingClientRect(); move(e.clientX - r.left < r.width * 0.33 ? -1 : 1); };
+    useEffect(() => { const k = e => { if (e.target.closest && e.target.closest("input,textarea,select")) return; if (e.key === "ArrowRight") move(1); if (e.key === "ArrowLeft") move(-1); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [n]);
+    const tap = e => { if (photo || tuto || e.target.closest("button,input,label,select,a,summary,details")) return; const r = e.currentTarget.getBoundingClientRect(); move(e.clientX - r.left < r.width * 0.33 ? -1 : 1); };
 
     return html`<section class=${"stories " + s.tone} onClick=${tap}
-        onTouchStart=${e => { sx.current = e.target.closest("input,select") ? null : e.touches[0].clientX; }} onTouchEnd=${e => { if (sx.current == null) return; const dx = e.changedTouches[0].clientX - sx.current; sx.current = null; if (Math.abs(dx) > 50) { e.preventDefault(); move(dx < 0 ? 1 : -1); } }}
-        aria-roledescription="carrousel" aria-label="Ta journée, écran par écran">
-      <div class="s-bars">${slides.map((x, j) => html`<button key=${x.k} aria-label=${"Écran " + (j + 1)} class=${j <= i ? "on" : ""} onClick=${e => { e.stopPropagation(); setI(j); }}></button>`)}</div>
+        onTouchStart=${e => { sx.current = photo || e.target.closest("input,select") ? null : e.touches[0].clientX; }} onTouchEnd=${e => { if (sx.current == null) return; const dx = e.changedTouches[0].clientX - sx.current; sx.current = null; if (Math.abs(dx) > 50) { e.preventDefault(); move(dx < 0 ? 1 : -1); } }}
+        aria-roledescription="carrousel" aria-label="Ta journée, du réveil au coucher">
+      <div class="s-bars">${slides.map((x, j) => html`<button key=${x.k} aria-label=${"Écran " + (j + 1) + (x.done ? " (fait)" : "")} class=${(j <= i ? "on" : "") + (x.done ? " ok" : "")} onClick=${e => { stop(e); setI(j); }}></button>`)}</div>
       <div class="s-body" key=${s.k}>${s.body}</div>
-      <div class="s-foot"><button class="s-nav" aria-label="Écran précédent" disabled=${i === 0} onClick=${e => { e.stopPropagation(); move(-1); }}>‹</button>
+      <div class="s-foot"><button class="s-nav" aria-label="Écran précédent" disabled=${i === 0} onClick=${e => { stop(e); move(-1); }}>‹</button>
         <span>Ma journée · ${i + 1}/${n}</span>
-        ${i < n - 1 ? html`<button class="s-nav next" onClick=${e => { e.stopPropagation(); move(1); }}>Suivant ›</button>` : html`<span class="s-end">Détails plus bas ↓</span>`}</div>
-      ${tuto ? html`<div class="s-tuto" onClick=${closeTuto}><div><b>Ta journée, écran par écran</b>
-        <p>Chaque écran = une chose à faire aujourd'hui : ta nuit, tes repas, ta séance, ton eau, tes petites tâches.</p>
-        <p>Glisse vers la gauche ou touche <b>Suivant</b> pour avancer. Réponds directement sur l'écran.</p>
-        <p>Demain matin, une nouvelle journée recommence ici.</p><button class="s-cta">Compris</button></div></div>` : null}
+        ${i < n - 1 ? html`<button class="s-nav next" onClick=${e => { stop(e); move(1); }}>Suivant ›</button>` : html`<span class="s-end">Détails plus bas ↓</span>`}</div>
+      ${photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
+      ${tuto ? html`<div class="s-tuto" onClick=${closeTuto}><div><b>Ta journée, du réveil au coucher</b>
+        <p>Chaque écran = un moment de ta journée, dans l'ordre : réveil, repas, séance, eau, petites tâches, coucher.</p>
+        <p>Glisse vers la gauche ou touche <b>Suivant</b> pour avancer. Tu réponds et tu valides directement ici. Tu as mangé autre chose ? Prends ton plat en photo.</p>
+        <p>Pour plus de détails, utilise les onglets en bas (Musculation, Nutrition…).</p><button class="s-cta">Compris</button></div></div>` : null}
     </section>`;
   }
 
