@@ -121,6 +121,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [nb, setNb] = useState({ bed: "", wake: "" });
     const [editNight, setEditNight] = useState(false);
     const [photo, setPhoto] = useState(null);
+    const [editT, setEditT] = useState(null); // { wake, start, end } pendant qu'on change ses horaires
     const [tuto, setTuto] = useState(() => { try { return !localStorage.getItem("coriace_tuto_jour"); } catch (e) { return false; } });
     const closeTuto = e => { stop(e); try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (x) { } setTuto(false); };
     const done = checks ? checks.def.filter(([k]) => checks.isOn(k)).length : 0;
@@ -128,8 +129,12 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
     // Heures de la journée : celles de ton planning, sinon des heures par défaut
     const at = (t, dflt) => { const m = B.toMin(t); return m != null ? m : dflt; };
-    const mealAt = { pdj: at(sched.breakfast, wakeM + 30), col: at(sched.snack, 16 * 60 + 30), dej: at(sched.lunch, 12 * 60 + 30), din: at(sched.dinner, 20 * 60), col2: 21 * 60 + 30, perso: at(sched.snack, 16 * 60 + 30) };
     const trainAt = at(T.kind === "foot" ? sched.foot : sched.training, 18 * 60);
+    const trainEnd = at(T.kind === "foot" ? sched.footEnd : sched.trainingEnd, trainAt + Math.max(45, B.sessionTarget() || 60));
+    const morningTrain = T.kind !== "rest" && trainAt >= wakeM && trainAt - wakeM <= 4 * 60;
+    // Séance du matin : le petit-déjeuner passe avant (au moins 30 min avant si possible)
+    const pdjAt = sched.breakfast ? at(sched.breakfast, wakeM + 30) : morningTrain ? Math.max(wakeM, Math.min(wakeM + 30, trainAt - 30)) : wakeM + 30;
+    const mealAt = { pdj: pdjAt, col: at(sched.snack, 16 * 60 + 30), dej: at(sched.lunch, 12 * 60 + 30), din: at(sched.dinner, 20 * 60), col2: 21 * 60 + 30, perso: at(sched.snack, 16 * 60 + 30) };
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
 
@@ -175,11 +180,18 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     // 3. Sport
     const active = day.active;
     slides.push({ k: "sport", t: trainAt, tone: "t-train", done: trained, body: T.kind === "muscu" ? html`
-      <small class="s-kick">${B.fromMin(trainAt)} · Séance</small>
+      <small class="s-kick">${B.fromMin(trainAt)} – ${B.fromMin(trainEnd)} · Séance</small>
       <h1 class="s-big">${T.label}</h1>
+      ${editT ? html`<p class="s-p"><b>Tes horaires d'entraînement</b> : l'accueil range ta journée selon ces heures.</p>
+        <div class="s-row s-times"><label>Réveil<input type="time" value=${editT.wake} onInput=${e => setEditT(Object.assign({}, editT, { wake: e.target.value }))}/></label>
+          <label>Début<input type="time" value=${editT.start} onInput=${e => setEditT(Object.assign({}, editT, { start: e.target.value }))}/></label>
+          <label>Fin<input type="time" value=${editT.end} onInput=${e => setEditT(Object.assign({}, editT, { end: e.target.value }))}/></label></div>
+        <button class="s-cta" onClick=${e => { stop(e); const v = editT; if (B.toMin(v.start) == null) return; S.setCore(cc => { Object.keys(B.DAY_TYPES).filter(t => B.DAY_TYPES[t].kind === "muscu").forEach(t => { cc.schedule[t] = Object.assign({}, cc.schedule[t], { training: v.start, trainingEnd: v.end || undefined }, B.toMin(v.wake) != null ? { wake: v.wake } : {}); }); }); setEditT(null); }}><${Icon} n="check" s=${18} w=${3}/> Enregistrer pour mes jours de muscu</button>
+        <button class="s-link" onClick=${e => { stop(e); setEditT(null); }}>Annuler</button>` : html`
       <p class="s-p">${ex.length} exercices · environ ${B.sessionTarget()} min</p>
       <ul class="s-list">${ex.slice(0, 4).map(e => html`<li key=${e.id}>${e.name}<span>${e.sets} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax}</span></li>`)}${ex.length > 4 ? html`<li>+ ${ex.length - 4} autres</li>` : null}</ul>
-      ${trained ? html`<${Done}>Séance faite. Bien joué !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(type); }}><${Icon} n="play" s=${18}/> ${active ? "Reprendre la séance" : "Commencer la séance"}</button>`}` : html`
+      ${trained ? html`<${Done}>Séance faite. Bien joué !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(type); }}><${Icon} n="play" s=${18}/> ${active ? "Reprendre la séance" : "Commencer la séance"}</button>`}
+      <button class="s-link" onClick=${e => { stop(e); setEditT({ wake, start: B.fromMin(trainAt), end: B.fromMin(trainEnd) }); }}>${sched.training ? "Changer mes horaires d'entraînement" : "Définir mes horaires d'entraînement"}</button>`}` : html`
       <small class="s-kick">${T.kind === "foot" || T.kind === "cardio" ? B.fromMin(trainAt) + " · " : ""}Sport</small><h1 class="s-big">${T.label}</h1>
       <p class="s-p">${T.kind === "foot" ? "Football" + (sched.foot ? " à " + sched.foot : "") + "." : T.kind === "cardio" ? (core.plan && core.plan.cardio ? core.plan.cardio.txt : "Cardio modéré 30–40 min si tu es récupéré.") : "Récupération : 20–30 min de marche, un peu de mobilité, et un bon sommeil."}</p>
       ${trained ? html`<${Done}>C'est fait !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>`}` });
@@ -208,7 +220,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
     // Ordre de la journée : du réveil au coucher
     const rel = m => (m - wakeM + 1440) % 1440;
-    const rank = s => s.k === "reveil" ? -1 : s.k === "soir" ? 1e5 : s.k === "taches" ? 1e5 - 1 : rel(s.t);
+    const rank = s => s.k === "reveil" ? -1 : s.k === "soir" ? 1e5 : s.k === "taches" ? 1e5 - 1 : rel(s.t) + (s.k === "sport" ? 0.5 : 0);
     slides.sort((a, b) => rank(a) - rank(b));
 
     // Écran de départ : la première étape passée et pas encore faite, sinon le moment présent

@@ -17,7 +17,7 @@
   const blank = () => ({ name: "", consent: false, sex: "", age: null, height: null, weight: null, waist: null, fat: null,
     goal: "", targetWeight: null, start: P.nextMonday(), level: "", days: [], sessionMin: 60, equip: "",
     parq: [], injuries: [], injuryNote: "", job: "", sport: "", sportName: "", sportDays: [],
-    diet: "halal", allergies: [], dislikes: "", mealsPerDay: 4, build: "", bed: "23:00", wake: "07:00" });
+    diet: "halal", allergies: [], dislikes: "", mealsPerDay: 4, build: "", bed: "23:00", wake: "07:00", trainStart: "", trainEnd: "" });
 
   const fromCore = core => { const p = core.profile || {}; const b = blank(); const o = Object.assign(b, p.answers || {}); if (!p.answers) { o.sex = p.sex || ""; o.age = p.age || null; o.height = p.height || null; } o.consent = false; return o; };
 
@@ -86,7 +86,8 @@
         c.goalsHistory = (c.goalsHistory || []).concat([{ date: today, goals: g, note: "Objectifs proposés par le questionnaire et validés" + (edit ? " (modifiés)" : "") }]);
         c.menuScale = scale;
         c.schedule = c.schedule || {};
-        Object.keys(B.DAY_TYPES).forEach(t => { c.schedule[t] = Object.assign({ wake: a.wake, bed: a.bed }, c.schedule[t] || {}); });
+        Object.keys(B.DAY_TYPES).forEach(t => { c.schedule[t] = Object.assign({ wake: a.wake, bed: a.bed }, c.schedule[t] || {});
+          if (B.DAY_TYPES[t].kind === "muscu" && B.toMin(a.trainStart) != null) c.schedule[t] = Object.assign({}, c.schedule[t], { training: a.trainStart, trainingEnd: B.toMin(a.trainEnd) != null ? a.trainEnd : undefined }); });
         if (!redo) c.supp = Object.assign({}, c.supp, { preName: "" });
       });
       if (!redo) S.setMeasures(() => ({ list: [{ id: B.uid(), date: today, weight: a.weight, fat: a.fat, waist: a.waist, muscle: null, water: null, bmi: Math.round(a.weight / Math.pow(a.height / 100, 2) * 10) / 10, note: "Mesure de départ (questionnaire d'inscription)", photos: {} }] }));
@@ -162,8 +163,10 @@
         <h5>Repas par jour</h5>
         <${Seg} value=${a.mealsPerDay} onChange=${v => set("mealsPerDay", v)} options=${[[3, "3"], [4, "4 (avec collation)"], [5, "5"]]}/>
       </div>`,
-      html`<div class="ob-step"><h2>Ton sommeil</h2>
+      html`<div class="ob-step"><h2>Ton sommeil et tes horaires</h2>
         <div class="grid g2 tight"><${TimeField} id="ob-bed" label="Heure de coucher habituelle" value=${a.bed} onChange=${v => set("bed", v)}/><${TimeField} id="ob-wake" label="Heure de réveil" value=${a.wake} onChange=${v => set("wake", v)}/></div>
+        <div class="grid g2 tight"><${TimeField} id="ob-ts" label="Début de tes séances (facultatif)" value=${a.trainStart} onChange=${v => set("trainStart", v)}/><${TimeField} id="ob-te" label="Fin de tes séances" value=${a.trainEnd} onChange=${v => set("trainEnd", v)}/></div>
+        <p class="muted small">Ton accueil range ta journée selon ces heures : si tu t'entraînes le matin, la séance apparaît juste après ton réveil et ton petit-déjeuner. Tu pourras les changer depuis l'accueil.</p>
         <p class="muted small">Sert à placer tes rappels et à suivre ta récupération. Conseil général : 7 à 9 h par nuit ; plus tu t'entraînes, plus tu vises le haut de la fourchette.</p>
       </div>`,
       i === 8 ? html`<div class="ob-step"><h2>${a.name ? a.name + ", voici" : "Voici"} ton programme</h2>

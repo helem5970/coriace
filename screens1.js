@@ -254,6 +254,7 @@
         <div><b>${d}</b><span class=${"tag t-" + t}>${l}</span></div>
         <div class="row gap wrap">
           ${isM || t === "cardio" ? html`<${TimeField} id=${"tr-" + t} label=${isM ? "Début séance" : "Début cardio"} value=${s.training} onChange=${v => S.setCore(c => { c.schedule[t] = Object.assign({}, c.schedule[t], { training: v }); })}/>` : null}
+          ${isM || t === "cardio" ? html`<${TimeField} id=${"te-" + t} label="Fin" value=${s.trainingEnd} onChange=${v => S.setCore(c => { c.schedule[t] = Object.assign({}, c.schedule[t], { trainingEnd: v }); })}/>` : null}
           ${t === "foot" || t === "repos" ? html`<${TimeField} id=${"ft-" + t} label=${t === "foot" ? "Début football" : "Match (si prévu)"} value=${s.foot} onChange=${v => S.setCore(c => { c.schedule[t] = Object.assign({}, c.schedule[t], { foot: v }); })}/>` : null}
           ${t === "foot" || t === "repos" ? html`<${TimeField} id=${"fe-" + t} label="Fin" value=${s.footEnd} onChange=${v => S.setCore(c => { c.schedule[t] = Object.assign({}, c.schedule[t], { footEnd: v }); })}/>` : null}
         </div></div>`; })}
