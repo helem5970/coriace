@@ -1,6 +1,6 @@
 /* Écrans : nutrition & journal, liste de courses, calendrier & planning */
 (function () {
-  const { useState, useMemo } = React;
+  const { useState, useMemo, useEffect, useRef } = React;
   const { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note } = window.UI;
   const B = window.BP, V = window.BPV, S = window.BPStore;
   const SLOTS = [["pdj", "Petit-déjeuner"], ["dej", "Déjeuner"], ["col", "Collation"], ["din", "Dîner"], ["col2", "Collation du soir"], ["encas", "En-cas"]];
@@ -252,6 +252,50 @@
       </tbody></table></div></div>`;
   }
 
+  // ---------- Ticket de caisse (version Claude) ----------
+  function Receipt({ items, onApply }) {
+    const [sampler, setSampler] = useState(null), [stt, setStt] = useState("idle"), [res, setRes] = useState(null), [err, setErr] = useState(""), [off, setOff] = useState({});
+    const inp = useRef(null);
+    useEffect(() => { let live = true; const g = window.SC5 && window.SC5.getSampler; if (g) g().then(s => live && setSampler(() => s)); return () => { live = false; }; }, []);
+    if (!sampler) return null;
+    const ids = new Set(items.map(x => x.id));
+    const onFile = async ev => {
+      const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;
+      setStt("busy"); setErr(""); setRes(null); setOff({});
+      try {
+        const img = await window.SC5.shrink(f, 1600, 0.85);
+        const prompt = "Voici la photo d'un ticket de caisse de supermarché. Lis chaque ligne d'article.\n" +
+          "Voici la liste de courses de l'utilisateur (identifiant : produit) :\n" + items.map(x => x.id + " : " + x.f.name).join("\n") +
+          "\nRéponds uniquement avec un objet JSON de cette forme : {\"magasin\": \"nom ou vide\", \"total\": 42.5, \"lignes\": [{\"texte\": \"ligne telle qu'écrite\", \"prix\": 1.99, \"id\": \"identifiant de la liste ou null\"}]}\n" +
+          "Règles : recopie les prix exactement comme sur le ticket (en euros, nombre), n'invente aucune ligne ni aucun prix ; mets \"prix\": null si tu ne lis pas le prix. " +
+          "Mets un id seulement si l'article correspond clairement à ce produit de la liste (ex. « FILET POULET » → poulet), sinon null. Ignore les lignes de total, TVA, carte de fidélité et moyens de paiement. " +
+          "Si la photo n'est pas un ticket de caisse lisible, renvoie \"lignes\": [].";
+        const v = await sampler.json(prompt, { images: [img], modelTier: "default" });
+        const lignes = (v && Array.isArray(v.lignes) ? v.lignes : []).map(l => ({ texte: String(l.texte || "").slice(0, 60), prix: typeof l.prix === "number" && isFinite(l.prix) ? Math.round(l.prix * 100) / 100 : null, id: ids.has(l.id) ? l.id : null }));
+        setRes({ magasin: String(v && v.magasin || ""), total: typeof (v && v.total) === "number" ? v.total : null, lignes }); setStt("res");
+      } catch (e) { setErr(e && e.code === "rate_limited" ? "Trop de demandes pour l'instant : réessaie dans un moment." : e && e.code === "not_granted" ? "Lecture refusée : tu peux cocher tes produits à la main." : "La lecture du ticket n'a pas marché. Réessaie avec une photo bien à plat et nette."); setStt("idle"); }
+    };
+    const eur = v => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+    const match = res ? items.filter(x => res.lignes.some(l => l.id === x.id)).map(x => { const ls = res.lignes.filter(l => l.id === x.id); const pr = ls.filter(l => l.prix != null); return { x, ls, prix: pr.length ? Math.round(pr.reduce((a, l) => a + l.prix, 0) * 100) / 100 : null }; }) : [];
+    const other = res ? res.lignes.filter(l => !l.id) : [];
+    const chosen = match.filter(m => !off[m.x.id]);
+    return html`<div class="card">
+      <div class="row between wrap gap"><div><h4>Scanner mon ticket de caisse</h4><p class="muted small">Prends ton ticket en photo : Claude le lit, coche les produits de ta liste et note les prix que tu as vraiment payés. Tu vérifies avant que ce soit enregistré. La photo est envoyée à Claude pour la lecture, elle n'est pas gardée.</p></div>
+        <button class="btn" disabled=${stt === "busy"} onClick=${() => inp.current && inp.current.click()}><${Icon} n="cart" s=${16}/> ${stt === "busy" ? "Lecture du ticket…" : "Scanner un ticket"}</button></div>
+      <input ref=${inp} type="file" accept="image/*" capture="environment" hidden onChange=${onFile}/>
+      ${err ? html`<p class="err small">${err}</p>` : null}
+      ${stt === "res" ? html`<div class="rcpt">
+        <p class="muted small">${res.magasin ? res.magasin + " · " : ""}${res.lignes.length} ligne${res.lignes.length > 1 ? "s" : ""} lue${res.lignes.length > 1 ? "s" : ""}${res.total != null ? " · total du ticket " + eur(res.total) : ""}</p>
+        ${!res.lignes.length ? html`<p>Aucun article lu. Reprends la photo bien à plat, avec tout le ticket et assez de lumière.</p>` : null}
+        ${match.length ? html`<h5>Dans ta liste (${match.length})</h5>${match.map(m => html`<label key=${m.x.id} class="rc-row"><input type="checkbox" checked=${!off[m.x.id]} onChange=${() => setOff(Object.assign({}, off, { [m.x.id]: !off[m.x.id] }))}/>
+          <span class="grow"><b>${m.x.f.name}</b><small>${m.ls.map(l => l.texte).join(" + ")}</small></span><b>${m.prix != null ? eur(m.prix) : "prix non lu"}</b></label>`)}` : null}
+        ${other.length ? html`<details class="hist"><summary>Pas dans ta liste (${other.length})</summary><ul class="bul">${other.map((l, i) => html`<li key=${i}>${l.texte}${l.prix != null ? " — " + eur(l.prix) : ""}</li>`)}</ul></details>` : null}
+        <div class="row gap wrap">${chosen.length ? html`<button class="btn" onClick=${() => { onApply(chosen.map(m => ({ id: m.x.id, prix: m.prix }))); setStt("idle"); setRes(null); }}>Cocher ${chosen.length} produit${chosen.length > 1 ? "s" : ""} et noter les prix</button>` : null}
+          <button class="btn ghost" onClick=${() => { setStt("idle"); setRes(null); }}>Annuler</button></div>
+        <p class="muted small">Vérifie les lignes : la lecture d'un ticket froissé ou abrégé peut se tromper.</p></div>` : null}
+    </div>`;
+  }
+
   // ---------- Liste de courses ----------
   function Shopping({ st }) {
     const { core } = st;
@@ -277,6 +321,7 @@
         <div class="row gap"><${Stat} k="Courses estimées" v=${withP.length ? eur(estTot) : "—"} sub=${withP.length + "/" + allItems.length + " produits avec prix"}/><${Stat} k="Total payé" v=${paid ? paid.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"} u=${paid ? " €" : ""}/>
           <button class="btn ghost sm" onClick=${() => S.setCore(c => { c.shopping[key] = {}; })}>Tout décocher</button></div>
       </div>
+      <${Receipt} items=${allItems} onApply=${list => S.setCore(c => { c.shopping[key] = Object.assign({}, c.shopping[key]); list.forEach(({ id, prix }) => { c.shopping[key][id] = Object.assign({}, c.shopping[key][id], { done: true }, prix != null ? { price: prix } : {}); }); })}/>
       ${B.CATS.filter(c => byCat[c]).map(cat => html`<div key=${cat} class="card"><h4>${cat}</h4>
         ${byCat[cat].sort((a, b) => a.f.name.localeCompare(b.f.name)).map(({ id, f, g }) => { const it = sh[id] || {}; return html`<div key=${id} class=${"shop" + (it.done ? " done" : "")}>
           <button class=${"vchk" + (it.done ? " on" : "")} aria-label=${"Acheté : " + f.name} onClick=${() => upd(id, "done", !it.done)}>${it.done ? html`<${Icon} n="check" s=${14} w=${3}/>` : null}</button>
@@ -287,7 +332,7 @@
                 <div class="gin"><input inputmode="decimal" aria-label=${"Contenance " + f.name} placeholder="contenance" defaultValue=${ref[id] && ref[id].pack != null ? (f.unit ? ref[id].pack / f.unit[0] : ref[id].pack) : ""} onChange=${e => { const v = B.num(e.target.value); setRef(id, "pack", v == null ? null : f.unit ? v * f.unit[0] : v); }}/><em>${f.unit ? f.unit[1] + "(s)" : "g"}</em></div>
                 <select aria-label=${"Magasin " + f.name} value=${(ref[id] && ref[id].store) || "Lidl"} onChange=${e => setRef(id, "store", e.target.value)}><option>Lidl</option><option>Aldi</option><option>Autre</option></select>
               </div></details></div>
-          <div class="gin price"><input inputmode="decimal" aria-label=${"Prix payé " + f.name} placeholder="prix" defaultValue=${it.price == null ? "" : it.price} onChange=${e => upd(id, "price", B.num(e.target.value))}/><em>€</em></div>
+          <div class="gin price"><input key=${"p" + (it.price == null ? "" : it.price)} inputmode="decimal" aria-label=${"Prix payé " + f.name} placeholder="prix" defaultValue=${it.price == null ? "" : it.price} onChange=${e => upd(id, "price", B.num(e.target.value))}/><em>€</em></div>
         </div>`; })}</div>`)}
       <p class="muted small">Aucun prix n'est inventé : note une fois le prix d'un produit (ex. 4,29 € le paquet de 1 000 g chez Lidl), l'app calcule ensuite le nombre de paquets et le coût de chaque semaine. Les prix changent selon le magasin et la période. Ajoute café/thé selon tes habitudes (rayon Boissons).</p>
     </div>`;

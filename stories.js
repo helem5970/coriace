@@ -361,5 +361,5 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       </div></div>` : null}`;
   }
 
-  window.SC5 = { Stories, Coach };
+  window.SC5 = { Stories, Coach, getSampler, shrink };
 })();
