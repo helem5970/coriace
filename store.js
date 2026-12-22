@@ -24,6 +24,7 @@
     db: null, col: null, uid: null, ready: false, timer: null, busy: false, again: false,
 
     load() {
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { }
       const s = B.LS.get(KEY);
       if (s && s.core) {
         this.st = { core: mergeCore(s.core), measures: s.measures || B.seedMeasures(), days: s.days || {} };
