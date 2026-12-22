@@ -28,7 +28,7 @@
       ["Tes petites tâches", "Coche ce que tu as fait. Repas, eau et séance se cochent tout seuls."], ["Le soir", "Ton heure de coucher et le score de ta journée. Demain, ça recommence."]];
     return html`<div class="welcome" role="dialog" aria-modal="true" aria-label="Découvrir Coriace"><div class="welcome-box">
       ${mode === "choose" ? html`<b class="w-kick">Ton programme est prêt</b><h2>Comment veux-tu découvrir l'app ?</h2>
-        <button class="btn wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Regarder la vidéo (1 min 25)</button>
+        <button class="btn wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Regarder la vidéo (1 min 40)</button>
         <button class="btn ghost wide" onClick=${() => setMode("guide")}>Lire le guide rapide (30 s)</button>
         <button class="btn ghost wide" onClick=${() => setMode(null)}>Plus tard, je découvre seul</button>
         <p class="muted small">Tu peux revoir la vidéo et le guide à tout moment dans Plus › Paramètres.</p>` : null}

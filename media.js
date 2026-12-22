@@ -7,7 +7,7 @@
   const mem = {}; // secours en mémoire si IndexedDB est indisponible (perdu à la fermeture : affiché comme tel)
   const subs = new Set(), urls = {};
   // Démos fournies avec l'app (vidéos que tu m'as transmises), remplaçables par la tienne
-  const BUILTIN = { lat_pull: "demos/lat_pull.mp4" };
+  const BUILTIN = {}; // plus de vidéo intégrée : toutes les démos sont les photos de la bibliothèque (ou la vidéo de l utilisateur)
   // Photos départ / arrivée de Free Exercise DB (domaine public, github.com/yuhonas/free-exercise-db), stockées dans ex/
   const PHOTOS = new Set(["cable_fly", "incline_bb", "chest_press", "rear_fly", "lat_bench", "lat_uni", "dips_machine", "rope_ext", "oh_uni", "lat_pull", "tbar_row", "uni_pull", "shrug", "face_pull", "alt_curl", "hammer_seated", "spider_curl", "leg_press", "rdl", "leg_curl", "hip_thrust", "calf", "cable_crunch", "plank", "db_press", "incline_db", "pushup", "ohp_db", "db_row", "pullup", "superman", "goblet_squat", "bw_squat", "glute_bridge", "calf_bw", "bench_dips", "dead_bug", "squat_bb", "lunges"]);
   const photoOf = id => PHOTOS.has(id) ? ["ex/" + id + "_0.jpg", "ex/" + id + "_1.jpg"] : null;
