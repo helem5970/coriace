@@ -162,6 +162,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const isToday = date === B.today();
     const [nb, setNb] = useState({ bed: "", wake: "" });
     const [editNight, setEditNight] = useState(false);
+    const [kg, setKg] = useState(""), [editKg, setEditKg] = useState(false);
     const [photo, setPhoto] = useState(null);
     const [editT, setEditT] = useState(null);
     const [extra, setExtra] = useState(false); // choix d'une séance improvisée
@@ -200,6 +201,29 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
             <label>Levé à<input type="time" value=${nb.wake || wake} onInput=${e => setNb(Object.assign({}, nb, { wake: e.target.value }))}/></label></div>
           <button class="s-cta" onClick=${e => { stop(e); const bed = nb.bed || bedRec, wk = nb.wake || wake; S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, { bed, wake: wk }); }); setEditNight(false); }}><${Icon} n="check" s=${18} w=${3}/> Valider ma nuit</button>`}
       <p class="s-p">Aujourd'hui : <b>${T.long}</b>.</p>` });
+
+    // 1 bis. Pesée : le jour choisi dans Rappels (lundi par défaut)
+    const rw = Object.assign({ on: true, day: 1, time: "" }, (core.reminders || {}).weigh || {});
+    const mlist = ((st.measures && st.measures.list) || []).filter(m => m.weight != null).sort((a, b) => a.date < b.date ? -1 : 1);
+    const wToday = mlist.filter(m => m.date === date).pop();
+    const wPrev = mlist.filter(m => m.date < date).pop();
+    if (rw.on && (B.parse(date).getDay() === +rw.day || wToday)) {
+      const saveKg = e => { stop(e); const v = +String(kg).replace(",", "."); if (!(v >= 30 && v <= 300)) return;
+        S.setMeasures(m => { const l = m.list; const x = l.find(y => y.date === date && y.weight != null) || l.find(y => y.date === date);
+          if (x) x.weight = v; else l.push({ id: B.uid(), date, weight: v, note: "Pesée de la semaine" }); });
+        setEditKg(false); setKg(""); };
+      const dd = wToday && wPrev ? Math.round((wToday.weight - wPrev.weight) * 10) / 10 : null;
+      slides.push({ k: "pesee", t: wakeM + 5, tone: "t-dawn", done: !!wToday, body: html`
+        <small class="s-kick">${rw.time || B.fromMin(wakeM + 10)} · pesée de la semaine</small>
+        <h1 class="s-big">${wToday && !editKg ? (wToday.weight + "").replace(".", ",") + " kg" : "Monte sur la balance."}</h1>
+        ${wToday && !editKg ? html`<${Done}>Poids noté${dd != null ? " · " + (dd > 0 ? "+" : "") + String(dd).replace(".", ",") + " kg depuis le " + B.fmtLong(wPrev.date) : ""}<//>
+            <p class="s-p">Une pesée seule ne veut pas dire grand-chose : c'est la tendance sur plusieurs semaines qui compte. Courbe dans Progression.</p>
+            <button class="s-link" onClick=${ev => { stop(ev); setKg(String(wToday.weight)); setEditKg(true); }}>Corriger mon poids</button>`
+          : html`<p class="s-p">À jeun, après les toilettes, avant de boire ou manger. Toujours la même balance.</p>
+            <div class="s-row s-times"><label>Mon poids (kg)<input inputmode="decimal" aria-label="Mon poids en kg" placeholder=${wPrev ? String(wPrev.weight).replace(".", ",") : "kg"} value=${kg} onClick=${stop} onInput=${ev => setKg(ev.target.value)}/></label></div>
+            <button class="s-cta" disabled=${!(+String(kg).replace(",", ".") >= 30)} onClick=${saveKg}><${Icon} n="check" s=${18} w=${3}/> Noter mon poids</button>
+            ${wPrev ? html`<p class="s-hint">Dernière pesée : ${String(wPrev.weight).replace(".", ",")} kg, le ${B.fmtLong(wPrev.date)}.</p>` : null}`}` });
+    }
 
     // 2. Chaque repas du menu, à son heure
     menu.forEach(mid => {

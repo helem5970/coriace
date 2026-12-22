@@ -6,7 +6,7 @@
   const B = window.BP, S = window.BPStore;
 
   const DEF = { workout: { on: true, before: 30, time: "18:00" }, water: { on: true, times: ["10:00", "14:00", "17:00"] }, supp: { on: false, time: "09:00", label: "Créatine / compléments" },
-    bed: { on: true, before: 30 }, weigh: { on: true, time: "" }, review: { on: true, time: "10:00" } };
+    bed: { on: true, before: 30 }, weigh: { on: true, time: "", day: 1 }, review: { on: true, time: "10:00" } };
   const get = core => { const r = core.reminders || {}; const o = {}; Object.keys(DEF).forEach(k => { o[k] = Object.assign({}, DEF[k], r[k] || {}); }); return o; };
   const ymdC = s => s.replace(/-/g, "");
   const tC = t => t.replace(":", "") + "00";
@@ -34,7 +34,7 @@
     const bed = Object.values(core.schedule || {}).map(x => x && x.bed).find(Boolean) || (core.profile.answers && core.profile.answers.bed) || "23:00";
     const wake = Object.values(core.schedule || {}).map(x => x && x.wake).find(Boolean) || (core.profile.answers && core.profile.answers.wake) || "07:00";
     if (r.bed.on) E({ date: start, time: add(bed, -(+r.bed.before || 30)), dur: +r.bed.before || 30, title: "Préparer le coucher — CORIACE", desc: "Coucher prévu à " + bed + "." + (core.goals.sleepNeed ? " Pour dormir " + B.hm(core.goals.sleepNeed * 60) + " avec un réveil à " + wake + ", vise un coucher vers " + add(wake, -Math.round(core.goals.sleepNeed * 60) - 15) + "." : "") + " Écrans coupés, chambre fraîche et sombre.", rule: "FREQ=DAILY;UNTIL=" + until });
-    if (r.weigh.on) { const t = r.weigh.time || add(wake, 10); E({ date: firstOn(start, 1), time: t, dur: 10, title: "Pesée de la semaine — CORIACE", desc: "À jeun, après les toilettes. Note le poids dans Progression.", rule: "FREQ=WEEKLY;BYDAY=MO;UNTIL=" + until }); }
+    if (r.weigh.on) { const t = r.weigh.time || add(wake, 10); E({ date: firstOn(start, +r.weigh.day), time: t, dur: 10, title: "Pesée de la semaine — CORIACE", desc: "À jeun, après les toilettes. Ouvre CORIACE : l'écran « Pesée » t'attend dans Ma journée.", rule: "FREQ=WEEKLY;BYDAY=" + BYDAY[+r.weigh.day] + ";UNTIL=" + until }); }
     if (r.review.on) E({ date: B.addDays(start, 13), time: r.review.time || "10:00", dur: 20, title: "Bilan des 14 jours — CORIACE", desc: "Mesures, photos (facultatif) et bilan dans Progression.", rule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=" + BYDAY[B.parse(B.addDays(start, 13)).getDay()] + ";UNTIL=" + until });
     return { text: ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CORIACE//Rappels//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:CORIACE"].concat(ev, ["END:VCALENDAR"]).join("\r\n") + "\r\n", n: ev.length };
   }
@@ -53,7 +53,9 @@
       <${Check} on=${r.supp.on} onClick=${() => setR("supp", { on: !r.supp.on })} label="Créatine / compléments" sub="1 rappel par jour"/>
       ${r.supp.on ? html`<${TimeField} id="rm-s" label="Heure" value=${r.supp.time} onChange=${v => setR("supp", { time: v })}/>` : null}
       <${Check} on=${r.bed.on} onClick=${() => setR("bed", { on: !r.bed.on })} label="Préparer le coucher" sub="30 min avant ton heure de coucher"/>
-      <${Check} on=${r.weigh.on} onClick=${() => setR("weigh", { on: !r.weigh.on })} label="Pesée du lundi matin"/>
+      <${Check} on=${r.weigh.on} onClick=${() => setR("weigh", { on: !r.weigh.on })} label="Pesée de la semaine" sub="Un écran « Pesée » s'ajoute ce matin-là dans Ma journée, et tu y notes ton poids"/>
+      ${r.weigh.on ? html`<div class="grid g2 tight"><label class="field"><span>Jour</span><select class="inp" value=${r.weigh.day} onChange=${e => setR("weigh", { day: +e.target.value })}>${[1, 2, 3, 4, 5, 6, 0].map(d => html`<option key=${d} value=${d}>${B.WD[d]}</option>`)}</select></label>
+        <${TimeField} id="rm-wg" label="Heure (vide = 10 min après le réveil)" value=${r.weigh.time} onChange=${v => setR("weigh", { time: v })}/></div>` : null}
       <${Check} on=${r.review.on} onClick=${() => setR("review", { on: !r.review.on })} label="Bilan tous les 14 jours"/>
       <button class="btn" onClick=${async () => { const ics = buildICS(core, r); await download("coriace-rappels.ics", ics.text, "text/calendar"); setMsg(ics.n + " rappels récurrents dans le fichier."); }}>Créer mes rappels pour le Calendrier</button>
       ${msg ? html`<p class="chip">${msg}</p>` : null}
