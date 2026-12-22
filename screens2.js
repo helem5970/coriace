@@ -3,7 +3,7 @@
   const { useState, useMemo } = React;
   const { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note } = window.UI;
   const B = window.BP, V = window.BPV, S = window.BPStore;
-  const SLOTS = [["pdj", "Petit-déjeuner"], ["dej", "Déjeuner"], ["col", "Collation"], ["din", "Dîner"], ["col2", "Collation du soir"]];
+  const SLOTS = [["pdj", "Petit-déjeuner"], ["dej", "Déjeuner"], ["col", "Collation"], ["din", "Dîner"], ["col2", "Collation du soir"], ["encas", "En-cas"]];
   const SLOTN = Object.fromEntries(SLOTS);
   const KIND_TO_SLOT = { pdj: "pdj", dej: "dej", col: "col", din: "din", col2: "col2", perso: "col" };
   const qtyTxt = (f, g) => {

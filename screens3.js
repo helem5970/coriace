@@ -286,6 +286,21 @@
     </div>`;
   }
 
+  const FAQ = [
+    ["J'ai raté ma séance, je fais quoi ?", "Rien de grave. Si tu as un créneau un autre jour, va sur l'écran Séance de l'accueil et touche « Séance improvisée » : tu peux refaire la séance ratée ou en créer une sur mesure. Sinon, reprends simplement ton programme le jour suivant, sans essayer de tout rattraper."],
+    ["Je n'ai que 30 minutes.", "Prends la « Version express » au démarrage de la séance, ou crée une séance improvisée de 30 min : l'appli garde les exercices de base et retire de l'isolation."],
+    ["La machine est prise.", "Pendant la séance, sous l'exercice : « Machine prise ? Remplacer cet exo ». Tu as le même nombre de séries sur le même muscle."],
+    ["Je mange au resto ou chez quelqu'un.", "Sur l'écran du repas : « J'ai mangé autre chose ». Prends ton plat en photo (analyse dans la version Claude) ou note une estimation à la main. Une estimation vaut mieux que rien, et un repas ne casse pas une semaine."],
+    ["J'ai grignoté entre les repas.", "Bouton « + En-cas » en haut de l'accueil : un appui sur la banane, les amandes, le skyr… et c'est compté."],
+    ["Je suis fatigué ou j'ai mal dormi.", "Note ta nuit le matin : si la récup est faible, l'appli te le dit. Fais la version express en gardant 3 répétitions en réserve, ou repose-toi. Une séance légère vaut mieux qu'une séance ratée."],
+    ["J'ai mal au genou pendant un exercice.", "Note la douleur avec le curseur sous l'exercice. À 4/10 ou plus, ou si elle monte, arrête cet exercice ou remplace-le. Suis la courbe dans Progression › Courbes, et consulte si ça persiste."],
+    ["Je ne perds pas de poids.", "Regarde la moyenne sur 7 jours (Progression), pas la pesée du jour : l'eau fait varier le poids de 1 à 2 kg. Si la moyenne ne bouge pas pendant 2 à 3 semaines alors que tes repas sont bien notés, demande au coach (version Claude) ou revois tes objectifs. C'est toi qui les valides."],
+    ["Quand me peser ?", "Le matin, après les toilettes, avant de manger, dans les mêmes conditions. 2 à 3 fois par semaine suffisent : la tendance compte, pas un chiffre."],
+    ["Comment avoir la dernière version de l'appli ?", "Ferme complètement l'appli et rouvre-la avec du réseau : elle se met à jour toute seule."],
+    ["Où sont mes données ?", "Sur ton téléphone uniquement (et dans ton espace Claude si tu utilises la version Claude). Personne d'autre ne les voit. Fais « Sauvegarder (fichier) » de temps en temps."],
+    ["Je veux changer mes objectifs ou mon programme.", "Plus › Paramètres : refais le questionnaire. L'appli te propose de nouveaux objectifs, et rien ne change tant que tu ne les valides pas."]
+  ];
+
   function Photos({ st, date }) {
     const { measures, core } = st;
     const [pose, setPose] = useState("front");
@@ -457,11 +472,11 @@
       <div class="grid g2">
         <div class="card"><h4>Sauvegarde de mes données</h4>
           <ul class="list">
-            <li><span>Espace privé Claude (multi-appareils)</span><b class=${status.cloud === "on" ? "acc" : status.cloud === "error" ? "err" : ""}>${cloudTxt}</b></li>
+            ${window.claude ? html`<li><span>Espace privé Claude (multi-appareils)</span><b class=${status.cloud === "on" ? "acc" : status.cloud === "error" ? "err" : ""}>${cloudTxt}</b></li>` : null}
             <li><span>Copie sur cet appareil</span><b class=${status.local ? "acc" : "err"}>${status.local ? "active" : "indisponible"}</b></li>
             <li><span>Dernière écriture</span><b>${status.lastCloud ? new Date(status.lastCloud).toLocaleTimeString("fr-FR") + " (cloud)" : status.lastLocal ? new Date(status.lastLocal).toLocaleTimeString("fr-FR") + " (appareil)" : "—"}</b></li>
           </ul>
-          ${status.cloud !== "on" && !status.local ? html`<${Note} kind="bad">Aucun stockage persistant n'est disponible : tes saisies seront perdues à la fermeture. Exporte régulièrement en JSON.<//>` : status.cloud !== "on" ? html`<${Note} kind="warn">Seule la copie locale fonctionne : tes données restent dans ce navigateur. Exporte un JSON de temps en temps.<//>` : html`<${Note}>Chaque modification est enregistrée automatiquement dans ton espace privé (dossier personnel, invisible des autres personnes) et sur cet appareil.<//>`}
+          ${status.cloud !== "on" && !status.local ? html`<${Note} kind="bad">Aucun stockage persistant n'est disponible : tes saisies seront perdues à la fermeture. Exporte régulièrement en JSON.<//>` : status.cloud !== "on" ? html`<${Note} kind="warn">Tes données restent sur ce téléphone, nulle part ailleurs. Touche « Sauvegarder (fichier) » de temps en temps et garde le fichier (Fichiers, iCloud, mail…) : il te permet de tout récupérer si tu changes de téléphone.<//>` : html`<${Note}>Chaque modification est enregistrée automatiquement dans ton espace privé (dossier personnel, invisible des autres personnes) et sur cet appareil.<//>`}
           <div class="row wrap gap">
             <button class="btn" onClick=${async () => { try { const r = await S.backup(); setMsg("Point de restauration créé" + (r.cloud ? " dans ton espace Claude et" : "") + " sur cet appareil."); } catch (e) { setMsg("Échec de la sauvegarde : " + (e.code || e.message)); } }}>Sauvegarde manuelle</button>
             <button class="btn ghost" onClick=${async () => { try { const b = await S.lastBackup(); if (!b) { setMsg("Aucun point de restauration trouvé."); return; } setConfirm({ title: "Restaurer la sauvegarde", text: "Restaurer la sauvegarde du " + new Date(b.ts).toLocaleString("fr-FR") + " (" + b.where + ") ? Les données actuelles seront remplacées.", ok: () => S.replaceAll(b.data).then(() => setMsg("Données restaurées.")) }); } catch (e) { setMsg("Lecture impossible : " + (e.code || e.message)); } }}>Restaurer</button>
@@ -477,6 +492,9 @@
           <button class="btn danger sm" onClick=${() => setConfirm({ title: "Réinitialiser", text: "Toutes tes saisies (repas, séances, mesures, sommeil, réglages) seront effacées, ici et dans ton espace Claude. Pense à exporter avant.", typed: "EFFACER", danger: true, ok: () => S.resetAll().then(() => setMsg("Données réinitialisées.")) })}>Réinitialiser toutes les données</button>
           ${msg ? html`<p class="chip">${msg}</p>` : null}
           ${txt ? html`<div class="card inset"><div class="row between"><b>${txt.filename}</b><button class="btn sm" onClick=${() => navigator.clipboard.writeText(txt.data).then(() => setMsg("Copié dans le presse-papiers."), () => setMsg("Copie refusée : sélectionne le texte à la main."))}>Copier</button></div><textarea class="ta" rows="6" readonly value=${txt.data}></textarea></div>` : null}
+        </div>
+        <div class="card faq"><h4>Questions fréquentes</h4>
+          ${FAQ.map(([q, a]) => html`<details key=${q} class="hist"><summary><b>${q}</b></summary><p class="muted">${a}</p></details>`)}
         </div>
         <div class="card"><h4>Bien démarrer</h4><p class="muted small">La vidéo et le guide qui expliquent comment utiliser l'app au quotidien.</p>
           <div class="row gap wrap"><button class="btn" onClick=${() => window.BPTuto && window.BPTuto("video")}>Revoir la vidéo tuto</button><button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("guide")}>Guide rapide</button></div></div>

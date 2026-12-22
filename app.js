@@ -110,6 +110,7 @@
       </div></div>` : null}
       ${wo ? html`<${Workout} st=${st} date=${wo.date} type=${wo.type} onClose=${() => setWo(null)}/>` : null}
       ${welcome ? html`<${Welcome} mode=${welcome} setMode=${setWelcome}/>` : null}
+      ${!wo ? html`<${window.SC5.Coach} st=${st} date=${date}/>` : null}
     </div>`;
   }
 

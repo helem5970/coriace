@@ -6,7 +6,25 @@
   const { html, Icon } = window.UI;
   const B = window.BP, S = window.BPStore, V = window.BPV;
   const KIND_TO_SLOT = { pdj: "pdj", dej: "dej", col: "col", din: "din", col2: "col2", perso: "col" };
-  const SLOTN = { pdj: "Petit-déjeuner", dej: "Déjeuner", col: "Collation", din: "Dîner", col2: "Collation du soir" };
+  const SLOTN = { pdj: "Petit-déjeuner", dej: "Déjeuner", col: "Collation", din: "Dîner", col2: "Collation du soir", encas: "En-cas" };
+  // En-cas rapides : portion habituelle (grammes) de quelques aliments de la base
+  const SNACKS = [["banane", 120, "1 banane"], ["pomme", 150, "1 pomme"], ["orange", 150, "1 orange"], ["kiwi", 75, "1 kiwi"], ["skyr", 150, "1 pot de skyr"], ["fblanc", 150, "Fromage blanc 150 g"],
+    ["amandes", 20, "Poignée d'amandes"], ["noix", 20, "Poignée de noix"], ["dattes", 24, "3 dattes"], ["whey", 30, "1 dose de whey"], ["pain", 50, "Tranche de pain"], ["oeuf", 50, "1 œuf"]];
+  function Snack({ date, onClose, onOther }) {
+    const core = S.full().core;
+    const [added, setAdded] = useState([]);
+    const add = ([id, g, label]) => { const f = B.food(id, core); if (!f) return;
+      S.setDay(date, d => { d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: g, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: "encas", validated: true, src: "En-cas", at: B.fromMin(new Date().getHours() * 60 + new Date().getMinutes()) }); });
+      setAdded(added.concat([label + " · " + Math.round(f.kcal * g / 100) + " kcal"])); };
+    return html`<div class="s-sheet" onClick=${stop} onTouchStart=${stop} onTouchEnd=${stop}>
+      <div class="s-sheet-h"><b>J'ai mangé un en-cas</b><button class="s-x" aria-label="Fermer" onClick=${onClose}><${Icon} n="x" s=${18}/></button></div>
+      <p class="s-p">Un appui = ajouté à ta journée, à l'heure qu'il est.</p>
+      <div class="s-pills">${SNACKS.filter(x => B.food(x[0], core)).map(x => html`<button key=${x[0]} class="s-pill" onClick=${() => add(x)}>${x[2]}</button>`)}</div>
+      ${added.length ? html`<${Done}>Ajouté : ${added.join(" · ")}<//>` : null}
+      <button class="s-cta ghost" onClick=${onOther}><${Icon} n="camera" s=${18}/> Autre chose (photo ou à la main)</button>
+      ${added.length ? html`<button class="s-cta" onClick=${onClose}>Terminé</button>` : null}
+    </div>`;
+  }
   const fr = n => Math.round(n || 0).toLocaleString("fr-FR");
   const stop = e => e && e.stopPropagation();
 
@@ -284,7 +302,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <div class="s-foot"><button class="s-nav" aria-label="Écran précédent" disabled=${i === 0} onClick=${e => { stop(e); move(-1); }}>‹</button>
         <span>Ma journée · ${i + 1}/${n}</span>
         ${i < n - 1 ? html`<button class="s-nav next" onClick=${e => { stop(e); move(1); }}>Suivant ›</button>` : html`<span class="s-end">Détails plus bas ↓</span>`}</div>
-      ${photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
+      ${photo === "snack" ? html`<${Snack} date=${date} onClose=${() => setPhoto(null)} onOther=${() => setPhoto("encas")}/>` : photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
+      <button class="s-snack" onClick=${e => { stop(e); setPhoto("snack"); }}>+ En-cas</button>
       ${tuto ? html`<div class="s-tuto" onClick=${closeTuto}><div><b>Ta journée, du réveil au coucher</b>
         <p>Chaque écran = un moment de ta journée, dans l'ordre : réveil, repas, séance, eau, petites tâches, coucher.</p>
         <p>Glisse vers la gauche ou touche <b>Suivant</b> pour avancer. Tu réponds et tu valides directement ici. Tu as mangé autre chose ? Prends ton plat en photo.</p>
@@ -292,5 +311,55 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     </section>`;
   }
 
-  window.SC5 = { Stories };
+  // Coach : questions à Claude (version Claude uniquement, via le compte de l'utilisateur : pas de clé, rien à payer en plus)
+  function Coach({ st, date }) {
+    const [sampler, setSampler] = useState(null);
+    const [open, setOpen] = useState(false);
+    const [msgs, setMsgs] = useState([]); // {role, content}
+    const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+    const end = useRef(null);
+    useEffect(() => { let live = true; getSampler().then(s => live && setSampler(() => s)); return () => { live = false; }; }, []);
+    useEffect(() => { if (end.current) end.current.scrollIntoView({ block: "end" }); }, [msgs, busy]);
+    if (!sampler) return null;
+    const ctx = () => {
+      const core = st.core, day = st.days[date] || {}, p = core.profile || {}, g = core.goals || {};
+      const type = B.dayType(date, core), T = B.DAY_TYPES[type];
+      const ex = T.kind === "muscu" ? B.exFor(type).map(e => e.name + " " + e.sets + "×" + e.rmin + "-" + e.rmax).join(", ") : "";
+      const c = B.consumed(day);
+      const last = Object.keys(st.days).filter(k => k <= date).sort().slice(-7).flatMap(k => (st.days[k].workouts || []).map(w => k + " " + B.DAY_TYPES[w.type].label + " " + w.setsDone + " séries")).join(" ; ");
+      return ["Profil : " + [p.sex, p.age && p.age + " ans", p.height && p.height + " cm", p.level, p.equip, (p.injuries || []).length ? "blessures : " + p.injuries.join(", ") : "", B.kneeCare(core) ? "genou fragile" : "", p.diet, p.dislikes ? "n'aime pas : " + p.dislikes : ""].filter(Boolean).join(", "),
+        "Objectifs (validés par l'utilisateur, ne jamais les changer) : " + [g.kcal && g.kcal + " kcal", g.protein && g.protein + " g protéines", g.water && g.water + " ml d'eau"].filter(Boolean).join(", "),
+        "Aujourd'hui (" + B.fmtLong(date) + ") : " + T.long + (ex ? " — " + ex : ""),
+        "Mangé aujourd'hui : " + Math.round(c.kcal) + " kcal, " + Math.round(c.p) + " g protéines" + ((day.food || []).length ? " (" + day.food.filter(x => x.validated).map(x => x.name).slice(0, 8).join(", ") + ")" : ""),
+        "Séances des 7 derniers jours : " + (last || "aucune notée")].join("\n");
+    };
+    const RULES = "Tu es le coach de l'appli Coriace. Réponds en français, tutoiement, court et concret (5 lignes max sauf si on demande plus). " +
+      "Base-toi sur le contexte ci-dessous. Ne modifie jamais les objectifs : si un changement semble utile, propose-le et dis que c'est à l'utilisateur de le valider dans l'appli. " +
+      "N'invente pas de charges ni de chiffres que tu n'as pas : dis comment les trouver. Pour une douleur, une blessure ou un doute médical, conseille la prudence et un professionnel de santé. " +
+      "Pour l'appli : séance improvisée sur l'écran Séance, « Machine prise ? Remplacer cet exo » pendant la séance, « + En-cas » sur l'accueil, bilan dans Progression › Semaine.\n\nContexte :\n";
+    const send = async text => {
+      const t = (text || q).trim(); if (!t || busy) return;
+      const next = msgs.concat([{ role: "user", content: t }]); setMsgs(next); setQ(""); setBusy(true); setErr(null);
+      const conv = next.slice(-8).map((m, i, a) => i === 0 ? { role: "user", content: RULES + ctx() + "\n\nQuestion : " + m.content } : m);
+      if (conv[0].role !== "user") conv.shift();
+      try {
+        const r = await sampler(conv, { modelTier: "default", cache: false, onText: ({ text }) => setMsgs(next.concat([{ role: "assistant", content: text }])) });
+        setMsgs(next.concat([{ role: "assistant", content: r.text }]));
+      } catch (e) { setErr(e && e.code === "rate_limited" ? "Trop de questions d'un coup : réessaie dans une minute." : e && e.code === "not_granted" ? "Accès à Claude refusé pour cette appli." : "Pas de réponse pour l'instant. Réessaie."); setMsgs(next); }
+      setBusy(false);
+    };
+    const IDEAS = ["Je peux remplacer mon dîner par quoi ?", "J'ai mal au genou, je fais quoi aujourd'hui ?", "Il me manque combien de protéines ?", "Je suis fatigué, je m'entraîne quand même ?"];
+    return html`<button class="coach-b" onClick=${() => setOpen(true)} aria-label="Poser une question au coach"><${Icon} n="chat" s=${20}/> Coach</button>
+      ${open ? html`<div class="coach" role="dialog" aria-label="Coach"><div class="coach-box">
+        <div class="coach-h"><b>Ton coach</b><button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
+        <div class="coach-l">${!msgs.length ? html`<p class="muted small">Pose ta question : nutrition, séance, récup, utilisation de l'appli. Ta question et un résumé de ta journée (profil, menu, séances) sont envoyés à Claude pour répondre. Aucune photo n'est envoyée.</p>
+          <div class="s-extra">${IDEAS.map(t => html`<button key=${t} class="btn ghost wide" onClick=${() => send(t)}>${t}</button>`)}</div>` : null}
+          ${msgs.map((m, i) => html`<div key=${i} class=${"coach-m " + m.role}>${m.content || "…"}</div>`)}
+          ${busy && msgs[msgs.length - 1].role === "user" ? html`<div class="coach-m assistant">…</div>` : null}
+          ${err ? html`<p class="err small">${err}</p>` : null}<div ref=${end}></div></div>
+        <form class="coach-f" onSubmit=${e => { e.preventDefault(); send(); }}><input value=${q} onInput=${e => setQ(e.target.value)} placeholder="Ta question…" aria-label="Ta question"/><button class="btn" disabled=${busy || !q.trim()}>Envoyer</button></form>
+      </div></div>` : null}`;
+  }
+
+  window.SC5 = { Stories, Coach };
 })();
