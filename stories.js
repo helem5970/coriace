@@ -304,6 +304,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${i < n - 1 ? html`<button class="s-nav next" onClick=${e => { stop(e); move(1); }}>Suivant ›</button>` : html`<span class="s-end">Détails plus bas ↓</span>`}</div>
       ${photo === "snack" ? html`<${Snack} date=${date} onClose=${() => setPhoto(null)} onOther=${() => setPhoto("encas")}/>` : photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
       <button class="s-snack" onClick=${e => { stop(e); setPhoto("snack"); }}>+ En-cas</button>
+      ${window.claude ? html`<button class="s-snack s-coach" onClick=${e => { stop(e); window.dispatchEvent(new Event("coriace-coach")); }}><${Icon} n="chat" s=${14}/> Coach</button>` : null}
       ${tuto ? html`<div class="s-tuto" onClick=${closeTuto}><div><b>Ta journée, du réveil au coucher</b>
         <p>Chaque écran = un moment de ta journée, dans l'ordre : réveil, repas, séance, eau, petites tâches, coucher.</p>
         <p>Glisse vers la gauche ou touche <b>Suivant</b> pour avancer. Tu réponds et tu valides directement ici. Tu as mangé autre chose ? Prends ton plat en photo.</p>
@@ -312,9 +313,10 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   }
 
   // Coach : questions à Claude (version Claude uniquement, via le compte de l'utilisateur : pas de clé, rien à payer en plus)
-  function Coach({ st, date }) {
+  function Coach({ st, date, home }) {
     const [sampler, setSampler] = useState(null);
     const [open, setOpen] = useState(false);
+    useEffect(() => { const o = () => setOpen(true); window.addEventListener("coriace-coach", o); return () => window.removeEventListener("coriace-coach", o); }, []);
     const [msgs, setMsgs] = useState([]); // {role, content}
     const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
     const end = useRef(null);
@@ -349,7 +351,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       setBusy(false);
     };
     const IDEAS = ["Je peux remplacer mon dîner par quoi ?", "J'ai mal au genou, je fais quoi aujourd'hui ?", "Il me manque combien de protéines ?", "Je suis fatigué, je m'entraîne quand même ?"];
-    return html`<button class="coach-b" onClick=${() => setOpen(true)} aria-label="Poser une question au coach"><${Icon} n="chat" s=${20}/> Coach</button>
+    return html`<button class=${"coach-b" + (home ? " home" : "")} onClick=${() => setOpen(true)} aria-label="Poser une question au coach"><${Icon} n="chat" s=${20}/> Coach</button>
       ${open ? html`<div class="coach" role="dialog" aria-label="Coach"><div class="coach-box">
         <div class="coach-h"><b>Ton coach</b><button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
         <div class="coach-l">${!msgs.length ? html`<p class="muted small">Pose ta question : nutrition, séance, récup, utilisation de l'appli. Ta question et un résumé de ta journée (profil, menu, séances) sont envoyés à Claude pour répondre. Aucune photo n'est envoyée.</p>
