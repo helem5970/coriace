@@ -218,7 +218,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <div class="s-extra">${extraOpts.map((o, i) => html`<button key=${o.t} class=${"s-chk" + (i === 0 ? " on" : "")} onClick=${e => { stop(e); setExtra(false); openWorkout(o.t); }}><b>${B.DAY_TYPES[o.t].label}</b><span>${o.last ? "Dernière fois : " + B.fmtShort(o.last) : "Pas encore faite"}${i === 0 ? " · conseillée" : ""}</span></button>`)}</div>
         <p class="s-hint">Conseillée = celle que tu as faite il y a le plus longtemps, pour laisser récupérer les autres muscles.${T.kind === "foot" ? " Jour de foot : évite les jambes." : ""}</p>
         <button class="s-link" onClick=${e => { stop(e); setExtra(false); }}>Annuler</button>`;
-    slides.push({ k: "sport", t: trainAt, tone: "t-train", done: trained, body: T.kind === "muscu" ? html`
+    slides.push({ k: "sport", t: trainAt, tone: "t-train" + (T.kind === "muscu" ? " s-ses" : ""), done: trained, body: T.kind === "muscu" ? html`
       <small class="s-kick">${B.fromMin(trainAt)} – ${B.fromMin(trainEnd)} · Séance</small>
       <h1 class="s-big">${T.label}</h1>
       ${editT ? html`<p class="s-p"><b>Tes horaires d'entraînement</b> : l'accueil range ta journée selon ces heures.</p>
@@ -228,7 +228,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <button class="s-cta" onClick=${e => { stop(e); const v = editT; if (B.toMin(v.start) == null) return; S.setCore(cc => { Object.keys(B.DAY_TYPES).filter(t => B.DAY_TYPES[t].kind === "muscu").forEach(t => { cc.schedule[t] = Object.assign({}, cc.schedule[t], { training: v.start, trainingEnd: v.end || undefined }, B.toMin(v.wake) != null ? { wake: v.wake } : {}); }); }); setEditT(null); }}><${Icon} n="check" s=${18} w=${3}/> Enregistrer pour mes jours de muscu</button>
         <button class="s-link" onClick=${e => { stop(e); setEditT(null); }}>Annuler</button>` : extra && !active ? improUI() : html`
       <p class="s-p">${ex.length} exercices · environ ${B.sessionTarget()} min</p>
-      <ul class="s-list">${ex.slice(0, 4).map(e => html`<li key=${e.id}>${e.name}<span>${e.sets} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax}</span></li>`)}${ex.length > 4 ? html`<li>+ ${ex.length - 4} autres</li>` : null}</ul>
+      <ul class="s-exl">${ex.slice(0, 4).map(e => html`<li key=${e.id}>${window.BPMedia && window.BPMedia.ExThumb ? html`<${window.BPMedia.ExThumb} id=${e.id}/>` : null}<div><b>${e.name}</b><span>${e.sets} séries × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} rép.${B.EX[e.id] && B.EX[e.id].perArm ? " / bras" : ""}</span></div></li>`)}${ex.length > 4 ? html`<li class="s-more">+ ${ex.length - 4} autre${ex.length - 4 > 1 ? "s" : ""}</li>` : null}</ul>
       ${trained ? html`<${Done}>Séance faite. Bien joué !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(type); }}><${Icon} n="play" s=${18}/> ${active ? "Reprendre la séance" : "Commencer la séance"}</button>`}
       <button class="s-link" onClick=${e => { stop(e); setEditT({ wake, start: B.fromMin(trainAt), end: B.fromMin(trainEnd) }); }}>${sched.training ? "Changer mes horaires d'entraînement" : "Définir mes horaires d'entraînement"}</button>
       ${!trained && !active ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Pas le temps ou envie d'autre chose ? Séance improvisée</button>` : null}`}` : html`
