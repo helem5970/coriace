@@ -85,6 +85,13 @@
   }
   // Étapes du programme (affichées dans le récapitulatif et dans Paramètres)
   function phases(p, A, weeks) {
+    if (!(p.days || []).length) {
+      const h = Math.min(4, weeks);
+      return [{ from: 1, to: Math.min(2, weeks), txt: "Observer : note tes repas tels qu'ils sont, sans rien changer de force, et bois ton eau" },
+        { from: Math.min(2, weeks) + 1, to: h, txt: "Installer : 3 vrais repas par jour, des protéines et des légumes à chaque repas, en-cas notés" }]
+        .concat(weeks > h ? [{ from: h + 1, to: weeks, txt: "Tenir : suivre les menus et les calories proposés, marcher chaque jour, se peser 2 à 3 fois par semaine" }] : [])
+        .filter(x => x.from <= x.to);
+    }
     const out = [], learn = A.novice || A.heavy ? 2 : 1;
     out.push({ from: 1, to: learn, txt: "Apprentissage : charges légères, technique propre, 2–3 répétitions en réserve" });
     const deload = p.level === "avance" ? 5 : 6;
@@ -217,7 +224,7 @@
     nut = nut || nutrition(p);
     const dur = duration(p, nut);
     const days = WD_ORDER.filter(d => (p.days || []).includes(d));
-    const split = SPLITS(days.length, p.level);
+    const split = days.length ? SPLITS(days.length, p.level) : [];
     const week = {}, sessions = {};
     const max = MAXEX[p.sessionMin] || 6;
     days.forEach((d, i) => { week[d] = split[i]; });
@@ -234,7 +241,7 @@
     });
     // Repos complet : au moins un jour sans rien (dimanche de préférence)
     { const free = [0, 6, 3, 4].find(d => week[d] === "recup"); if (free != null) week[free] = "rest"; }
-    if (p.goal === "perte" || p.goal === "recompo" || p.goal === "seche") { const c = [6, 3, 4, 2, 5, 0].find(d => week[d] === "recup"); if (c != null) week[c] = "cardio"; }
+    if (days.length && (p.goal === "perte" || p.goal === "recompo" || p.goal === "seche")) { const c = [6, 3, 4, 2, 5, 0].find(d => week[d] === "recup"); if (c != null) week[c] = "cardio"; }
     // Débutant ou poids élevé : une série de moins sur les exercices d'isolation les 2 premières semaines est gérée par la phase d'apprentissage
     const adapt = [];
     if (A.novice) adapt.push("Niveau débutant : exercices guidés (machines, haltères), 2–3 répétitions en réserve, pas de squat à la barre au début.");
@@ -247,6 +254,8 @@
     if (A.build === "fine" && (p.goal === "prise" || p.goal === "perf")) adapt.push("Silhouette fine : priorité aux exercices de base lourds et à des repas réguliers pour atteindre tes calories.");
     if (A.build === "ronde" && !A.heavy) adapt.push("Silhouette plutôt ronde : on ajoute des pas et du cardio doux plutôt que de couper fort les calories.");
     if (p.equip === "pdc") adapt.push("Sans matériel : chaque exercice a une version plus facile et plus difficile pour progresser.");
+    if (!days.length) { adapt.length = 0; adapt.push("Sans musculation pour l'instant : le programme porte sur tes repas, ton eau, ton sommeil et la marche (" + B.r0(nut.steps || 8000) + " pas par jour visés). Tu pourras ajouter des séances quand tu veux.");
+      if (A.whtr && A.whtr >= 0.5) adapt.push("Tour de taille / taille = " + String(A.whtr).replace(".", ",") + " (≥ 0,5) : perdre du gras au niveau du ventre est conseillé en priorité."); }
     return { week, sessions, split, sportName: p.sportName || "", weeks: dur.weeks, weeksWhy: dur.why, phases: phases(p, A, dur.weeks), cardio: cardio(p, A), analysis: A, adapt };
   }
 

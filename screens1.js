@@ -206,7 +206,16 @@
   }
 
   // ---------- Musculation ----------
-  function Training({ st, date, sub, setSub, openWorkout }) {
+  function Training(props) {
+    const c = props.st.core;
+    if (!B.isLegacy(c) && c.plan && c.plan.week && ![0, 1, 2, 3, 4, 5, 6].some(d => B.DAY_TYPES[c.plan.week[d]] && B.DAY_TYPES[c.plan.week[d]].kind === "muscu"))
+      return html`<div class="screen"><h2>Musculation</h2><div class="card"><h4>Pas de musculation pour l'instant</h4>
+        <p class="muted">Ton programme est centré sur l'alimentation : menus, calories, eau et marche. Quand tu te sens prêt, ajoute des séances : l'appli te construit un programme selon ton niveau et ton matériel.</p>
+        <div class="row wrap gap"><button class="btn" onClick=${() => window.BPRedo && window.BPRedo()}>Ajouter la musculation</button></div>
+        <p class="muted small">Envie de bouger un jour sans programme ? Sur l'accueil, l'écran « Séance » propose une séance improvisée sur mesure.</p></div></div>`;
+    return html`<${TrainingPlan} ...${props}/>`;
+  }
+  function TrainingPlan({ st, date, sub, setSub, openWorkout }) {
     const { core, days } = st;
     const legacy = B.isLegacy(core);
     const opts = legacy ? [["push", "Lundi · PUSH"], ["pull", "Mardi · PULL"], ["legs", "Jeudi · LEGS"]]

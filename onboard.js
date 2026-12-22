@@ -15,7 +15,7 @@
   const PARQ = [["coeur", "Un médecin t'a déjà parlé d'un problème cardiaque ou d'hypertension"], ["poitrine", "Tu as déjà eu une douleur dans la poitrine pendant un effort"], ["malaise", "Tu as déjà fait un malaise ou eu des vertiges importants"], ["traitement", "Tu prends un traitement médical régulier"], ["grossesse", "Tu es enceinte ou tu as accouché il y a moins de 6 mois"]];
 
   const blank = () => ({ name: "", consent: false, sex: "", age: null, height: null, weight: null, waist: null, fat: null,
-    goal: "", targetWeight: null, start: P.nextMonday(), level: "", days: [], sessionMin: 60, equip: "",
+    goal: "", nutriOnly: false, targetWeight: null, start: P.nextMonday(), level: "", days: [], sessionMin: 60, equip: "",
     parq: [], injuries: [], injuryNote: "", job: "", sport: "", sportName: "", sportDays: [],
     diet: "halal", allergies: [], dislikes: "", mealsPerDay: 4, build: "", bed: "23:00", wake: "07:00", trainStart: "", trainEnd: "" });
 
@@ -59,7 +59,7 @@
       () => a.consent ? null : "Coche la case d'accord pour continuer.",
       () => !a.sex ? "Indique ton sexe (sert au calcul des besoins)." : !(a.age >= 14 && a.age <= 90) ? "Âge entre 14 et 90 ans." : !(a.height >= 120 && a.height <= 230) ? "Taille en cm (120 à 230)." : !(a.weight >= 35 && a.weight <= 250) ? "Poids en kg (35 à 250)." : null,
       () => !a.goal ? "Choisis un objectif." : a.goal === "seche" && !a.secheOk ? "Confirme la case de sécurité, ou choisis une sèche progressive." : a.goal === "seche" && a.weight && a.height && a.weight / Math.pow(a.height / 100, 2) < 21 ? "Sèche agressive déconseillée à ton poids actuel : choisis une sèche progressive." : !a.start ? "Choisis une date de début." : null,
-      () => !a.level ? "Indique ton niveau." : !a.days.length ? "Choisis au moins un jour de musculation." : a.days.length > 6 ? "6 séances maximum : garde au moins un jour de repos." : !a.equip ? "Indique ton matériel." : null,
+      () => a.nutriOnly ? null : !a.level ? "Indique ton niveau." : !a.days.length ? "Choisis au moins un jour de musculation." : a.days.length > 6 ? "6 séances maximum : garde au moins un jour de repos." : !a.equip ? "Indique ton matériel." : null,
       () => null,
       () => !a.job ? "Indique ton activité au travail." : a.sport && !a.sportDays.length ? "Indique les jours de ton sport (ou choisis « Aucun »)." : null,
       () => null,
@@ -68,7 +68,7 @@
     ];
     const err = need[i]();
 
-    const prof = useMemo(() => Object.assign({}, a, { sportDays: a.sport ? a.sportDays : [] }), [a]);
+    const prof = useMemo(() => Object.assign({}, a, { sportDays: a.sport ? a.sportDays : [] }, a.nutriOnly ? { days: [], level: a.level || "debutant", equip: a.equip || "pdc" } : {}), [a]);
     const nut = useMemo(() => i === 8 ? P.nutrition(prof) : null, [i, prof]);
     const prog = useMemo(() => i === 8 ? P.program(prof, nut) : null, [i, prof, nut]);
     const goals = edit || nut;
@@ -127,14 +127,15 @@
         </div>
       </div>`,
       html`<div class="ob-step"><h2>Tes séances de musculation</h2>
-        <h5>Ton niveau</h5>
+        <${Check} on=${a.nutriOnly} onClick=${() => setA(o => Object.assign({}, o, { nutriOnly: !o.nutriOnly, days: [] }))} label="Pas de sport pour l'instant" sub="Juste l'alimentation : menus, calories, eau et marche. Tu pourras ajouter la musculation plus tard en refaisant le questionnaire (Plus › Paramètres)."/>
+        ${a.nutriOnly ? null : html`<h5>Ton niveau</h5>
         <${Cards} value=${a.level} onChange=${v => set("level", v)} items=${[["debutant", "Débutant", "Moins de 6 mois de musculation régulière"], ["intermediaire", "Intermédiaire", "6 mois à 2 ans"], ["avance", "Avancé", "Plus de 2 ans, techniques maîtrisées"]]}/>
         <h5>Quels jours tu peux t'entraîner ? (${a.days.length} séance${a.days.length > 1 ? "s" : ""} par semaine)</h5>
         <${Chips} items=${WDS} value=${a.days} onChange=${v => set("days", v)}/>
         <h5>Durée d'une séance</h5>
         <${Seg} value=${a.sessionMin} onChange=${v => set("sessionMin", v)} options=${[[30, "30 min"], [45, "45 min"], [60, "1 h"], [75, "1 h 15"]]}/>
         <h5>Ton matériel</h5>
-        <${Cards} value=${a.equip} onChange=${v => set("equip", v)} items=${[["salle", "Salle de sport", "Machines, poulies, barres, haltères"], ["hal", "Haltères à la maison", "Haltères réglables + un banc ou une chaise"], ["pdc", "Poids du corps", "Sans matériel (une barre de traction aide)"]]}/>
+        <${Cards} value=${a.equip} onChange=${v => set("equip", v)} items=${[["salle", "Salle de sport", "Machines, poulies, barres, haltères"], ["hal", "Haltères à la maison", "Haltères réglables + un banc ou une chaise"], ["pdc", "Poids du corps", "Sans matériel (une barre de traction aide)"]]}/>`}
       </div>`,
       html`<div class="ob-step"><h2>Ta santé</h2>
         <p class="muted">Coche ce qui te concerne :</p>
@@ -170,7 +171,7 @@
         <p class="muted small">Sert à placer tes rappels et à suivre ta récupération. Conseil général : 7 à 9 h par nuit ; plus tu t'entraînes, plus tu vises le haut de la fourchette.</p>
       </div>`,
       i === 8 ? html`<div class="ob-step"><h2>${a.name ? a.name + ", voici" : "Voici"} ton programme</h2>
-        <p class="muted">${P.GOALS[a.goal].label} · ${LV[a.level]} · ${EQ[a.equip]} · ${a.days.length} séance${a.days.length > 1 ? "s" : ""} de ${a.sessionMin} min · début le ${B.fmtLong(a.start)}</p>
+        <p class="muted">${P.GOALS[a.goal].label} · ${a.nutriOnly ? "alimentation seule, sans musculation pour l'instant" : LV[a.level] + " · " + EQ[a.equip] + " · " + a.days.length + " séance" + (a.days.length > 1 ? "s" : "") + " de " + a.sessionMin + " min"} · début le ${B.fmtLong(a.start)}</p>
         ${legacy ? html`<${Check} on=${keep} onClick=${() => setKeep(!keep)} label="Garder mon programme de musculation actuel" sub="Seuls tes objectifs nutritionnels et ton profil seront mis à jour."/>` : null}
         ${!(legacy && keep) ? html`<${PlanInsight} plan=${prog}/>` : null}
         ${!(legacy && keep) ? html`<div class="card inset"><h4>Ta semaine type</h4>
