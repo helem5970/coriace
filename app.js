@@ -29,7 +29,7 @@
     return html`<div class="welcome" role="dialog" aria-modal="true" aria-label="Découvrir Coriace"><div class="welcome-box">
       ${mode === "choose" ? html`<b class="w-kick">Ton programme est prêt</b><h2>Comment veux-tu découvrir l'app ?</h2>
         <button class="btn wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Regarder la vidéo (1 min 40)</button>
-        ${!noAI ? html`<button class="btn wide" onClick=${() => setMode("bonus")}><${Icon} n="play" s=${18}/> Les bonus Claude : coach, photo des plats (50 s)</button>` : null}
+        ${!noAI ? html`<button class="btn wide" onClick=${() => setMode("bonus")}><${Icon} n="play" s=${18}/> Les bonus Claude : coach, photos, ticket de caisse (1 min)</button>` : null}
         <button class="btn ghost wide" onClick=${() => setMode("guide")}>Lire le guide rapide (30 s)</button>
         <button class="btn ghost wide" onClick=${() => setMode(null)}>Plus tard, je découvre seul</button>
         <p class="muted small">Tu peux revoir la vidéo et le guide à tout moment dans Plus › Paramètres.</p>` : null}
@@ -37,11 +37,11 @@
         <video class="w-video" src="demos/tuto.mp4" poster="demos/tuto.jpg" controls playsinline autoplay preload="metadata"></video>
         ${noAI ? html`<p class="muted small">Dans cette version, l'analyse automatique des photos n'est pas disponible : tu notes les calories du plat à la main.</p>` : null}
         <button class="btn wide" onClick=${close}>C'est parti !</button>
-        ${!noAI ? html`<button class="btn ghost wide" onClick=${() => setMode("bonus")}><${Icon} n="play" s=${18}/> Les bonus Claude (50 s)</button>` : null}
+        ${!noAI ? html`<button class="btn ghost wide" onClick=${() => setMode("bonus")}><${Icon} n="play" s=${18}/> Les bonus Claude (1 min)</button>` : null}
         <button class="btn ghost wide" onClick=${() => setMode("guide")}>Lire le guide plutôt</button>` : null}
       ${mode === "bonus" ? html`<h2>Les bonus de la version Claude</h2>
         <video class="w-video" src="demos/tuto-claude.mp4" poster="demos/tuto-claude.jpg" controls playsinline autoplay preload="metadata"></video>
-        <p class="muted small">Photo de ton plat, bouton « + En-cas », coach qui répond à tes questions, sauvegarde automatique. Les réponses du coach et l'analyse photo utilisent ton compte Claude.</p>
+        <p class="muted small">Photo de ton plat, bouton « + En-cas », coach qui répond à tes questions, scan du ticket de caisse, sauvegarde automatique. Les réponses du coach et l'analyse photo utilisent ton compte Claude.</p>
         <button class="btn wide" onClick=${close}>C'est parti !</button>
         <button class="btn ghost wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Voir aussi la vidéo de la journée</button>` : null}
       ${mode === "guide" ? html`<h2>Ta journée en 6 étapes</h2>
