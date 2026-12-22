@@ -497,7 +497,7 @@
           ${FAQ.map(([q, a]) => html`<details key=${q} class="hist"><summary><b>${q}</b></summary><p class="muted">${a}</p></details>`)}
         </div>
         <div class="card"><h4>Bien démarrer</h4><p class="muted small">La vidéo et le guide qui expliquent comment utiliser l'app au quotidien.</p>
-          <div class="row gap wrap"><button class="btn" onClick=${() => window.BPTuto && window.BPTuto("video")}>Revoir la vidéo tuto</button><button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("guide")}>Guide rapide</button></div></div>
+          <div class="row gap wrap"><button class="btn" onClick=${() => window.BPTuto && window.BPTuto("video")}>Revoir la vidéo tuto</button>${window.claude ? html`<button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("bonus")}>Vidéo des bonus Claude</button>` : null}<button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("guide")}>Guide rapide</button></div></div>
         <div class="card"><h4>Mon programme</h4>
           ${B.isLegacy(core) ? html`<p class="muted small">Programme d'origine (Push / Pull / Legs, football le vendredi).</p>` : html`<p class="muted small">${[1, 2, 3, 4, 5, 6, 0].map(d => B.WD[d].slice(0, 3) + " " + B.DAY_TYPES[core.plan.week[d]].label).join(" · ")}</p>`}
           ${!B.isLegacy(core) && core.plan.analysis ? html`<details class="hist"><summary><b>Analyse et étapes de mon programme</b> · ${core.plan.weeks} semaines</summary><${window.SC4.PlanInsight} plan=${core.plan}/></details>` : null}
