@@ -18,6 +18,34 @@
   let ver = 0; S.sub(() => { ver++; });
   function useStore() { return useSyncExternalStore(f => S.sub(f), () => ver); }
 
+  // Après l'inscription : vidéo tuto, guide écrit, ou plus tard (rejouable depuis Paramètres)
+  function Welcome({ mode, setMode }) {
+    const seen = () => { try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (e) { } window.dispatchEvent(new Event("coriace-tuto-vu")); };
+    const close = () => { if (mode !== "choose") seen(); setMode(null); };
+    const noAI = !window.claude;
+    const steps = [["Le matin", "Note à quelle heure tu t'es couché et levé, puis « Valider ma nuit »."], ["Tes repas", "Chaque repas arrive à son heure : « J'ai mangé ce repas ». Autre chose ? Prends ton plat en photo."],
+      ["Ta séance", "Touche « Commencer la séance » : l'app te guide série par série, avec le minuteur de repos. Swipe vers le haut pour l'exercice suivant."], ["Ton eau", "Un appui sur + 250 ml à chaque verre."],
+      ["Tes petites tâches", "Coche ce que tu as fait. Repas, eau et séance se cochent tout seuls."], ["Le soir", "Ton heure de coucher et le score de ta journée. Demain, ça recommence."]];
+    return html`<div class="welcome" role="dialog" aria-modal="true" aria-label="Découvrir Coriace"><div class="welcome-box">
+      ${mode === "choose" ? html`<b class="w-kick">Ton programme est prêt</b><h2>Comment veux-tu découvrir l'app ?</h2>
+        <button class="btn wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Regarder la vidéo (1 min 20)</button>
+        <button class="btn ghost wide" onClick=${() => setMode("guide")}>Lire le guide rapide (30 s)</button>
+        <button class="btn ghost wide" onClick=${() => setMode(null)}>Plus tard, je découvre seul</button>
+        <p class="muted small">Tu peux revoir la vidéo et le guide à tout moment dans Plus › Paramètres.</p>` : null}
+      ${mode === "video" ? html`<h2>Comment utiliser Coriace</h2>
+        <video class="w-video" src="demos/tuto.mp4" poster="demos/tuto.jpg" controls playsinline autoplay preload="metadata"></video>
+        ${noAI ? html`<p class="muted small">Dans cette version, l'analyse automatique des photos n'est pas disponible : tu notes les calories du plat à la main.</p>` : null}
+        <button class="btn wide" onClick=${close}>C'est parti !</button>
+        <button class="btn ghost wide" onClick=${() => setMode("guide")}>Lire le guide plutôt</button>` : null}
+      ${mode === "guide" ? html`<h2>Ta journée en 6 étapes</h2>
+        <p class="muted">L'accueil suit ta journée, du réveil au coucher. Glisse vers la gauche ou touche « Suivant » pour avancer.</p>
+        <ol class="w-steps">${steps.map(([t, d]) => html`<li key=${t}><b>${t}</b><span>${d}</span></li>`)}</ol>
+        <p class="muted small">Pour plus de détails : les onglets en bas (Musculation, Nutrition…).</p>
+        <button class="btn wide" onClick=${close}>C'est parti !</button>
+        <button class="btn ghost wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Voir la vidéo</button>` : null}
+    </div></div>`;
+  }
+
   function App() {
     useStore();
     const st = S.st, status = S.status;
@@ -27,6 +55,8 @@
     const [more, setMore] = useState(false);
     const [wo, setWo] = useState(null);
     const [redo, setRedo] = useState(false);
+    const [welcome, setWelcome] = useState(null); // null | "choose" | "video" | "guide"
+    useEffect(() => { window.BPTuto = m => setWelcome(m || "choose"); }, []);
     useEffect(() => { window.BPRedo = () => setRedo(true); }, []);
     useEffect(() => { const f = () => setTab(readHash()); addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
     useEffect(() => { window.scrollTo(0, 0); }, [tab]);
@@ -40,7 +70,7 @@
 
     const needOnb = S.fresh && !(st.core.profile && st.core.profile.onboarded);
     if (needOnb && (status.cloud === "pending")) return html`<div id="boot"><b>CORIACE</b><p>Chargement de ton profil…</p></div>`;
-    if (needOnb || redo) return html`<${Onboarding} redo=${redo && !needOnb} onClose=${() => { setRedo(false); setDate(B.today()); window.scrollTo(0, 0); }}/>`;
+    if (needOnb || redo) return html`<${Onboarding} redo=${redo && !needOnb} onClose=${() => { if (needOnb) setWelcome("choose"); setRedo(false); setDate(B.today()); window.scrollTo(0, 0); }}/>`;
     const screen = {
       dashboard: html`<${Dashboard} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/>`,
       training: html`<${Training} st=${st} date=${date} sub=${subs.training} setSub=${setSub("training")} openWorkout=${openWorkout}/>`,
@@ -79,6 +109,7 @@
         ${TABS.filter(t => !MAIN.includes(t[0])).map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i} s=${24}/><span>${l}</span></button>`)}
       </div></div>` : null}
       ${wo ? html`<${Workout} st=${st} date=${wo.date} type=${wo.type} onClose=${() => setWo(null)}/>` : null}
+      ${welcome ? html`<${Welcome} mode=${welcome} setMode=${setWelcome}/>` : null}
     </div>`;
   }
 

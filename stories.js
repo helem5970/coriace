@@ -123,6 +123,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [photo, setPhoto] = useState(null);
     const [editT, setEditT] = useState(null); // { wake, start, end } pendant qu'on change ses horaires
     const [tuto, setTuto] = useState(() => { try { return !localStorage.getItem("coriace_tuto_jour"); } catch (e) { return false; } });
+    useEffect(() => { const f = () => setTuto(false); addEventListener("coriace-tuto-vu", f); return () => removeEventListener("coriace-tuto-vu", f); }, []);
     const closeTuto = e => { stop(e); try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (x) { } setTuto(false); };
     const done = checks ? checks.def.filter(([k]) => checks.isOn(k)).length : 0;
     const water = day.water || 0;

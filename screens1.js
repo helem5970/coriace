@@ -39,24 +39,28 @@
     useEffect(() => { if (prevIdx.current !== idx) { setAnim(idx > prevIdx.current ? "sw-up" : "sw-down"); prevIdx.current = idx; if (ref.current) ref.current.scrollTop = 0; const t = setTimeout(() => setAnim(""), 380); return () => clearTimeout(t); } }, [idx]);
     const TH = 80;
     const start = ev => {
-      if (ev.touches.length !== 1 || ev.target.closest("input,select,textarea,video")) { g.current = null; return; }
+      if (ev.touches.length !== 1 || ev.target.closest("input,select,textarea")) { g.current = null; return; }
       const el = ref.current;
-      g.current = { y: ev.touches[0].clientY, x: ev.touches[0].clientX, bottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 4, top: el.scrollTop <= 2 };
+      g.current = { dx: 0, y: ev.touches[0].clientY, x: ev.touches[0].clientX, bottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 4, top: el.scrollTop <= 2 };
     };
     const move = ev => {
       const s = g.current; if (!s) return;
       const dy = ev.touches[0].clientY - s.y, dx = ev.touches[0].clientX - s.x;
-      if (Math.abs(dx) > Math.abs(dy)) return;
+      s.dx = dx;
+      if (Math.abs(dx) > Math.abs(dy)) { s.horiz = Math.abs(dx) > 12; if (pull) setPull(0); return; }
       if (dy < 0 && s.bottom && canNext) { dir.current = 1; setPull(Math.min(-dy, 160)); }
       else if (dy > 0 && s.top && canPrev) { dir.current = -1; setPull(Math.min(dy, 160)); }
       else if (pull) setPull(0);
     };
-    const end = () => { if (pull >= TH) (dir.current > 0 ? onNext : onPrev)(); setPull(0); g.current = null; };
+    const end = () => { const s = g.current;
+      if (s && s.horiz && Math.abs(s.dx) >= 70) { if (s.dx < 0 && canNext) onNext(); else if (s.dx > 0 && canPrev) onPrev(); }
+      else if (pull >= TH) (dir.current > 0 ? onNext : onPrev)();
+      setPull(0); g.current = null; };
     const off = pull ? (dir.current > 0 ? -1 : 1) * pull * 0.45 : 0;
     return html`<div class=${"wo-b " + anim} ref=${ref} onTouchStart=${start} onTouchMove=${move} onTouchEnd=${end} onTouchCancel=${end}>
       ${pull && dir.current < 0 ? html`<div class=${"sw-hint top" + (pull >= TH ? " go" : "")}><${Icon} n="up" s=${16}/> ${pull >= TH ? "Lâche pour revenir" : "Exercice précédent"}</div>` : null}
       <div class="sw-in" style=${{ transform: off ? "translateY(" + off + "px)" : "", transition: pull ? "none" : "transform .25s ease" }}>${children}
-        ${canNext ? html`<div class=${"sw-hint" + (pull >= TH && dir.current > 0 ? " go" : "")}><${Icon} n="up" s=${16}/> ${pull >= TH && dir.current > 0 ? "Lâche pour passer à : " + nextName : "Glisse vers le haut : " + nextName}</div>` : null}</div>
+        ${canNext ? html`<div class=${"sw-hint" + (pull >= TH && dir.current > 0 ? " go" : "")}><${Icon} n="up" s=${16}/> ${pull >= TH && dir.current > 0 ? "Lâche pour passer à : " + nextName : "Glisse vers la gauche ou le haut : " + nextName}</div>` : null}</div>
     </div>`;
   }
 
@@ -377,11 +381,13 @@
     const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done; r[i] = Object.assign({}, r[i], { done: !was }); x.ex[e.id] = r; if (!was) { const rest = e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; } }); };
     const prevRow = i => (last && last.sets[i]) || (last && last.sets[last.sets.length - 1]) || null;
     const nextE = list[a.idx + 1];
-    return html`<div class="wo">${header}<${SwipeBody} idx=${a.idx} canPrev=${a.idx > 0} canNext=${a.idx < list.length - 1}
+    const tones = ["t-train", "t-water", "t-dawn", "t-food", "t-task"];
+    return html`<div class=${"wo wo-st " + tones[a.idx % tones.length]}>${header}<${SwipeBody} idx=${a.idx} canPrev=${a.idx > 0} canNext=${a.idx < list.length - 1}
         onPrev=${() => upd(x => { x.idx--; })} onNext=${() => upd(x => { x.idx++; })} nextName=${nextE ? nextE.name : ""}>
+      <div class="wo-bars">${list.map((x, i) => { const d = (a.ex[x.id] || []).filter(s => s.done).length, t = plan.sets[x.id] || 1; return html`<button key=${x.id} aria-label=${x.name} onClick=${() => upd(y => { y.idx = i; })}><i style=${{ width: (i === a.idx && !d ? 8 : Math.min(100, d / t * 100)) + "%" }}></i></button>`; })}</div>
       <p class="kick">Exercice ${a.idx + 1} / ${list.length} · ${e.group}</p>
-      <h2>${e.name}</h2>
-      <div class="wo-anim"><${window.BPMedia.ExMedia} id=${e.id} name=${e.name} compact=${true}/></div>
+      <h2 class="s-big wo-name">${e.name}</h2>
+      <div class="wo-anim wo-story"><${window.BPMedia.ExMedia} id=${e.id} name=${e.name} compact=${true}/></div>
       <div class="row wrap gap chips">
         <span class="pill">${n} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? " par bras" : ""}</span>
         <span class="pill">Repos ${e.restTxt || e.rest + " s"}</span><span class="pill">${e.rir}</span>
@@ -399,6 +405,10 @@
           <button class=${"setok" + (r.done ? " on" : "")} aria-label=${"Valider la série " + (i + 1)} onClick=${() => toggle(i)}><${Icon} n="check" s=${18} w=${3}/></button>
         </div>`; })}
       </div>
+    ${a.restEnd && restLeft > 0 ? html`<div class="rest inl"><div><small>Récupération</small><b>${mmss(restLeft)}</b></div>
+      <div class="bar"><i style=${{ width: (100 - restLeft / (a.restTotal || 60) * 100) + "%" }}></i></div>
+      <button class="btn ghost sm" onClick=${() => upd(x => { x.restEnd += 15000; x.restTotal += 15; })}>+15 s</button>
+      <button class="btn sm" onClick=${() => upd(x => { x.restEnd = null; })}>Passer</button></div>` : a.restEnd && restLeft === 0 ? html`<div class="rest inl go"><b>Repos terminé — série suivante</b><button class="btn sm" onClick=${() => upd(x => { x.restEnd = null; })}>OK</button></div>` : null}
       <p class="muted small">RIR : répétitions en réserve (3 = trois restantes, 0 = échec). ${B.isLegacy() ? (e.day === "legs" ? "Jambes : vise RIR 3 avant le football." : "Haut du corps : vise RIR 1–2.") : "Vise " + (e.rir || "RIR 1–2") + "."}</p>
       ${(B.isLegacy() && e.day === "legs") || (!B.isLegacy() && B.kneeCare() && e.knee) ? html`<div class="card inset">
         <h5>${B.isLegacy() ? "Genou gauche" : "Genou"} & fatigue sur cet exercice</h5>
@@ -412,10 +422,6 @@
       </div>
       <div class="dots">${list.map((x, i) => { const d = (a.ex[x.id] || []).filter(s => s.done).length; return html`<button key=${x.id} aria-label=${x.name} class=${"dot" + (i === a.idx ? " cur" : "") + (d >= plan.sets[x.id] ? " ok" : d ? " part" : "")} onClick=${() => upd(y => { y.idx = i; })}></button>`; })}</div>
     <//>
-    ${a.restEnd && restLeft > 0 ? html`<div class="rest"><div><small>Récupération</small><b>${mmss(restLeft)}</b></div>
-      <div class="bar"><i style=${{ width: (100 - restLeft / (a.restTotal || 60) * 100) + "%" }}></i></div>
-      <button class="btn ghost sm" onClick=${() => upd(x => { x.restEnd += 15000; x.restTotal += 15; })}>+15 s</button>
-      <button class="btn sm" onClick=${() => upd(x => { x.restEnd = null; })}>Passer</button></div>` : a.restEnd && restLeft === 0 ? html`<div class="rest go"><b>Repos terminé — série suivante</b><button class="btn sm" onClick=${() => upd(x => { x.restEnd = null; })}>OK</button></div>` : null}
     </div>`;
   }
 
