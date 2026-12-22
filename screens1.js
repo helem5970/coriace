@@ -10,7 +10,7 @@
     return l.length ? l[l.length - 1] : null;
   };
   const schedFor = (core, type) => core.schedule[type] || {};
-  const beep = (() => { let ctx = null; return { arm() { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { } }, play() { try { if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.25, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.5); } catch (e) { } } }; })();
+  const beep = (() => { let ctx = null; return { arm() { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { } }, play() { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { } try { if (!ctx) return; [0, 0.25, 0.5].forEach(t => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.3, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2); o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2); }); } catch (e) { } } }; })();
 
   const autoChecks = (day, core, date) => {
     const v = (day.food || []).filter(i => i.validated);
@@ -315,12 +315,16 @@
     const { core, days } = st;
     const day = days[date] || B.emptyDay(date);
     const [now, setNow] = useState(Date.now());
+    const [swapOpen, setSwapOpen] = useState(false);
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
     const a = day.active && day.active.type === type ? day.active : null;
     const start = express => { beep.arm(); S.setDay(date, d => { d.active = { type, startTs: Date.now(), express, idx: -1, ex: {}, pain: {}, restEnd: null, restTotal: 0, warmEnd: null, phase: "run" }; }); };
     const upd = fn => S.setDay(date, d => { if (d.active) fn(d.active); });
     const restLeft = a && a.restEnd ? Math.max(0, Math.round((a.restEnd - now) / 1000)) : 0;
     const beeped = useRef(null);
+    useEffect(() => { document.title = a && a.restEnd && restLeft > 0 ? "⏱ " + Math.floor(restLeft / 60) + ":" + String(restLeft % 60).padStart(2, "0") + " · Coriace" : "CORIACE — Lâche rien"; }, [restLeft, !!a]);
+    useEffect(() => { let lock = null; const get = () => { if (a && navigator.wakeLock && document.visibilityState === "visible") navigator.wakeLock.request("screen").then(l => { lock = l; }).catch(() => { }); };
+      get(); document.addEventListener("visibilitychange", get); return () => { document.removeEventListener("visibilitychange", get); if (lock) lock.release().catch(() => { }); }; }, [!!a]);
     useEffect(() => { if (a && a.restEnd && restLeft === 0 && beeped.current !== a.restEnd) { beeped.current = a.restEnd; if (core.settings.beep) beep.play(); } }, [restLeft]);
 
     if (!a) {
@@ -337,8 +341,10 @@
           ${B.isLegacy() && type === "legs" ? html`<${Note} kind="warn">Jambes : vise RIR 3 (football le lendemain). Tu pourras noter douleur au genou et fatigue à chaque exercice.<//>` : null}
         </div></div>`;
     }
-    const plan = B.planSets(type, a.express);
-    const list = plan.list;
+    const plan0 = B.planSets(type, a.express), sw = a.swap || {};
+    // Exercices remplacés pendant la séance (machine prise…) : même place, même nombre de séries
+    const list = plan0.list.map(e => sw[e.id] && B.EX[sw[e.id]] ? Object.assign({}, B.EX[sw[e.id]], { day: e.day, swappedFrom: e.id }) : e);
+    const plan = Object.assign({}, plan0, { list, sets: Object.assign({}, plan0.sets, ...plan0.list.filter(e => sw[e.id]).map(e => ({ [sw[e.id]]: plan0.sets[e.id] }))) });
     const totalSets = list.reduce((s, e) => s + plan.sets[e.id], 0);
     const doneSets = list.reduce((s, e) => s + (a.ex[e.id] || []).filter(x => x.done).length, 0);
     const elapsed = Math.floor((now - a.startTs) / 1000);
@@ -393,6 +399,16 @@
         <span class="pill">Repos ${e.restTxt || e.rest + " s"}</span><span class="pill">${e.rir}</span>
         ${e.superset ? html`<span class="pill acc">Superset possible avec ${B.EX[e.superset].name}</span>` : null}
       </div>
+      ${e.swappedFrom ? html`<p class="muted small">Remplace ${B.EX[e.swappedFrom].name}. <button class="link small" onClick=${() => upd(x => { x.swap = Object.assign({}, x.swap); delete x.swap[e.swappedFrom]; })}>Revenir à l'exercice prévu</button></p>` : null}
+      ${(() => { const orig = e.swappedFrom || e.id; const done = (a.ex[e.id] || []).some(r => r.done);
+        const eq = B.isLegacy() ? "salle" : (core.profile && core.profile.equip) || "salle", knee = B.kneeCare(core);
+        const alts = Object.values(B.EX).filter(x => x.group === B.EX[orig].group && x.id !== e.id && !list.some(l => l.id === x.id) && x.equip.includes(eq) && !(knee && x.knee && !B.EX[orig].knee))
+          .sort((p, q) => (p.iso === B.EX[orig].iso ? 0 : 1) - (q.iso === B.EX[orig].iso ? 0 : 1) || (B.history(days, q.id).length > 0) - (B.history(days, p.id).length > 0)).slice(0, 4);
+        if (done || !alts.length) return null;
+        return swapOpen ? html`<div class="card inset swap"><b>Machine prise ? Remplace par :</b>
+          ${alts.map(x => html`<button key=${x.id} class="btn ghost wide" onClick=${() => { setSwapOpen(false); upd(y => { y.swap = Object.assign({}, y.swap, { [orig]: x.id }); }); }}>${x.name}<small class="muted"> · ${x.group}${B.history(days, x.id).length ? " · déjà noté" : ""}</small></button>`)}
+          <button class="link small" onClick=${() => setSwapOpen(false)}>Annuler</button></div>`
+          : html`<button class="link small swap-l" onClick=${() => setSwapOpen(true)}>Machine prise ? Remplacer cet exo</button>`; })()}
       <p class="muted">${last ? "Séance précédente (" + B.fmtShort(last.date) + ") : " + last.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : "") + s.reps).join(" · ") : "Première fois : renseigne la charge utilisée."}</p>
       <p class=${sug.up ? "acc" : "muted"}>${sug.text}</p>
       <div class="sets">

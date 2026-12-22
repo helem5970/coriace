@@ -141,9 +141,10 @@
 
   function Progress({ st, date, sub, setSub }) {
     const { measures, core, days } = st;
-    const s = sub || "mesures";
+    const s = sub || "semaine";
     return html`<div class="screen">
-      <div class="row between wrap"><h2>Progression</h2><${Seg} value=${s} onChange=${setSub} options=${[["mesures", "Mesures"], ["courbes", "Courbes"], ["photos", "Photos"], ["bilans", "Bilans 14 j"]]}/></div>
+      <div class="row between wrap"><h2>Progression</h2><${Seg} value=${s} onChange=${setSub} options=${[["semaine", "Semaine"], ["mesures", "Mesures"], ["courbes", "Courbes"], ["photos", "Photos"], ["bilans", "Bilans"]]}/></div>
+      ${s === "semaine" ? html`<${Week} st=${st} date=${date}/>` : null}
       ${s === "mesures" ? html`<${Measures} st=${st} date=${date}/>` : null}
       ${s === "courbes" ? html`<${Curves} st=${st}/>` : null}
       ${s === "photos" ? html`<${Photos} st=${st} date=${date}/>` : null}
@@ -200,6 +201,7 @@
     const comp = def.filter(x => x.v != null);
     const sum7 = comp.slice(-7).reduce((a, b) => a + b.v, 0), sum14 = comp.slice(-14).reduce((a, b) => a + b.v, 0);
     return html`<div class="grid g2">
+      <${KneeCard} st=${st}/>
       <div class="card"><h4>Poids et moyenne sur 7 jours</h4><${LineChart} xs=${w.map(m => B.fmtDM(m.date))} band=${[core.goals.targetMin, core.goals.targetMax]} series=${[{ pts: w.map((m, i) => [i, m.weight]), color: "rgba(47,128,255,.55)", label: "Pesées", w: 1.5 }, { pts: avg7.map((v, i) => [i, v]), color: "var(--acc)", label: "Moyenne 7 jours", dots: false, w: 3 }]}/><p class="muted small">Bande verte : poids cible ${B.r1(core.goals.targetMin)}–${B.r1(core.goals.targetMax)} kg.</p></div>
       <div class="card"><h4>Tour de taille</h4><${LineChart} xs=${waist.map(m => B.fmtDM(m.date))} series=${[{ pts: waist.map((m, i) => [i, m.waist]), color: "#00d1ff" }]} yfmt=${v => B.r1(v) + " cm"} empty="Aucun tour de taille saisi : ajoute-le dans Mesures."/></div>
       <div class="card"><h4>Masse grasse estimée</h4><${LineChart} xs=${fatKg.map(m => B.fmtDM(m.date))} series=${[{ pts: fatKg.map((m, i) => [i, m.weight * m.fat / 100]), color: "#ffb347" }]} yfmt=${v => B.r1(v) + " kg"}/><p class="muted small">Poids × % de masse grasse de la balance : tendance seulement.</p></div>
@@ -209,6 +211,78 @@
       <div class="card"><h4>Déficit calorique estimé — 28 jours</h4><${BarChart} data=${def} zero yfmt=${v => B.r0(v)}/>
         <div class="grid g4 tight"><${Stat} k="Moyenne 7 j" v=${comp.length ? B.r0(sum7 / Math.min(7, comp.length)) : "—"} u=" kcal"/><${Stat} k="Cumul 7 j" v=${comp.length ? B.r0(sum7) : "—"} u=" kcal"/><${Stat} k="Moyenne 14 j" v=${comp.length ? B.r0(sum14 / Math.min(14, comp.length)) : "—"} u=" kcal"/><${Stat} k="Cumul 14 j" v=${comp.length ? B.r0(sum14) : "—"} u=" kcal"/></div>
         <p class="muted small">Seuls les jours complets (repas validés, pas ou montre renseignés) sont comptés : ${comp.length} jour(s) sur les 28. Vert : déficit modéré · orange : déficit important · gris : maintien · bleu : surplus — un surplus ponctuel est normal.</p></div>
+    </div>`;
+  }
+
+  // Douleur au genou séance après séance (notée pendant les séances guidées)
+  function KneeCard({ st }) {
+    const { days, core } = st;
+    if (!B.kneeCare(core)) return null;
+    const ses = [];
+    Object.keys(days).sort().forEach(d => (days[d].workouts || []).forEach(w => {
+      const all = Object.entries(w.pain || {}).flatMap(([id, l]) => (l || []).map(p => ({ id, v: p.knee }))).filter(p => p.v != null);
+      if (all.length) { const mx = all.reduce((m, p) => p.v > m.v ? p : m, all[0]); ses.push({ d, v: mx.v, id: mx.id }); }
+    }));
+    const last = ses.slice(-3);
+    const rising = last.length === 3 && last[0].v < last[1].v && last[1].v < last[2].v;
+    const high = ses.length && ses[ses.length - 1].v >= 4;
+    const byEx = {}; ses.forEach(s => { (byEx[s.id] = byEx[s.id] || []).push(s.v); });
+    return html`<div class="card"><h4>Genou — douleur par séance</h4>
+      <${LineChart} xs=${ses.map(s => B.fmtDM(s.d))} series=${[{ pts: ses.map((s, i) => [i, s.v]), color: "#ff5c7a" }]} yfmt=${v => B.r0(v) + "/10"} empty="Note ta douleur au genou pendant les séances (curseur sous les exercices de jambes) pour voir la courbe."/>
+      ${rising || high ? html`<${Note} kind="bad">${rising ? "La douleur augmente depuis 3 séances." : "Douleur forte à la dernière séance."} Allège les exercices concernés (amplitude, charge) et parles-en à ton kinésithérapeute si ça continue.<//>`
+        : ses.length >= 3 ? html`<p class="muted small">Pas de hausse sur les 3 dernières séances.</p>` : null}
+      ${Object.keys(byEx).length ? html`<p class="muted small">Pire moment par exercice : ${Object.entries(byEx).map(([id, v]) => B.EX[id].name + " " + Math.max(...v) + "/10").join(" · ")}</p>` : null}
+    </div>`;
+  }
+
+  // Bilan de la semaine (lundi → dimanche) + proposition de décharge
+  function Week({ st, date }) {
+    const { days, core, measures } = st;
+    const [off, setOff] = useState(0);
+    const d0 = B.parse(date); const mon = B.addDays(date, -((d0.getDay() + 6) % 7) - 7 * off);
+    const week = Array.from({ length: 7 }, (_, i) => B.addDays(mon, i)), prev = week.map(d => B.addDays(d, -7));
+    const planned = week.filter(d => B.DAY_TYPES[B.dayType(d, core)].kind === "muscu").length;
+    const wos = week.flatMap(d => (days[d] && days[d].workouts || []).map(w => Object.assign({ d }, w)));
+    const prs = wos.flatMap(w => w.prs || []);
+    const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+    const nut = ds => ds.map(d => days[d]).filter(x => x && (x.food || []).some(i => i.validated)).map(x => B.consumed(x));
+    const n = nut(week), kcal = avg(n.map(x => x.kcal)), prot = avg(n.map(x => x.p));
+    const sl = avg(week.map(d => days[d] && B.sleepDur(days[d].sleep)).filter(v => v != null));
+    const wAvg = ds => avg(measures.list.filter(m => ds.includes(m.date) && m.weight != null).map(m => m.weight));
+    const w1 = wAvg(week), w0 = wAvg(prev);
+    const water = avg(week.map(d => days[d] && days[d].water).filter(v => v));
+    const g = core.goals;
+    const tips = [];
+    if (planned && wos.length < planned) tips.push("Vise tes " + planned + " séances : bloque l'heure dans ton agenda.");
+    if (prot != null && g.protein && prot < g.protein * 0.9) tips.push("Protéines sous l'objectif (" + B.r0(prot) + " / " + g.protein + " g) : ajoute une source à la collation.");
+    if (sl != null && g.sleepMin && sl / 60 < g.sleepMin) tips.push("Sommeil court en moyenne : couche-toi 30 min plus tôt.");
+    if (!tips.length && wos.length) tips.push("Semaine solide : garde le même rythme et essaie +1 répétition sur tes exercices de base.");
+    const dl = off === 0 ? B.deloadCheck(days, date) : null;
+    const inDeload = core.deload && date >= core.deload.from && date <= core.deload.to;
+    const fmtW = v => v == null ? "—" : B.r1(v);
+    return html`<div class="grid g2">
+      <div class="card"><div class="row between"><button class="ib" onClick=${() => setOff(off + 1)} aria-label="Semaine précédente"><${Icon} n="left"/></button>
+        <h4>Semaine du ${B.fmtShort(week[0])} au ${B.fmtShort(week[6])}</h4>
+        <button class="ib" disabled=${off === 0} onClick=${() => setOff(Math.max(0, off - 1))} aria-label="Semaine suivante"><${Icon} n="right"/></button></div>
+        <div class="grid g4 tight">
+          <${Stat} k="Séances" v=${wos.length + (planned ? " / " + planned : "")} u=""/>
+          <${Stat} k="Records" v=${prs.length} u=""/>
+          <${Stat} k="Kcal / jour" v=${kcal != null ? B.r0(kcal) : "—"} u=""/>
+          <${Stat} k="Protéines / jour" v=${prot != null ? B.r0(prot) : "—"} u=${prot != null ? " g" : ""}/>
+          <${Stat} k="Sommeil moyen" v=${sl != null ? B.r1(sl / 60) : "—"} u=${sl != null ? " h" : ""}/>
+          <${Stat} k="Poids moyen" v=${fmtW(w1)} u=${w1 != null ? " kg" : ""}/>
+          <${Stat} k="vs semaine d'avant" v=${w1 != null && w0 != null ? (w1 - w0 > 0 ? "+" : "") + B.r1(w1 - w0) : "—"} u=${w0 != null ? " kg" : ""}/>
+          <${Stat} k="Eau / jour" v=${water != null ? B.r0(water) : "—"} u=${water != null ? " ml" : ""}/>
+        </div>
+        <p class="muted small">Calculé uniquement à partir de ce que tu as noté (${n.length} jour(s) de repas validés, ${measures.list.filter(m => week.includes(m.date) && m.weight != null).length} pesée(s)).</p>
+      </div>
+      <div class="card"><h4>Records de la semaine</h4>${prs.length ? html`<ul class="bul">${prs.map((p, i) => html`<li key=${i}><b>${p.name}</b> : ${p.w != null && p.w !== "" ? B.r1(p.w) + " kg × " : ""}${p.reps}</li>`)}</ul>` : html`<p class="muted">Aucun record cette semaine.</p>`}</div>
+      <div class="card"><h4>Pour la semaine prochaine</h4><ul class="bul">${tips.map(t => html`<li key=${t}>${t}</li>`)}</ul>${!tips.length ? html`<p class="muted">Note tes séances et tes repas pour avoir des conseils.</p>` : null}</div>
+      ${inDeload ? html`<div class="card"><h4>Semaine de décharge en cours</h4><p class="muted">Jusqu'au ${B.fmtShort(core.deload.to)} : environ 40 % de séries en moins, garde 3 répétitions en réserve.</p>
+        <button class="btn ghost sm" onClick=${() => S.setCore(c => { delete c.deload; })}>Arrêter la décharge</button></div>`
+        : dl ? html`<div class="card"><h4>Proposition : semaine de décharge</h4><p class="muted">Je te propose une semaine plus légère parce que ${dl.join(", ")}. Mêmes exercices, environ 40 % de séries en moins, 3 répétitions en réserve. Ça aide les tendons et les articulations à récupérer, et la force repart ensuite.</p>
+        <div class="row gap wrap"><button class="btn" onClick=${() => S.setCore(c => { c.deload = { from: date, to: B.addDays(date, 6) }; })}>Je valide : 7 jours légers</button></div>
+        <p class="muted small">Rien ne change tant que tu ne valides pas.</p></div>` : null}
     </div>`;
   }
 
@@ -391,11 +465,11 @@
           <div class="row wrap gap">
             <button class="btn" onClick=${async () => { try { const r = await S.backup(); setMsg("Point de restauration créé" + (r.cloud ? " dans ton espace Claude et" : "") + " sur cet appareil."); } catch (e) { setMsg("Échec de la sauvegarde : " + (e.code || e.message)); } }}>Sauvegarde manuelle</button>
             <button class="btn ghost" onClick=${async () => { try { const b = await S.lastBackup(); if (!b) { setMsg("Aucun point de restauration trouvé."); return; } setConfirm({ title: "Restaurer la sauvegarde", text: "Restaurer la sauvegarde du " + new Date(b.ts).toLocaleString("fr-FR") + " (" + b.where + ") ? Les données actuelles seront remplacées.", ok: () => S.replaceAll(b.data).then(() => setMsg("Données restaurées.")) }); } catch (e) { setMsg("Lecture impossible : " + (e.code || e.message)); } }}>Restaurer</button>
-            <button class="btn ghost" onClick=${() => download("coriace-" + B.today() + ".json", JSON.stringify(S.full(), null, 1), "application/json")}>Export JSON</button>
+            <button class="btn ghost" onClick=${() => { download("coriace-" + B.today() + ".json", JSON.stringify(S.full(), null, 1), "application/json"); S.setCore(c => { c.lastBackup = B.today(); }); }}>Sauvegarder (fichier)</button>
             <button class="btn ghost" onClick=${() => download("coriace-mesures-" + B.today() + ".csv", csv().m, "text/csv")}>CSV mesures</button>
             <button class="btn ghost" onClick=${() => download("coriace-seances-" + B.today() + ".csv", csv().s, "text/csv")}>CSV séances</button>
           </div>
-          <details class="hist"><summary>Importer un fichier JSON</summary>
+          <details class="hist"><summary>Restaurer depuis un fichier de sauvegarde</summary>
             <label class="btn ghost sm"><input type="file" accept="application/json,.json" hidden onChange=${e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => setImp(t)); }}/>Choisir un fichier</label>
             <textarea id="imp-txt" class="ta" rows="4" placeholder="…ou colle le contenu JSON ici" value=${imp} onInput=${e => setImp(e.target.value)}></textarea>
             <button class="btn sm" disabled=${!imp} onClick=${() => { try { const d = JSON.parse(imp); setConfirm({ title: "Importer", text: "Remplacer toutes tes données par celles du fichier ?", ok: () => S.replaceAll(d).then(() => { setMsg("Import réussi."); setImp(""); }) }); } catch (e) { setMsg("JSON invalide : " + e.message); } }}>Importer</button>

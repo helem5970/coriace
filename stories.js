@@ -186,6 +186,20 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const lastOf = t => { let l = null; Object.keys(st.days).forEach(k => { if (k <= date && (st.days[k].workouts || []).some(w => w.type === t) && (!l || k > l)) l = k; }); return l; };
     const extraOpts = progTypes.filter(t => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu").map(t => ({ t, last: lastOf(t) }))
       .sort((a, b) => (T.kind === "foot" ? (/legs|lower|bas/i.test(a.t) - /legs|lower|bas/i.test(b.t)) : 0) || (a.last || "") .localeCompare(b.last || ""));
+    const improUI = () => imp.res ? html`<p class="s-p"><b>Ta séance sur mesure</b> · ${B.IMPRO_FOCUS[imp.res.focus].label} · ≈ ${imp.res.est} min</p>
+        <ul class="s-list">${imp.res.list.map(x => html`<li key=${x.id}>${B.EX[x.id].name}<span>${x.sets} × ${B.EX[x.id].rmin === B.EX[x.id].rmax ? B.EX[x.id].rmin : B.EX[x.id].rmin + "–" + B.EX[x.id].rmax}</span></li>`)}</ul>
+        ${imp.res.notes.map(n => html`<p key=${n} class="s-hint">${n}</p>`)}
+        <p class="s-hint">Les charges proposées viennent de tes séances déjà notées sur chaque exercice.</p>
+        <button class="s-cta" onClick=${e => { stop(e); const r = imp.res; S.setCore(c => { c.impro = { date, focus: r.focus, list: r.list }; }); setExtra(false); setImp(Object.assign({}, imp, { res: null })); setTimeout(() => openWorkout("impro"), 50); }}><${Icon} n="play" s=${18}/> Commencer cette séance</button>
+        <button class="s-link" onClick=${e => { stop(e); setImp(Object.assign({}, imp, { res: null })); }}>Modifier</button>`
+        : html`<p class="s-p"><b>Séance improvisée sur mesure</b> : je la construis selon ton niveau, ton matériel, ta récup et les muscles déjà travaillés.</p>
+        <div class="s-pills">${[["auto", "Choisis pour moi"], ["haut", "Haut"], ["bas", "Bas"], ["full", "Complet"], ["bras", "Bras"]].map(([k, l]) => html`<button key=${k} class=${"s-pill" + (imp.focus === k ? " on" : "")} onClick=${e => { stop(e); setImp(Object.assign({}, imp, { focus: k })); }}>${l}</button>`)}</div>
+        <div class="s-pills">${[30, 45, 60, 75].map(m => html`<button key=${m} class=${"s-pill" + ((imp.minutes || 60) === m ? " on" : "")} onClick=${e => { stop(e); setImp(Object.assign({}, imp, { minutes: m })); }}>${m} min</button>`)}</div>
+        <button class="s-cta" onClick=${e => { stop(e); setImp(Object.assign({}, imp, { res: B.buildImpro(st.days, date, { focus: imp.focus, minutes: imp.minutes || 60 }) })); }}><${Icon} n="check" s=${18} w=${3}/> Créer ma séance</button>
+        <p class="s-hint">Ou refais une séance de ton programme :</p>
+        <div class="s-extra">${extraOpts.map((o, i) => html`<button key=${o.t} class=${"s-chk" + (i === 0 ? " on" : "")} onClick=${e => { stop(e); setExtra(false); openWorkout(o.t); }}><b>${B.DAY_TYPES[o.t].label}</b><span>${o.last ? "Dernière fois : " + B.fmtShort(o.last) : "Pas encore faite"}${i === 0 ? " · conseillée" : ""}</span></button>`)}</div>
+        <p class="s-hint">Conseillée = celle que tu as faite il y a le plus longtemps, pour laisser récupérer les autres muscles.${T.kind === "foot" ? " Jour de foot : évite les jambes." : ""}</p>
+        <button class="s-link" onClick=${e => { stop(e); setExtra(false); }}>Annuler</button>`;
     slides.push({ k: "sport", t: trainAt, tone: "t-train", done: trained, body: T.kind === "muscu" ? html`
       <small class="s-kick">${B.fromMin(trainAt)} – ${B.fromMin(trainEnd)} · Séance</small>
       <h1 class="s-big">${T.label}</h1>
@@ -194,28 +208,17 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
           <label>Début<input type="time" value=${editT.start} onInput=${e => setEditT(Object.assign({}, editT, { start: e.target.value }))}/></label>
           <label>Fin<input type="time" value=${editT.end} onInput=${e => setEditT(Object.assign({}, editT, { end: e.target.value }))}/></label></div>
         <button class="s-cta" onClick=${e => { stop(e); const v = editT; if (B.toMin(v.start) == null) return; S.setCore(cc => { Object.keys(B.DAY_TYPES).filter(t => B.DAY_TYPES[t].kind === "muscu").forEach(t => { cc.schedule[t] = Object.assign({}, cc.schedule[t], { training: v.start, trainingEnd: v.end || undefined }, B.toMin(v.wake) != null ? { wake: v.wake } : {}); }); }); setEditT(null); }}><${Icon} n="check" s=${18} w=${3}/> Enregistrer pour mes jours de muscu</button>
-        <button class="s-link" onClick=${e => { stop(e); setEditT(null); }}>Annuler</button>` : html`
+        <button class="s-link" onClick=${e => { stop(e); setEditT(null); }}>Annuler</button>` : extra && !active ? improUI() : html`
       <p class="s-p">${ex.length} exercices · environ ${B.sessionTarget()} min</p>
       <ul class="s-list">${ex.slice(0, 4).map(e => html`<li key=${e.id}>${e.name}<span>${e.sets} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax}</span></li>`)}${ex.length > 4 ? html`<li>+ ${ex.length - 4} autres</li>` : null}</ul>
       ${trained ? html`<${Done}>Séance faite. Bien joué !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(type); }}><${Icon} n="play" s=${18}/> ${active ? "Reprendre la séance" : "Commencer la séance"}</button>`}
-      <button class="s-link" onClick=${e => { stop(e); setEditT({ wake, start: B.fromMin(trainAt), end: B.fromMin(trainEnd) }); }}>${sched.training ? "Changer mes horaires d'entraînement" : "Définir mes horaires d'entraînement"}</button>`}` : html`
+      <button class="s-link" onClick=${e => { stop(e); setEditT({ wake, start: B.fromMin(trainAt), end: B.fromMin(trainEnd) }); }}>${sched.training ? "Changer mes horaires d'entraînement" : "Définir mes horaires d'entraînement"}</button>
+      ${!trained && !active ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Pas le temps ou envie d'autre chose ? Séance improvisée</button>` : null}`}` : html`
       <small class="s-kick">${T.kind === "foot" || T.kind === "cardio" ? B.fromMin(trainAt) + " · " : ""}Sport</small><h1 class="s-big">${T.label}</h1>
       <p class="s-p">${T.kind === "foot" ? "Football" + (sched.foot ? " à " + sched.foot : "") + "." : T.kind === "cardio" ? (core.plan && core.plan.cardio ? core.plan.cardio.txt : "Cardio modéré 30–40 min si tu es récupéré.") : "Récupération : 20–30 min de marche, un peu de mobilité, et un bon sommeil."}</p>
       ${active ? html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(active.type); }}><${Icon} n="play" s=${18}/> Reprendre ta séance ${B.DAY_TYPES[active.type].label}</button>`
-        : extra && imp.res ? html`<p class="s-p"><b>Ta séance sur mesure</b> · ${B.IMPRO_FOCUS[imp.res.focus].label} · ≈ ${imp.res.est} min</p>
-        <ul class="s-list">${imp.res.list.map(x => html`<li key=${x.id}>${B.EX[x.id].name}<span>${x.sets} × ${B.EX[x.id].rmin === B.EX[x.id].rmax ? B.EX[x.id].rmin : B.EX[x.id].rmin + "–" + B.EX[x.id].rmax}</span></li>`)}</ul>
-        ${imp.res.notes.map(n => html`<p key=${n} class="s-hint">${n}</p>`)}
-        <p class="s-hint">Les charges proposées viennent de tes séances déjà notées sur chaque exercice.</p>
-        <button class="s-cta" onClick=${e => { stop(e); const r = imp.res; S.setCore(c => { c.impro = { date, focus: r.focus, list: r.list }; }); setExtra(false); setImp(Object.assign({}, imp, { res: null })); setTimeout(() => openWorkout("impro"), 50); }}><${Icon} n="play" s=${18}/> Commencer cette séance</button>
-        <button class="s-link" onClick=${e => { stop(e); setImp(Object.assign({}, imp, { res: null })); }}>Modifier</button>`
-        : extra ? html`<p class="s-p"><b>Séance improvisée sur mesure</b> : je la construis selon ton niveau, ton matériel, ta récup et les muscles déjà travaillés.</p>
-        <div class="s-pills">${[["auto", "Choisis pour moi"], ["haut", "Haut"], ["bas", "Bas"], ["full", "Complet"], ["bras", "Bras"]].map(([k, l]) => html`<button key=${k} class=${"s-pill" + (imp.focus === k ? " on" : "")} onClick=${e => { stop(e); setImp(Object.assign({}, imp, { focus: k })); }}>${l}</button>`)}</div>
-        <div class="s-pills">${[30, 45, 60, 75].map(m => html`<button key=${m} class=${"s-pill" + ((imp.minutes || 60) === m ? " on" : "")} onClick=${e => { stop(e); setImp(Object.assign({}, imp, { minutes: m })); }}>${m} min</button>`)}</div>
-        <button class="s-cta" onClick=${e => { stop(e); setImp(Object.assign({}, imp, { res: B.buildImpro(st.days, date, { focus: imp.focus, minutes: imp.minutes || 60 }) })); }}><${Icon} n="check" s=${18} w=${3}/> Créer ma séance</button>
-        <p class="s-hint">Ou refais une séance de ton programme :</p>
-        <div class="s-extra">${extraOpts.map((o, i) => html`<button key=${o.t} class=${"s-chk" + (i === 0 ? " on" : "")} onClick=${e => { stop(e); setExtra(false); openWorkout(o.t); }}><b>${B.DAY_TYPES[o.t].label}</b><span>${o.last ? "Dernière fois : " + B.fmtShort(o.last) : "Pas encore faite"}${i === 0 ? " · conseillée" : ""}</span></button>`)}</div>
-        <p class="s-hint">Conseillée = celle que tu as faite il y a le plus longtemps, pour laisser récupérer les autres muscles.${T.kind === "foot" ? " Jour de foot : évite les jambes." : ""}</p>
-        <button class="s-link" onClick=${e => { stop(e); setExtra(false); }}>Annuler</button>`
+
+        : extra ? improUI()
         : trained ? html`<${Done}>C'est fait !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>`}
       ${!active && !extra ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Envie d'aller à la salle ? Faire une séance improvisée</button>` : null}` });
 
@@ -235,10 +238,19 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <h2 class="s-mid">${done === checks.def.length ? "Tout est fait. Journée bouclée !" : "Coche ce que tu as fait aujourd'hui."}</h2>
       <div class="s-checks">${checks.def.map(([k, l]) => html`<button key=${k} class=${"s-chk" + (checks.isOn(k) ? " on" : "")} onClick=${e => { stop(e); checks.toggle(k); }}><i>${checks.isOn(k) ? html`<${Icon} n="check" s=${16} w=${3}/>` : null}</i>${l}</button>`)}</div>
       <p class="s-hint">Les repas, l'eau et la séance se cochent tout seuls quand tu les valides.</p>` });
+    // Série de jours actifs (au moins un repas validé, une séance ou une tâche sport) jusqu'à aujourd'hui
+    const activeDay = d => { const x = st.days[d]; return !!x && ((x.food || []).some(i => i.validated) || (x.workouts || []).length > 0 || (x.checks && x.checks.sport === true)); };
+    let streak = 0; for (let d = activeDay(date) ? date : B.addDays(date, -1); activeDay(d) && streak < 400; d = B.addDays(d, -1)) streak++;
+    const backupLate = !window.claude && Object.keys(st.days).length >= 5 && (!core.lastBackup || B.diffDays(core.lastBackup, date) >= 7);
     slides.push({ k: "soir", t: bedM, tone: "t-night", done: false, body: html`
       <small class="s-kick">${bedRec} · Ce soir</small><h1 class="s-big">Au lit vers ${bedRec}.</h1>
       <p class="s-p">Pour dormir ${B.hm(need)} avant ton réveil de ${wake}. Écrans coupés 30 min avant.</p>
       ${checks ? html`<p class="s-p">Ta journée : <b>${done}/${checks.def.length}</b> tâches faites · <b>${fr(c.kcal)}</b> / ${fr(g.kcal)} kcal${done === checks.def.length ? ". Bravo, lâche rien !" : "."}</p>` : null}
+      ${B.parse(date).getDay() === 0 ? html`<button class="s-cta" onClick=${e => { stop(e); go("progress", "semaine"); }}>Voir le bilan de ma semaine</button>` : null}
+      ${streak >= 2 ? html`<p class="s-p">🔥 <b>${streak} jours d'affilée</b> sans lâcher.</p>
+        <button class="s-link" onClick=${e => { stop(e); const t = "Coriace : " + streak + " jours d'affilée sans lâcher 💪 Tu tiens combien, toi ?"; if (navigator.share) navigator.share({ text: t }).catch(() => { }); else if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => alert("Message copié : envoie-le à tes potes.")).catch(() => { }); }}>Défier mes potes</button>` : null}
+      ${backupLate ? html`<p class="s-hint">${core.lastBackup ? "Dernière sauvegarde il y a " + B.diffDays(core.lastBackup, date) + " jours." : "Tu n'as jamais sauvegardé tes données."} Elles ne sont que sur ce téléphone.</p>
+        <button class="s-link" onClick=${e => { stop(e); go("settings"); }}>Sauvegarder maintenant</button>` : null}
       <p class="s-hint">Demain matin, une nouvelle journée recommence ici.</p>` });
 
     // Ordre de la journée : du réveil au coucher

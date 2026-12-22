@@ -212,6 +212,8 @@
   const planSets = (type, express) => {
     const list = exFor(type);
     const sets = Object.fromEntries(list.map(e => [e.id, e.sets]));
+    const c0 = curCore(), td = today();
+    if (c0 && c0.deload && td >= c0.deload.from && td <= c0.deload.to) list.forEach(e => { sets[e.id] = Math.max(1, Math.round(sets[e.id] * 0.6)); });
     if (express) {
       let guard = 0;
       while (estDuration(list, e => sets[e.id]) > expressCap() && guard++ < 30) {
@@ -268,6 +270,19 @@
     return { date, focus, minutes, level, list, notes, est: Math.round(est()) };
   };
 
+  // Semaine de décharge : proposée seulement, jamais appliquée sans validation
+  const deloadCheck = (days, date) => {
+    const c = curCore(); if (c && c.deload && c.deload.to >= addDays(date, -21)) return null; // déjà fait récemment
+    const wk = weekOf(date); const why = [];
+    const main = EXERCISES.filter(e => !e.iso).map(e => history(days, e.id)).filter(h => h.length >= 4);
+    const stuck = main.filter(h => { const v = h.map(x => bestOf(x.sets).v); const last3 = Math.max(...v.slice(-3)), before = Math.max(...v.slice(0, -3)); return last3 <= before; });
+    if (main.length >= 3 && stuck.length >= Math.ceil(main.length / 2)) why.push("tes charges stagnent sur " + stuck.length + " exercices de base sur " + main.length);
+    if (wk >= 5 && wk % 5 === 0) why.push("tu es à la semaine " + wk + " du programme");
+    const recent = Object.keys(days).filter(k => k <= date && k > addDays(date, -7)).map(k => recoveryScore(days[k].sleep)).filter(v => v != null);
+    if (recent.length >= 4 && recent.reduce((a, b) => a + b, 0) / recent.length < 50) why.push("ta récupération est faible depuis une semaine");
+    return why.length ? why : null;
+  };
+
   // Historique par exercice à partir des journées
   const history = (days, exId) => {
     const out = [];
@@ -318,6 +333,6 @@
     food, allFoods, macroOf, sumM, itemsMacro, mealMacro, getMeal, logMacro, consumed,
     weightAt, bmr, metKcal, metActive, footMET, durationOf, activities, energy, deficitColor, deficitLabel,
     sleepDur, recoveryScore, recoveryAdvice, caffeineTotal, creatineTotal,
-    exFor, estDuration, planSets, buildImpro, IMPRO_FOCUS, groupRest, sessionTarget, expressCap, history, e1rm, bestOf, suggestion, shoppingFor, LS
+    exFor, estDuration, planSets, buildImpro, deloadCheck, IMPRO_FOCUS, groupRest, sessionTarget, expressCap, history, e1rm, bestOf, suggestion, shoppingFor, LS
   };
 })();
