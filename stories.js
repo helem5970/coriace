@@ -81,6 +81,28 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     };
     const k = it => it.g / it.g0;
     const tot = res ? res.items.reduce((a, it) => ({ kcal: a.kcal + it.kcal * k(it), p: a.p + it.p * k(it) }), { kcal: 0, p: 0 }) : null;
+    // Verdict : comparaison avec le repas prévu à ce créneau (ou, à défaut, avec ce qui reste dans la journée). N'invente rien : seulement les chiffres de l'appli.
+    const verdict = (() => {
+      if (!tot || !res.items.length) return null;
+      const core = S.full().core, day = S.full().days[date] || B.emptyDay(date);
+      const menu = (core.menuPlan || [])[B.menuIndex(date)] || [];
+      const mid = menu.find(m => { const mm = B.getMeal(m, core); return mm && (KIND_TO_SLOT[mm.kind] || "col") === slot; });
+      const eaten = B.consumed(day), goal = core.goals || {};
+      const left = (+goal.kcal || 0) - eaten.kcal, after = left - tot.kcal;
+      const out = [];
+      let ok = true, ref = null;
+      if (mid) {
+        const pm = B.mealMacro(mid, core), d = tot.kcal - pm.kcal;
+        ref = "Prévu : " + fr(pm.kcal) + " kcal · " + fr(pm.p) + " g de protéines.";
+        if (pm.kcal > 0 && d > pm.kcal * 0.2) { ok = false; out.push("Plus copieux que prévu : " + fr(d) + " kcal de plus."); }
+        else if (pm.kcal > 0 && -d > pm.kcal * 0.25) out.push("Plus léger que prévu : " + fr(-d) + " kcal de moins. Tu peux compléter plus tard.");
+        if (pm.p > 0 && tot.p < pm.p * 0.75) { ok = false; out.push("Il manque environ " + fr(pm.p - tot.p) + " g de protéines par rapport au repas prévu."); }
+      }
+      if (goal.kcal && after < -150) { ok = false; out.push("Avec ce repas, tu dépasses ton objectif du jour de " + fr(-after) + " kcal : allège le reste de la journée."); }
+      else if (goal.kcal) out.push("Il te restera " + fr(Math.max(0, after)) + " kcal pour la journée.");
+      const what = slot === "col" || slot === "col2" || slot === "encas" ? "Collation" : "Repas";
+      return { ok, title: ok ? what + " validé" : what + " à ajuster", ref, lines: out };
+    })();
     const save = async entries => {
       let pid = null;
       if (img) { pid = "plat_" + B.uid(); try { await window.BPMedia.put(pid, img.thumb); } catch (e) { pid = null; } }
@@ -113,6 +135,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${res.items.length ? html`<div class="s-items">${res.items.map((it, i) => html`<div key=${i} class="s-it"><span>${it.nom}</span>
             <label><input inputmode="numeric" aria-label=${"Grammes de " + it.nom} value=${it.g} onInput=${e => setG(i, e.target.value)}/> g</label><b>${fr(it.kcal * k(it))} kcal</b></div>`)}</div>
           <p class="s-p"><b>Total : ${fr(tot.kcal)} kcal · ${fr(tot.p)} g de protéines</b></p>` : null}
+        ${verdict ? html`<div class=${"s-verdict " + (verdict.ok ? "ok" : "warn")} role="status"><b><${Icon} n=${verdict.ok ? "check" : "x"} s=${16} w=${3}/> ${verdict.title}</b>
+          ${verdict.ref ? html`<span>${verdict.ref}</span>` : null}${verdict.lines.map((l, i) => html`<span key=${i}>${l}</span>`)}</div>` : null}
         <p class="s-hint">Estimation de Claude${res.confiance ? " (confiance " + res.confiance + ")" : ""}${res.remarque ? " : " + res.remarque : "."} Corrige les grammes si besoin.</p>
         ${res.items.length ? html`<button class="s-cta" onClick=${addAnalysed}><${Icon} n="check" s=${18} w=${3}/> Ajouter à ma journée</button>` : null}
         <button class="s-cta ghost" onClick=${() => setSt("ready")}>Saisir à la main</button>` : null}
