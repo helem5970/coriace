@@ -307,7 +307,7 @@
         <div class="cal-h">${["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"].map(d => html`<span key=${d}>${d}</span>`)}</div>
         ${Array.from({ length: 12 }, (_, w) => html`<div key=${w} class="cal-w"><small>S${w + 1}${(w + 1) % 2 === 0 ? " · bilan" : ""}</small><div class="cal-r">${cells.slice(w * 7, w * 7 + 7).map(d => { const t = B.dayType(d, core); const stt = status(d); return html`<button key=${d} class=${"cal-c t-" + t + (d === today ? " today" : "") + (d === date ? " sel" : "") + (d < today ? " past" : "")} onClick=${() => setOpen(d)} aria-label=${B.fmtLong(d) + " — " + B.DAY_TYPES[t].label}>
           <b>${B.parse(d).getDate()}</b><small>${B.DAY_TYPES[t].label.split(" ")[0]}</small>${stt ? html`<i class=${"st s" + stt}></i>` : null}</button>`; })}</div></div>`)}
-        <div class="legend">${Object.entries(B.DAY_TYPES).map(([k, v]) => html`<span key=${k}><i class=${"t-" + k}></i>${v.label}</span>`)}<span><i class="dotok"></i>Séance / repas saisis</span></div>
+        <div class="legend">${Object.entries(B.DAY_TYPES).filter(([k, v]) => !v.hidden).map(([k, v]) => html`<span key=${k}><i class=${"t-" + k}></i>${v.label}</span>`)}<span><i class="dotok"></i>Séance / repas saisis</span></div>
       </div>` : html`<${Planning} st=${st} date=${date}/>`}
       ${open ? html`<${Sheet} title=${B.fmtLong(open)} onClose=${() => setOpen(null)}>
         <p><span class=${"tag t-" + B.dayType(open, core)}>${B.DAY_TYPES[B.dayType(open, core)].label}</span> Jour ${B.progDay(open)}/${B.total()} · semaine ${B.weekOf(open)} · menu J${B.menuIndex(open) + 1}</p>
@@ -317,7 +317,7 @@
           <li><span>Séances</span><b>${(days[open].workouts || []).length + (days[open].football ? " + football" : "")}</b></li>
           <li><span>Eau</span><b>${B.r0(days[open].water)} ml</b></li>
           <li><span>Sommeil</span><b>${B.hm(B.sleepDur(days[open].sleep))}</b></li></ul>` : html`<p class="muted">Rien de saisi pour ce jour.</p>`}
-        <${Select} id="cal-type" label="Modifier le type de journée (ex. match, repos imprévu)" value=${core.typeOverride[open] || ""} onChange=${v => S.setCore(c => { if (v) c.typeOverride[open] = v; else delete c.typeOverride[open]; })} options=${[["", "Programme normal"]].concat(Object.entries(B.DAY_TYPES).map(([k, v]) => [k, v.label]))}/>
+        <${Select} id="cal-type" label="Modifier le type de journée (ex. match, repos imprévu)" value=${core.typeOverride[open] || ""} onChange=${v => S.setCore(c => { if (v) c.typeOverride[open] = v; else delete c.typeOverride[open]; })} options=${[["", "Programme normal"]].concat(Object.entries(B.DAY_TYPES).filter(([k, v]) => !v.hidden).map(([k, v]) => [k, v.label]))}/>
         <div class="row gap wrap end"><button class="btn" onClick=${() => { setDate(open); setOpen(null); go("dashboard"); }}>Ouvrir ce jour</button><button class="btn ghost" onClick=${() => { setDate(open); setOpen(null); go("nutrition"); }}>Menu du jour</button></div>
       <//>` : null}
     </div>`;

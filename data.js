@@ -378,7 +378,8 @@
     lower_a: { label: "BAS A", long: "Musculation — Bas du corps A", kind: "muscu" },
     lower_b: { label: "BAS B", long: "Musculation — Bas du corps B", kind: "muscu" },
     sport: { label: "Sport", long: "Sport pratiqué", kind: "foot" },
-    rest: { label: "Repos", long: "Repos complet", kind: "rest" }
+    rest: { label: "Repos", long: "Repos complet", kind: "rest" },
+    impro: { label: "IMPRO", long: "Séance improvisée sur mesure", kind: "muscu", hidden: true }
   };
 
   window.BP_DATA = { FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES };

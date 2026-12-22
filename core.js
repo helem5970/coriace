@@ -194,7 +194,7 @@
 
   // ---------- Musculation ----------
   const EX = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
-  const exFor = type => { const c = curCore(); const ses = c && c.plan && c.plan.sessions && c.plan.sessions[type];
+  const exFor = type => { const c = curCore(); const ses = type === "impro" ? (c && c.impro && c.impro.list) || [] : c && c.plan && c.plan.sessions && c.plan.sessions[type];
     if (ses) { const ids = ses.map(x => x.id); return ses.filter(x => EX[x.id]).map(x => { const e = Object.assign({}, EX[x.id], x, { day: type }); if (e.superset && !ids.includes(e.superset)) delete e.superset; return e; }); }
     return EXERCISES.filter(e => e.day === type); };
   const kneeCare = core => { core = core || curCore(); return isLegacy(core) || !!(core.profile && (core.profile.injuries || []).includes("genou")); };
@@ -221,6 +221,53 @@
     }
     return { list, sets, minutes: estDuration(list, e => sets[e.id]) };
   };
+  // ---------- Séance improvisée sur mesure ----------
+  // Construite à partir du niveau, du matériel, du genou, des muscles travaillés les 2 derniers jours, de la récup et du temps dispo.
+  // Les charges ne sont jamais inventées : la séance guidée propose la charge à partir de l'historique de chaque exercice.
+  const IMPRO_FOCUS = {
+    haut: { label: "Haut du corps", slots: ["Pectoraux", "Dos", "Épaules", "Dos", "Pectoraux", "Biceps", "Triceps"] },
+    bas: { label: "Bas du corps + abdos", slots: ["Jambes", "Jambes", "Jambes", "Jambes", "Abdominaux", "Abdominaux"] },
+    full: { label: "Corps complet", slots: ["Jambes", "Pectoraux", "Dos", "Épaules", "Jambes", "Abdominaux", "Biceps"] },
+    bras: { label: "Bras + épaules", slots: ["Épaules", "Biceps", "Triceps", "Épaules", "Biceps", "Triceps"] }
+  };
+  const groupRest = (days, date) => { // jours depuis le dernier travail de chaque groupe musculaire
+    const out = {}; const d0 = parse(date);
+    Object.keys(days).filter(k => k <= date).forEach(k => (days[k].workouts || []).forEach(w => Object.keys(w.ex || {}).forEach(id => {
+      if (!EX[id] || !(w.ex[id] || []).some(s => s.done)) return; const g = EX[id].group, n = Math.round((d0 - parse(k)) / 864e5);
+      if (out[g] == null || n < out[g]) out[g] = n; })));
+    return out;
+  };
+  const buildImpro = (days, date, opt) => {
+    const c = curCore(); const legacy = isLegacy(c); const p = (c && c.profile) || {};
+    const level = p.level || "intermediaire", equip = legacy ? "salle" : p.equip || "salle", knee = kneeCare(c);
+    const rest = groupRest(days, date), recent = g => rest[g] != null && rest[g] <= 1;
+    let focus = opt.focus;
+    if (focus === "auto") { // le bloc le plus reposé
+      const sc = f => IMPRO_FOCUS[f].slots.reduce((s, g) => s + Math.min(rest[g] == null ? 7 : rest[g], 7), 0) / IMPRO_FOCUS[f].slots.length;
+      focus = ["haut", "bas", "full"].sort((a, b) => sc(b) - sc(a))[0];
+    }
+    const minutes = opt.minutes || sessionTarget();
+    const sl = (days[date] && days[date].sleep) || null; const adv = recoveryAdvice(recoveryScore(sl), sl);
+    const has = id => history(days, id).length > 0;
+    const used = new Set(); const list = []; const notes = [];
+    IMPRO_FOCUS[focus].slots.forEach((g, i) => {
+      const cand = EXERCISES.filter(e => e.group === g && !used.has(e.id) && e.equip.includes(equip) && !(knee && e.knee))
+        .sort((a, b) => (i < 3 ? (a.iso - b.iso) : 0) || (has(b.id) - has(a.id)));
+      const e = cand[0]; if (!e) return; used.add(e.id);
+      let sets = e.iso ? (level === "avance" ? 3 : level === "debutant" ? 2 : 3) : (level === "avance" ? 4 : 3);
+      if (adv.level === "bad" || recent(g)) sets = Math.max(2, sets - 1);
+      list.push({ id: e.id, sets, rir: adv.level === "bad" ? "RIR 3" : e.rir });
+    });
+    const est = () => estDuration(list.map(x => Object.assign({}, EX[x.id], x)), e => e.sets);
+    while (list.length > 3 && est() > minutes) list.pop();
+    const tired = IMPRO_FOCUS[focus].slots.filter((g, i, a) => a.indexOf(g) === i && recent(g));
+    if (tired.length) notes.push("Déjà travaillé hier ou aujourd'hui : " + tired.join(", ") + ". Une série de moins et 2–3 répétitions en réserve sur ces muscles.");
+    if (knee && IMPRO_FOCUS[focus].slots.includes("Jambes")) notes.push("Exercices qui chargent fort le genou laissés de côté.");
+    if (adv.level === "bad") notes.push("Récupération faible : une série de moins par exercice, RIR 3.");
+    if (!list.some(x => has(x.id))) notes.push("Nouveaux exercices pour toi : commence léger et note ta charge, l'appli s'en servira ensuite.");
+    return { date, focus, minutes, level, list, notes, est: Math.round(est()) };
+  };
+
   // Historique par exercice à partir des journées
   const history = (days, exId) => {
     const out = [];
@@ -271,6 +318,6 @@
     food, allFoods, macroOf, sumM, itemsMacro, mealMacro, getMeal, logMacro, consumed,
     weightAt, bmr, metKcal, metActive, footMET, durationOf, activities, energy, deficitColor, deficitLabel,
     sleepDur, recoveryScore, recoveryAdvice, caffeineTotal, creatineTotal,
-    exFor, estDuration, planSets, sessionTarget, expressCap, history, e1rm, bestOf, suggestion, shoppingFor, LS
+    exFor, estDuration, planSets, buildImpro, IMPRO_FOCUS, groupRest, sessionTarget, expressCap, history, e1rm, bestOf, suggestion, shoppingFor, LS
   };
 })();

@@ -122,7 +122,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [editNight, setEditNight] = useState(false);
     const [photo, setPhoto] = useState(null);
     const [editT, setEditT] = useState(null);
-    const [extra, setExtra] = useState(false); // choix d'une séance improvisée // { wake, start, end } pendant qu'on change ses horaires
+    const [extra, setExtra] = useState(false); // choix d'une séance improvisée
+    const [imp, setImp] = useState({ focus: "auto", minutes: 0, res: null }); // { wake, start, end } pendant qu'on change ses horaires
     const [tuto, setTuto] = useState(() => { try { return !localStorage.getItem("coriace_tuto_jour"); } catch (e) { return false; } });
     useEffect(() => { const f = () => setTuto(false); addEventListener("coriace-tuto-vu", f); return () => removeEventListener("coriace-tuto-vu", f); }, []);
     const closeTuto = e => { stop(e); try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (x) { } setTuto(false); };
@@ -201,12 +202,22 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <small class="s-kick">${T.kind === "foot" || T.kind === "cardio" ? B.fromMin(trainAt) + " · " : ""}Sport</small><h1 class="s-big">${T.label}</h1>
       <p class="s-p">${T.kind === "foot" ? "Football" + (sched.foot ? " à " + sched.foot : "") + "." : T.kind === "cardio" ? (core.plan && core.plan.cardio ? core.plan.cardio.txt : "Cardio modéré 30–40 min si tu es récupéré.") : "Récupération : 20–30 min de marche, un peu de mobilité, et un bon sommeil."}</p>
       ${active ? html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(active.type); }}><${Icon} n="play" s=${18}/> Reprendre ta séance ${B.DAY_TYPES[active.type].label}</button>`
-        : extra ? html`<p class="s-p"><b>Séance improvisée</b> : quelle séance veux-tu faire ?</p>
+        : extra && imp.res ? html`<p class="s-p"><b>Ta séance sur mesure</b> · ${B.IMPRO_FOCUS[imp.res.focus].label} · ≈ ${imp.res.est} min</p>
+        <ul class="s-list">${imp.res.list.map(x => html`<li key=${x.id}>${B.EX[x.id].name}<span>${x.sets} × ${B.EX[x.id].rmin === B.EX[x.id].rmax ? B.EX[x.id].rmin : B.EX[x.id].rmin + "–" + B.EX[x.id].rmax}</span></li>`)}</ul>
+        ${imp.res.notes.map(n => html`<p key=${n} class="s-hint">${n}</p>`)}
+        <p class="s-hint">Les charges proposées viennent de tes séances déjà notées sur chaque exercice.</p>
+        <button class="s-cta" onClick=${e => { stop(e); const r = imp.res; S.setCore(c => { c.impro = { date, focus: r.focus, list: r.list }; }); setExtra(false); setImp(Object.assign({}, imp, { res: null })); setTimeout(() => openWorkout("impro"), 50); }}><${Icon} n="play" s=${18}/> Commencer cette séance</button>
+        <button class="s-link" onClick=${e => { stop(e); setImp(Object.assign({}, imp, { res: null })); }}>Modifier</button>`
+        : extra ? html`<p class="s-p"><b>Séance improvisée sur mesure</b> : je la construis selon ton niveau, ton matériel, ta récup et les muscles déjà travaillés.</p>
+        <div class="s-pills">${[["auto", "Choisis pour moi"], ["haut", "Haut"], ["bas", "Bas"], ["full", "Complet"], ["bras", "Bras"]].map(([k, l]) => html`<button key=${k} class=${"s-pill" + (imp.focus === k ? " on" : "")} onClick=${e => { stop(e); setImp(Object.assign({}, imp, { focus: k })); }}>${l}</button>`)}</div>
+        <div class="s-pills">${[30, 45, 60, 75].map(m => html`<button key=${m} class=${"s-pill" + ((imp.minutes || 60) === m ? " on" : "")} onClick=${e => { stop(e); setImp(Object.assign({}, imp, { minutes: m })); }}>${m} min</button>`)}</div>
+        <button class="s-cta" onClick=${e => { stop(e); setImp(Object.assign({}, imp, { res: B.buildImpro(st.days, date, { focus: imp.focus, minutes: imp.minutes || 60 }) })); }}><${Icon} n="check" s=${18} w=${3}/> Créer ma séance</button>
+        <p class="s-hint">Ou refais une séance de ton programme :</p>
         <div class="s-extra">${extraOpts.map((o, i) => html`<button key=${o.t} class=${"s-chk" + (i === 0 ? " on" : "")} onClick=${e => { stop(e); setExtra(false); openWorkout(o.t); }}><b>${B.DAY_TYPES[o.t].label}</b><span>${o.last ? "Dernière fois : " + B.fmtShort(o.last) : "Pas encore faite"}${i === 0 ? " · conseillée" : ""}</span></button>`)}</div>
         <p class="s-hint">Conseillée = celle que tu as faite il y a le plus longtemps, pour laisser récupérer les autres muscles.${T.kind === "foot" ? " Jour de foot : évite les jambes." : ""}</p>
         <button class="s-link" onClick=${e => { stop(e); setExtra(false); }}>Annuler</button>`
         : trained ? html`<${Done}>C'est fait !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>`}
-      ${!active && !extra && extraOpts.length ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Envie d'aller à la salle ? Faire une séance improvisée</button>` : null}` });
+      ${!active && !extra ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Envie d'aller à la salle ? Faire une séance improvisée</button>` : null}` });
 
     // 4. Eau (milieu d'après-midi)
     slides.push({ k: "eau", t: 15 * 60, tone: "t-water", done: water >= g.water, body: html`
