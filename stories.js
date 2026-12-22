@@ -121,7 +121,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [nb, setNb] = useState({ bed: "", wake: "" });
     const [editNight, setEditNight] = useState(false);
     const [photo, setPhoto] = useState(null);
-    const [editT, setEditT] = useState(null); // { wake, start, end } pendant qu'on change ses horaires
+    const [editT, setEditT] = useState(null);
+    const [extra, setExtra] = useState(false); // choix d'une séance improvisée // { wake, start, end } pendant qu'on change ses horaires
     const [tuto, setTuto] = useState(() => { try { return !localStorage.getItem("coriace_tuto_jour"); } catch (e) { return false; } });
     useEffect(() => { const f = () => setTuto(false); addEventListener("coriace-tuto-vu", f); return () => removeEventListener("coriace-tuto-vu", f); }, []);
     const closeTuto = e => { stop(e); try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (x) { } setTuto(false); };
@@ -180,6 +181,10 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
     // 3. Sport
     const active = day.active;
+    const progTypes = core.plan && core.plan.week ? [...new Set(Object.values(core.plan.week))] : ["push", "pull", "legs"];
+    const lastOf = t => { let l = null; Object.keys(st.days).forEach(k => { if (k <= date && (st.days[k].workouts || []).some(w => w.type === t) && (!l || k > l)) l = k; }); return l; };
+    const extraOpts = progTypes.filter(t => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu").map(t => ({ t, last: lastOf(t) }))
+      .sort((a, b) => (T.kind === "foot" ? (/legs|lower|bas/i.test(a.t) - /legs|lower|bas/i.test(b.t)) : 0) || (a.last || "") .localeCompare(b.last || ""));
     slides.push({ k: "sport", t: trainAt, tone: "t-train", done: trained, body: T.kind === "muscu" ? html`
       <small class="s-kick">${B.fromMin(trainAt)} – ${B.fromMin(trainEnd)} · Séance</small>
       <h1 class="s-big">${T.label}</h1>
@@ -195,7 +200,13 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <button class="s-link" onClick=${e => { stop(e); setEditT({ wake, start: B.fromMin(trainAt), end: B.fromMin(trainEnd) }); }}>${sched.training ? "Changer mes horaires d'entraînement" : "Définir mes horaires d'entraînement"}</button>`}` : html`
       <small class="s-kick">${T.kind === "foot" || T.kind === "cardio" ? B.fromMin(trainAt) + " · " : ""}Sport</small><h1 class="s-big">${T.label}</h1>
       <p class="s-p">${T.kind === "foot" ? "Football" + (sched.foot ? " à " + sched.foot : "") + "." : T.kind === "cardio" ? (core.plan && core.plan.cardio ? core.plan.cardio.txt : "Cardio modéré 30–40 min si tu es récupéré.") : "Récupération : 20–30 min de marche, un peu de mobilité, et un bon sommeil."}</p>
-      ${trained ? html`<${Done}>C'est fait !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>`}` });
+      ${active ? html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(active.type); }}><${Icon} n="play" s=${18}/> Reprendre ta séance ${B.DAY_TYPES[active.type].label}</button>`
+        : extra ? html`<p class="s-p"><b>Séance improvisée</b> : quelle séance veux-tu faire ?</p>
+        <div class="s-extra">${extraOpts.map((o, i) => html`<button key=${o.t} class=${"s-chk" + (i === 0 ? " on" : "")} onClick=${e => { stop(e); setExtra(false); openWorkout(o.t); }}><b>${B.DAY_TYPES[o.t].label}</b><span>${o.last ? "Dernière fois : " + B.fmtShort(o.last) : "Pas encore faite"}${i === 0 ? " · conseillée" : ""}</span></button>`)}</div>
+        <p class="s-hint">Conseillée = celle que tu as faite il y a le plus longtemps, pour laisser récupérer les autres muscles.${T.kind === "foot" ? " Jour de foot : évite les jambes." : ""}</p>
+        <button class="s-link" onClick=${e => { stop(e); setExtra(false); }}>Annuler</button>`
+        : trained ? html`<${Done}>C'est fait !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>`}
+      ${!active && !extra && extraOpts.length ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Envie d'aller à la salle ? Faire une séance improvisée</button>` : null}` });
 
     // 4. Eau (milieu d'après-midi)
     slides.push({ k: "eau", t: 15 * 60, tone: "t-water", done: water >= g.water, body: html`
