@@ -26,6 +26,7 @@
     </div>`;
   }
   const fr = n => Math.round(n || 0).toLocaleString("fr-FR");
+  const dareText = n => "Coriace : " + n + " jours d'affilée sans lâcher 💪 Tu tiens combien, toi ? L'appli est gratuite : https://helem5970.github.io/coriace/";
   const stop = e => e && e.stopPropagation();
 
   const Gauge = ({ v, max, label, unit }) => {
@@ -53,7 +54,8 @@ Réponds uniquement avec un objet JSON de cette forme :
 Les valeurs kcal/proteines/glucides/lipides sont pour la quantité en grammes indiquée (pas pour 100 g). Estime les portions visibles de façon réaliste.
 Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le dans "remarque".`;
 
-  function PhotoMeal({ date, slot, onClose }) {
+  function PhotoMeal({ date, slot: slot0, onClose }) {
+    const [slot, setSlot] = useState(slot0 === "encas" ? (() => { const h = new Date().getHours(); return h < 10 ? "pdj" : h < 15 ? "dej" : h < 19 ? "col" : h < 22 ? "din" : "col2"; })() : slot0);
     const inp = useRef(null);
     const [img, setImg] = useState(null);      // { full, thumb, url }
     const [sampler, setSampler] = useState(null);
@@ -119,6 +121,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
     return html`<div class="s-sheet" onClick=${stop} onTouchStart=${stop} onTouchEnd=${stop}>
       <div class="s-sheet-h"><b>Photo de mon plat · ${SLOTN[slot] || "Repas"}</b><button class="s-x" aria-label="Fermer" onClick=${() => onClose(false)}><${Icon} n="x" s=${18}/></button></div>
+      <div class="s-pills s-for"><small>C'est pour :</small>${["pdj", "dej", "col", "din", "col2", "encas"].map(k => html`<button key=${k} class=${"s-pill" + (slot === k ? " on" : "")} onClick=${() => setSlot(k)}>${SLOTN[k]}</button>`)}</div>
       <input ref=${inp} type="file" accept="image/*" capture="environment" hidden onChange=${onFile}/>
       ${img ? html`<img class="s-photo" src=${img.url} alt="Photo du plat"/>` : null}
       ${err ? html`<p class="s-err">${err}</p>` : null}
@@ -163,6 +166,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [nb, setNb] = useState({ bed: "", wake: "" });
     const [editNight, setEditNight] = useState(false);
     const [kg, setKg] = useState(""), [editKg, setEditKg] = useState(false);
+    const [dare, setDare] = useState(null);
+    const [altFor, setAltFor] = useState(null);
+    const [fbForm, setFbForm] = useState(null), [jump, setJump] = useState(null);
     const [photo, setPhoto] = useState(null);
     const [editT, setEditT] = useState(null);
     const [extra, setExtra] = useState(false); // choix d'une séance improvisée
@@ -184,11 +190,15 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
 
-    const logMeal = mid => S.setDay(date, d => {
-      const m = B.getMeal(mid, core), slot = KIND_TO_SLOT[m.kind] || "col";
+    const logMeal = (mid, forSlot) => S.setDay(date, d => {
+      const m = B.getMeal(mid, core), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
       m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); });
     });
 
+    // Alternatives : autres plats du même type, triés par calories proches du plat prévu
+    const alts = (mid, kind) => { const ref = B.mealMacro(mid, core);
+      return Object.keys(B.MEALS).filter(id => id !== mid && B.MEALS[id].kind === kind).map(id => ({ id, m: B.getMeal(id, core), mm: B.mealMacro(id, core) }))
+        .filter(a => a.m && a.m.items.length).sort((a, b) => Math.abs(a.mm.kcal - ref.kcal) - Math.abs(b.mm.kcal - ref.kcal)).slice(0, 3); };
     const slides = [];
     // 1. Réveil
     slides.push({ k: "reveil", t: wakeM, tone: "t-dawn", done: sl != null, body: html`
@@ -236,9 +246,15 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${(() => { const ph = eaten.find(x => x.photo); return ph ? html`<${PhotoThumb} id=${ph.photo}/>` : html`<div class="s-plate"><${V.Plate} items=${m.items} size=${130} seed=${mid.length}/></div>`; })()}
         <h2 class="s-mid">${m.name}</h2>
         <p class="s-p">Prévu : ${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines</p>
-        ${isDone ? html`<${Done}>${eaten.some(x => x.src === m.name) ? "Repas validé" : "Noté : " + eaten.map(x => x.name).slice(0, 2).join(", ")} · ${fr(kc)} kcal<//>` : html`
+        ${isDone ? html`<${Done}>${eaten.some(x => x.src === m.name) ? "Repas validé" : eaten[0] && eaten[0].src && eaten[0].src !== "Photo" && eaten[0].src !== "En-cas" ? "Remplacé par : " + eaten[0].src : "Noté : " + eaten.map(x => x.name).slice(0, 2).join(", ")} · ${fr(kc)} kcal<//>`
+        : altFor === slot ? html`<p class="s-p"><b>Autres idées pour ce ${(SLOTN[slot] || "repas").toLowerCase()}</b>, proches du prévu :</p>
+          <div class="s-alts">${alts(mid, m.kind).map(a => html`<button key=${a.id} class="s-alt" onClick=${e => { stop(e); logMeal(a.id, slot); setAltFor(null); }}>
+            <span><b>${a.m.name}</b><small>${fr(a.mm.kcal)} kcal · ${fr(a.mm.p)} g de protéines · ${a.m.prep} min</small></span><i>Je mange ça</i></button>`)}</div>
+          ${m.alt ? html`<p class="s-hint">Ou garde ce plat avec des échanges : ${m.alt}</p>` : null}
+          <button class="s-link" onClick=${e => { stop(e); setAltFor(null); }}>Retour au plat prévu</button>` : html`
           <button class="s-cta" onClick=${e => { stop(e); logMeal(mid); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ce repas</button>
-          <button class="s-cta ghost" onClick=${e => { stop(e); setPhoto(slot); }}><${Icon} n="camera" s=${18}/> J'ai mangé autre chose (photo)</button>`}
+          <div class="s-row"><button class="s-cta ghost" onClick=${e => { stop(e); setAltFor(slot); }}>Autre plat</button>
+          <button class="s-cta ghost" onClick=${e => { stop(e); setPhoto(slot); }}><${Icon} n="camera" s=${18}/> Photo / à la main</button></div>`}
         <${Gauge} v=${c.kcal} max=${g.kcal} label="Calories du jour" unit="kcal"/>` });
     });
     if (!menu.length) slides.push({ k: "repas", t: at(sched.lunch, 750), tone: "t-food", done: ate("dej").length > 0, body: html`
@@ -266,6 +282,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <div class="s-extra">${extraOpts.map((o, i) => html`<button key=${o.t} class=${"s-chk" + (i === 0 ? " on" : "")} onClick=${e => { stop(e); setExtra(false); openWorkout(o.t); }}><b>${B.DAY_TYPES[o.t].label}</b><span>${o.last ? "Dernière fois : " + B.fmtShort(o.last) : "Pas encore faite"}${i === 0 ? " · conseillée" : ""}</span></button>`)}</div>
         <p class="s-hint">Conseillée = celle que tu as faite il y a le plus longtemps, pour laisser récupérer les autres muscles.${T.kind === "foot" ? " Jour de foot : évite les jambes." : ""}</p>
         <button class="s-link" onClick=${e => { stop(e); setExtra(false); }}>Annuler</button>`;
+    const footLink = T.kind !== "foot" && !day.football && !fbForm ? html`<button class="s-link" onClick=${e => { stop(e); setFbForm({ kind: "Five", start: "19:00", end: "20:00" }); setJump("foot_extra"); }}>Un five ou un match pas prévu aujourd'hui ? L'ajouter</button>` : null;
     slides.push({ k: "sport", t: trainAt, tone: "t-train" + (T.kind === "muscu" ? " s-ses" : ""), done: trained, body: T.kind === "muscu" ? html`
       <small class="s-kick">${B.fromMin(trainAt)} – ${B.fromMin(trainEnd)} · Séance</small>
       <h1 class="s-big">${T.label}</h1>
@@ -279,14 +296,34 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <ul class="s-exl">${ex.slice(0, 4).map(e => html`<li key=${e.id}>${window.BPMedia && window.BPMedia.ExThumb ? html`<${window.BPMedia.ExThumb} id=${e.id}/>` : null}<div><b>${e.name}</b><span>${e.sets} séries × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} rép.${B.EX[e.id] && B.EX[e.id].perArm ? " / bras" : ""}</span></div></li>`)}${ex.length > 4 ? html`<li class="s-more">+ ${ex.length - 4} autre${ex.length - 4 > 1 ? "s" : ""}</li>` : null}</ul>
       ${trained ? html`<${Done}>Séance faite. Bien joué !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(type); }}><${Icon} n="play" s=${18}/> ${active ? "Reprendre la séance" : "Commencer la séance"}</button>`}
       <button class="s-link" onClick=${e => { stop(e); setEditT({ wake, start: B.fromMin(trainAt), end: B.fromMin(trainEnd) }); }}>${sched.training ? "Changer mes horaires d'entraînement" : "Définir mes horaires d'entraînement"}</button>
-      ${!trained && !active ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Pas le temps ou envie d'autre chose ? Séance improvisée</button>` : null}`}` : html`
+      ${!trained && !active ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Pas le temps ou envie d'autre chose ? Séance improvisée</button>` : null}${footLink}`}` : html`
       <small class="s-kick">${T.kind === "foot" || T.kind === "cardio" ? B.fromMin(trainAt) + " · " : ""}Sport</small><h1 class="s-big">${T.label}</h1>
       <p class="s-p">${T.kind === "foot" ? "Football" + (sched.foot ? " à " + sched.foot : "") + "." : T.kind === "cardio" ? (core.plan && core.plan.cardio ? core.plan.cardio.txt : "Cardio modéré 30–40 min si tu es récupéré.") : "Récupération : 20–30 min de marche, un peu de mobilité, et un bon sommeil."}</p>
       ${active ? html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(active.type); }}><${Icon} n="play" s=${18}/> Reprendre ta séance ${B.DAY_TYPES[active.type].label}</button>`
 
         : extra ? improUI()
         : trained ? html`<${Done}>C'est fait !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>`}
-      ${!active && !extra ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Envie d'aller à la salle ? Faire une séance improvisée</button>` : null}` });
+      ${!active && !extra ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Envie d'aller à la salle ? Faire une séance improvisée</button>` : null}${footLink}` });
+
+    // 3 bis. Foot pas prévu au programme (five, match…) : on l'ajoute à la journée
+    if (T.kind !== "foot" && (day.football || fbForm)) {
+      const fb = day.football;
+      const fs = fb && B.toMin(fb.start) != null ? B.toMin(fb.start) : fbForm && B.toMin(fbForm.start) != null ? B.toMin(fbForm.start) : 19 * 60;
+      slides.push({ k: "foot_extra", t: fs, tone: "t-train", done: !!fb, body: fb ? html`
+        <small class="s-kick">${fb.start || ""}${fb.end ? " – " + fb.end : ""} · Football</small><h1 class="s-big">${fb.kind || "Foot"}</h1>
+        <${Done}>Ajouté à ta journée${fb.start ? " à " + fb.start : ""}<//>
+        <p class="s-p">Il compte dans ta dépense du jour. Ajoute ton poste et ta fatigue pour une estimation plus juste.</p>
+        <button class="s-cta" onClick=${e => { stop(e); go("training", "foot"); }}>Compléter (poste, intensité, fatigue)</button>
+        <button class="s-link" onClick=${e => { stop(e); S.setDay(date, d => { d.football = null; }); }}>Retirer ce foot</button>`
+      : fbForm ? html`
+        <small class="s-kick">Football</small><h2 class="s-mid">Un foot aujourd'hui ?</h2>
+        <div class="s-pills">${["Five", "Match", "Entraînement"].map(k => html`<button key=${k} class=${"s-pill" + (fbForm.kind === k ? " on" : "")} onClick=${e => { stop(e); setFbForm(Object.assign({}, fbForm, { kind: k })); }}>${k}</button>`)}</div>
+        <div class="s-row s-times"><label>Début<input type="time" value=${fbForm.start} onClick=${stop} onInput=${e => setFbForm(Object.assign({}, fbForm, { start: e.target.value }))}/></label>
+          <label>Fin<input type="time" value=${fbForm.end} onClick=${stop} onInput=${e => setFbForm(Object.assign({}, fbForm, { end: e.target.value }))}/></label></div>
+        <button class="s-cta" onClick=${e => { stop(e); const f = fbForm; if (B.toMin(f.start) == null) return; S.setDay(date, d => { d.football = Object.assign({}, d.football, { kind: f.kind, start: f.start, end: f.end, intensity: f.kind === "Match" ? "intense" : "modere" }); }); setFbForm(null); }}><${Icon} n="check" s=${18} w=${3}/> Ajouter à ma journée</button>
+        <button class="s-link" onClick=${e => { stop(e); setFbForm(null); }}>Annuler</button>`
+ : null });
+    }
 
     // 4. Eau (milieu d'après-midi)
     slides.push({ k: "eau", t: 15 * 60, tone: "t-water", done: water >= g.water, body: html`
@@ -314,7 +351,14 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       ${checks ? html`<p class="s-p">Ta journée : <b>${done}/${checks.def.length}</b> tâches faites · <b>${fr(c.kcal)}</b> / ${fr(g.kcal)} kcal${done === checks.def.length ? ". Bravo, lâche rien !" : "."}</p>` : null}
       ${B.parse(date).getDay() === 0 ? html`<button class="s-cta" onClick=${e => { stop(e); go("progress", "semaine"); }}>Voir le bilan de ma semaine</button>` : null}
       ${streak >= 2 ? html`<p class="s-p">🔥 <b>${streak} jours d'affilée</b> sans lâcher.</p>
-        <button class="s-link" onClick=${e => { stop(e); const t = "Coriace : " + streak + " jours d'affilée sans lâcher 💪 Tu tiens combien, toi ?"; if (navigator.share) navigator.share({ text: t }).catch(() => { }); else if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => alert("Message copié : envoie-le à tes potes.")).catch(() => { }); }}>Défier mes potes</button>` : null}
+        <button class="s-cta ghost" onClick=${async e => { stop(e); const t = dareText(streak);
+          if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (er) { if (er && er.name === "AbortError") return; } }
+          setDare({ t, copied: false }); }}>Défier mes potes</button>
+        ${dare ? html`<div class="s-dare" onClick=${stop} onTouchStart=${stop} onTouchEnd=${stop}><p class="s-p">Envoie ce message à tes potes :</p>
+          <textarea class="inp" readonly rows="3" onFocus=${ev => ev.target.select()}>${dare.t}</textarea>
+          <div class="s-row"><a class="s-cta" href=${"https://wa.me/?text=" + encodeURIComponent(dare.t)} target="_blank" rel="noopener">WhatsApp</a>
+          <button class="s-cta ghost" onClick=${async () => { try { await navigator.clipboard.writeText(dare.t); setDare(Object.assign({}, dare, { copied: true })); } catch (er) { setDare(Object.assign({}, dare, { copied: "manuel" })); } }}>${dare.copied === true ? "Copié ✓" : "Copier"}</button></div>
+          ${dare.copied === "manuel" ? html`<p class="s-hint">Copie impossible ici : appuie longuement sur le texte pour le copier.</p>` : null}</div>` : null}` : null}
       ${backupLate ? html`<p class="s-hint">${core.lastBackup ? "Dernière sauvegarde il y a " + B.diffDays(core.lastBackup, date) + " jours." : "Tu n'as jamais sauvegardé tes données."} Elles ne sont que sur ce téléphone.</p>
         <button class="s-link" onClick=${e => { stop(e); go("settings"); }}>Sauvegarder maintenant</button>` : null}
       <p class="s-hint">Demain matin, une nouvelle journée recommence ici.</p>` });
@@ -334,6 +378,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       return cur;
     };
     const [i, setI] = useState(first);
+    useEffect(() => { if (!jump) return; const j = slides.findIndex(x => x.k === jump); if (j >= 0) setI(j); setJump(null); }, [jump]);
     const [key, setKey] = useState(date);
     if (key !== date) { setKey(date); setI(first()); }
     const sx = useRef(null);
