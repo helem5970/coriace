@@ -48,7 +48,7 @@
     img.onerror = () => { URL.revokeObjectURL(u); rej(new Error("image")); };
     img.src = u;
   });
-  const PROMPT = `Tu es diététicien. Regarde la photo de ce repas et estime ce qu'il contient.
+  const PROMPT = `Tu es diététicien. Regarde la ou les photos de ce repas et estime ce qu'il contient. S'il y a plusieurs photos, elles montrent le même repas (plusieurs assiettes, ou le même plat sous plusieurs angles) : additionne les aliments différents, mais ne compte jamais deux fois le même aliment vu sur deux photos.
 Réponds uniquement avec un objet JSON de cette forme :
 {"plat": "nom court du plat", "aliments": [{"nom": "aliment", "grammes": 150, "kcal": 200, "proteines": 20, "glucides": 10, "lipides": 8}], "confiance": "faible" | "moyenne" | "bonne", "remarque": "phrase courte"}
 Les valeurs kcal/proteines/glucides/lipides sont pour la quantité en grammes indiquée (pas pour 100 g). Estime les portions visibles de façon réaliste.
@@ -57,7 +57,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   function PhotoMeal({ date, slot: slot0, onClose }) {
     const [slot, setSlot] = useState(slot0 === "encas" ? (() => { const h = new Date().getHours(); return h < 10 ? "pdj" : h < 15 ? "dej" : h < 19 ? "col" : h < 22 ? "din" : "col2"; })() : slot0);
     const inp = useRef(null);
-    const [img, setImg] = useState(null);      // { full, thumb, url }
+    const [imgs, setImgs] = useState([]);      // [{ full, thumb, url }] : jusqu'à 4 photos du même repas
+    const img = imgs[0] || null, MAXP = 4;
     const [sampler, setSampler] = useState(null);
     const [st, setSt] = useState("pick");      // pick | ready | busy | result | error
     const [res, setRes] = useState(null);      // { plat, items:[{nom,g,g0,kcal,p,c,l}], confiance, remarque }
@@ -65,14 +66,15 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [man, setMan] = useState({ nom: "", kcal: "", p: "" });
     useEffect(() => { let live = true; getSampler().then(s => live && setSampler(() => s)); return () => { live = false; }; }, []);
     const onFile = async ev => {
-      const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;
-      try { const full = await shrink(f, 1024, 0.82), thumb = await shrink(f, 420, 0.75); setImg({ full, thumb, url: URL.createObjectURL(thumb) }); setErr(""); setSt("ready"); }
+      const fs = Array.from(ev.target.files || []).slice(0, MAXP - imgs.length); ev.target.value = ""; if (!fs.length) return;
+      try { const add = []; for (const f of fs) { const full = await shrink(f, 1024, 0.82), thumb = await shrink(f, 420, 0.75); add.push({ full, thumb, url: URL.createObjectURL(thumb) }); }
+        setImgs(imgs.concat(add)); setErr(""); setRes(null); setSt("ready"); }
       catch (e) { setErr("Impossible de lire cette photo. Essaie avec une autre."); setSt("error"); }
     };
     const analyse = async () => {
       setSt("busy"); setErr("");
       try {
-        const v = await sampler.json(PROMPT, { images: [img.full], modelTier: "default" });
+        const v = await sampler.json(PROMPT, { images: imgs.map(x => x.full), modelTier: "default" });
         const items = (v && Array.isArray(v.aliments) ? v.aliments : []).map(a => { const g0 = Math.max(1, Math.round(+a.grammes || 100)); return { nom: String(a.nom || "Aliment"), g: g0, g0, kcal: +a.kcal || 0, p: +a.proteines || 0, c: +a.glucides || 0, l: +a.lipides || 0 }; });
         setRes({ plat: String(v && v.plat || "Mon plat"), items, confiance: String(v && v.confiance || ""), remarque: String(v && v.remarque || "") });
         setSt("result");
@@ -107,8 +109,10 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     })();
     const save = async entries => {
       let pid = null;
-      if (img) { pid = "plat_" + B.uid(); try { await window.BPMedia.put(pid, img.thumb); } catch (e) { pid = null; } }
-      S.setDay(date, d => { entries.forEach(x => d.food.push(Object.assign({ id: B.uid(), foodId: null, meal: slot, validated: true, src: "Photo", photo: pid }, x))); });
+      const pids = [];
+      for (const x of imgs) { const id = "plat_" + B.uid(); try { await window.BPMedia.put(id, x.thumb); pids.push(id); } catch (e) { } }
+      pid = pids[0] || null;
+      S.setDay(date, d => { entries.forEach(x => d.food.push(Object.assign({ id: B.uid(), foodId: null, meal: slot, validated: true, src: "Photo", photo: pid, photos: pids.length > 1 ? pids : undefined }, x))); });
       onClose(true);
     };
     const addAnalysed = () => save(res.items.filter(it => it.g > 0).map(it => ({ name: it.nom, grams: it.g, per100: { kcal: it.kcal / it.g0 * 100, p: it.p / it.g0 * 100, g: it.c / it.g0 * 100, l: it.l / it.g0 * 100, f: 0 } })));
@@ -122,10 +126,12 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     return html`<div class="s-sheet" onClick=${stop} onTouchStart=${stop} onTouchEnd=${stop}>
       <div class="s-sheet-h"><b>Photo de mon plat · ${SLOTN[slot] || "Repas"}</b><button class="s-x" aria-label="Fermer" onClick=${() => onClose(false)}><${Icon} n="x" s=${18}/></button></div>
       <div class="s-pills s-for"><small>C'est pour :</small>${["pdj", "dej", "col", "din", "col2", "encas"].map(k => html`<button key=${k} class=${"s-pill" + (slot === k ? " on" : "")} onClick=${() => setSlot(k)}>${SLOTN[k]}</button>`)}</div>
-      <input ref=${inp} type="file" accept="image/*" capture="environment" hidden onChange=${onFile}/>
-      ${img ? html`<img class="s-photo" src=${img.url} alt="Photo du plat"/>` : null}
+      <input ref=${inp} type="file" accept="image/*" multiple hidden onChange=${onFile}/>
+      ${imgs.length ? html`<div class=${"s-photos n" + imgs.length}>${imgs.map((x, i) => html`<div key=${i} class="s-ph"><img class="s-photo" src=${x.url} alt=${"Photo " + (i + 1) + " du repas"}/>
+          ${st !== "busy" ? html`<button class="s-phx" aria-label=${"Retirer la photo " + (i + 1)} onClick=${() => { const l = imgs.filter((_, j) => j !== i); setImgs(l); setRes(null); setSt(l.length ? "ready" : "pick"); }}><${Icon} n="x" s=${14}/></button>` : null}</div>`)}</div>
+        ${imgs.length < MAXP && st !== "busy" ? html`<button class="s-cta ghost" onClick=${() => inp.current && inp.current.click()}><${Icon} n="camera" s=${18}/> Ajouter une photo (${imgs.length}/${MAXP})</button>` : null}` : null}
       ${err ? html`<p class="s-err">${err}</p>` : null}
-      ${st === "pick" || st === "error" ? html`<p class="s-p">Tu as mangé autre chose que le menu ? Prends ton plat en photo : elle reste sur ton téléphone.</p>
+      ${st === "pick" || st === "error" ? html`<p class="s-p">Tu as mangé autre chose que le menu ? Prends ton plat en photo (jusqu'à 4 photos : plusieurs assiettes ou plusieurs angles). Elles restent sur ton téléphone.</p>
         <button class="s-cta" onClick=${() => inp.current && inp.current.click()}><${Icon} n="camera" s=${18}/> Prendre la photo</button>
         <details class="s-more"><summary>Sans photo : saisir à la main</summary>${manual}</details>` : null}
       ${st === "ready" || st === "busy" ? html`
