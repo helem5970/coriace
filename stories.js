@@ -109,16 +109,16 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       const what = slot === "col" || slot === "col2" || slot === "encas" ? "Collation" : "Repas";
       return { ok, title: ok ? what + (what === "Collation" ? " validée" : " validé") : what + " à ajuster", ref, lines: out };
     })();
-    const save = async entries => {
+    const save = async (entries, dishName) => {
       let pid = null;
       const pids = [];
       for (const x of imgs) { const id = "plat_" + B.uid(); try { await window.BPMedia.put(id, x.thumb); pids.push(id); } catch (e) { } }
       pid = pids[0] || null;
-      S.setDay(date, d => { entries.forEach(x => d.food.push(Object.assign({ id: B.uid(), foodId: null, meal: slot, validated: true, src: "Photo", photo: pid, photos: pids.length > 1 ? pids : undefined }, x))); });
+      S.setDay(date, d => { entries.forEach(x => d.food.push(Object.assign({ id: B.uid(), foodId: null, meal: slot, validated: true, src: "Photo", dish: dishName, photo: pid, photos: pids.length > 1 ? pids : undefined }, x))); });
       onClose(true);
     };
-    const addAnalysed = () => save(res.items.filter(it => it.g > 0).map(it => ({ name: it.nom, grams: it.g, per100: { kcal: it.kcal / it.g0 * 100, p: it.p / it.g0 * 100, g: it.c / it.g0 * 100, l: it.l / it.g0 * 100, f: 0 } })));
-    const addManual = () => { const kc = +String(man.kcal).replace(",", "."), pr = +String(man.p).replace(",", ".") || 0; if (!(kc > 0)) return setErr("Indique au moins les calories."); save([{ name: man.nom || "Mon plat", grams: 100, per100: { kcal: kc, p: pr, g: 0, l: 0, f: 0 } }]); };
+    const addAnalysed = () => save(res.items.filter(it => it.g > 0).map(it => ({ name: it.nom, grams: it.g, per100: { kcal: it.kcal / it.g0 * 100, p: it.p / it.g0 * 100, g: it.c / it.g0 * 100, l: it.l / it.g0 * 100, f: 0 } })), res.plat);
+    const addManual = () => { const kc = +String(man.kcal).replace(",", "."), pr = +String(man.p).replace(",", ".") || 0; if (!(kc > 0)) return setErr("Indique au moins les calories."); save([{ name: man.nom || "Mon plat", grams: 100, per100: { kcal: kc, p: pr, g: 0, l: 0, f: 0 } }], man.nom || "Mon plat"); };
     const setG = (i, v) => setRes(Object.assign({}, res, { items: res.items.map((it, j) => j === i ? Object.assign({}, it, { g: Math.max(0, Math.round(+v || 0)) }) : it) }));
     const manual = html`<div class="s-man"><label>Nom du plat<input value=${man.nom} onInput=${e => setMan(Object.assign({}, man, { nom: e.target.value }))} placeholder="Ex. : kebab, salade…"/></label>
       <div class="s-row"><label>Calories<input inputmode="decimal" value=${man.kcal} onInput=${e => setMan(Object.assign({}, man, { kcal: e.target.value }))} placeholder="kcal"/></label>
@@ -255,9 +255,11 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       slides.push({ k: "m_" + mid + "_" + slot, t, tone: "t-food", done: isDone, body: html`
         <small class="s-kick">${B.fromMin(t)} · ${SLOTN[slot] || "Repas"}</small>
         ${(() => { const ph = eaten.find(x => x.photo); return ph ? html`<${PhotoThumb} id=${ph.photo}/>` : html`<div class="s-plate"><${V.Plate} items=${m.items} size=${130} seed=${mid.length}/></div>`; })()}
-        <h2 class="s-mid">${m.name}</h2>
-        <p class="s-p">Prévu : ${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines</p>
-        ${isDone ? html`<${Done}>${eaten.some(x => x.src === m.name) ? "Repas validé" : eaten[0] && eaten[0].src && eaten[0].src !== "Photo" && eaten[0].src !== "En-cas" ? "Remplacé par : " + eaten[0].src : "Noté : " + eaten.map(x => x.name).slice(0, 2).join(", ")} · ${fr(kc)} kcal<//>`
+        ${(() => { const same = eaten.some(x => x.src === m.name); const other = isDone && !same;
+          const what = other ? (eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" && eaten[0].src !== "En-cas" ? eaten[0].src : eaten.map(x => x.name).slice(0, 3).join(", ")) : m.name;
+          return html`<h2 class="s-mid">${what}</h2>
+          <p class="s-p">${other ? html`<s>Prévu : ${m.name}</s>` : html`Prévu : ${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines`}</p>`; })()}
+        ${isDone ? html`<${Done}>${SLOTN[slot] && /ollation/.test(SLOTN[slot]) ? "Collation validée" : "Repas validé"} · ${fr(kc)} kcal<//>`
         : altFor === slot ? html`<p class="s-p"><b>Autres idées pour ce ${(SLOTN[slot] || "repas").toLowerCase()}</b>, proches du prévu :</p>
           <div class="s-alts">${alts(mid, m.kind).map(a => html`<button key=${a.id} class="s-alt" onClick=${e => { stop(e); logMeal(a.id, slot); setAltFor(null); }}>
             <span><b>${a.m.name}</b><small>${fr(a.mm.kcal)} kcal · ${fr(a.mm.p)} g de protéines · ${a.m.prep} min</small></span><i>Je mange ça</i></button>`)}</div>

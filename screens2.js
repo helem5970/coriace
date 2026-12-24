@@ -154,10 +154,10 @@
           </div>
           <div class="card">
             <h4>Menu prévu · jour ${mi + 1}/14${B.isLegacy(core) ? " (" + B.DAY_TYPES[B.DAYS[mi].t].label + ")" : ""}</h4>
-            ${menu.map((mid, i) => { const m = B.getMeal(mid, core); if (!m) return null; const mm = B.mealMacro(mid, core); const slot = KIND_TO_SLOT[m.kind]; const logged = (day.food || []).some(x => x.src === m.name && x.meal === slot); return html`<div key=${i} class="meal">
+            ${menu.map((mid, i) => { const m = B.getMeal(mid, core); if (!m) return null; const mm = B.mealMacro(mid, core); const slot = KIND_TO_SLOT[m.kind]; const inSlot = (day.food || []).filter(x => x.validated && x.meal === slot); const logged = inSlot.length > 0, same = inSlot.some(x => x.src === m.name); return html`<div key=${i} class="meal">
               <button class="meal-img" onClick=${() => setSheet({ t: "recipe", mid })} aria-label=${"Voir la recette " + m.name}><${V.Plate} items=${m.items} size=${64} seed=${i + mid.length}/></button>
               <div class="grow"><small>${SLOTN[slot]}</small><b>${m.name}</b><${M4} m=${mm}/></div>
-              <div class="meal-a">${logged ? html`<span class="pill acc">Ajouté</span>` : html`<button class="btn sm" onClick=${() => logMeal(mid, true)}>Valider</button><button class="btn ghost sm" onClick=${() => logMeal(mid, false)} title="Ajoute comme prévu pour ajuster les portions">Prévu</button>`}</div>
+              <div class="meal-a">${logged ? html`<span class="pill acc">${same ? "Ajouté" : "Remplacé"}</span>` : html`<button class="btn sm" onClick=${() => logMeal(mid, true)}>Valider</button><button class="btn ghost sm" onClick=${() => logMeal(mid, false)} title="Ajoute comme prévu pour ajuster les portions">Prévu</button>`}</div>
             </div>`; })}
           </div>
         </div>
