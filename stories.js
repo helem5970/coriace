@@ -55,7 +55,8 @@ Les valeurs kcal/proteines/glucides/lipides sont pour la quantité en grammes in
 Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le dans "remarque".`;
 
   function PhotoMeal({ date, slot: slot0, onClose }) {
-    const [slot, setSlot] = useState(slot0 === "encas" ? (() => { const h = new Date().getHours(); return h < 10 ? "pdj" : h < 15 ? "dej" : h < 19 ? "col" : h < 22 ? "din" : "col2"; })() : slot0);
+    const [slot, setSlot] = useState(slot0);
+    const [desc, setDesc] = useState("");
     const inp = useRef(null);
     const [imgs, setImgs] = useState([]);      // [{ full, thumb, url }] : jusqu'à 4 photos du même repas
     const img = imgs[0] || null, MAXP = 4;
@@ -74,7 +75,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const analyse = async () => {
       setSt("busy"); setErr("");
       try {
-        const v = await sampler.json(PROMPT, { images: imgs.map(x => x.full), modelTier: "default" });
+        const extra = desc.trim() ? "\n\nPrécisions données par l'utilisateur (ingrédients invisibles sur la photo, quantités, marques) : « " + desc.trim().slice(0, 500) + " ». Tiens-en compte en priorité sur ce que tu crois voir." : "";
+        const v = await sampler.json(PROMPT + extra, { images: imgs.map(x => x.full), modelTier: "default" });
         const items = (v && Array.isArray(v.aliments) ? v.aliments : []).map(a => { const g0 = Math.max(1, Math.round(+a.grammes || 100)); return { nom: String(a.nom || "Aliment"), g: g0, g0, kcal: +a.kcal || 0, p: +a.proteines || 0, c: +a.glucides || 0, l: +a.lipides || 0 }; });
         setRes({ plat: String(v && v.plat || "Mon plat"), items, confiance: String(v && v.confiance || ""), remarque: String(v && v.remarque || "") });
         setSt("result");
@@ -105,7 +107,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       if (goal.kcal && after < -150) { ok = false; out.push("Avec ce repas, tu dépasses ton objectif du jour de " + fr(-after) + " kcal : allège le reste de la journée."); }
       else if (goal.kcal) out.push("Il te restera " + fr(Math.max(0, after)) + " kcal pour la journée.");
       const what = slot === "col" || slot === "col2" || slot === "encas" ? "Collation" : "Repas";
-      return { ok, title: ok ? what + " validé" : what + " à ajuster", ref, lines: out };
+      return { ok, title: ok ? what + (what === "Collation" ? " validée" : " validé") : what + " à ajuster", ref, lines: out };
     })();
     const save = async entries => {
       let pid = null;
@@ -135,7 +137,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <button class="s-cta" onClick=${() => inp.current && inp.current.click()}><${Icon} n="camera" s=${18}/> Prendre la photo</button>
         <details class="s-more"><summary>Sans photo : saisir à la main</summary>${manual}</details>` : null}
       ${st === "ready" || st === "busy" ? html`
-        ${sampler ? html`<button class="s-cta" disabled=${st === "busy"} onClick=${analyse}>${st === "busy" ? "Analyse en cours…" : "Analyser les calories"}</button>
+        ${sampler ? html`<label class="s-desc">Précisions (facultatif)<textarea class="inp" rows="2" maxlength="500" value=${desc} onInput=${e => setDesc(e.target.value)} placeholder="Ex. : pâtes avec 100 g de fromage blanc protéiné, sauce maison sans crème…"></textarea></label>
+          <button class="s-cta" disabled=${st === "busy"} onClick=${analyse}>${st === "busy" ? "Analyse en cours…" : "Analyser les calories"}</button>
           <p class="s-hint">La photo est envoyée à Claude seulement pour cette analyse. Le résultat est une estimation : tu pourras corriger les quantités.</p>` :
           html`<p class="s-hint">L'analyse automatique de la photo marche dans la version Claude de l'app. Ici, note le plat à la main (calories de l'emballage, ou ton estimation).</p>`}
         ${manual}` : null}
@@ -148,6 +151,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
           ${verdict.ref ? html`<span>${verdict.ref}</span>` : null}${verdict.lines.map((l, i) => html`<span key=${i}>${l}</span>`)}</div>` : null}
         <p class="s-hint">Estimation de Claude${res.confiance ? " (confiance " + res.confiance + ")" : ""}${res.remarque ? " : " + res.remarque : "."} Corrige les grammes si besoin.</p>
         ${res.items.length ? html`<button class="s-cta" onClick=${addAnalysed}><${Icon} n="check" s=${18} w=${3}/> Ajouter à ma journée</button>` : null}
+        <label class="s-desc">Une erreur ? Précise ici (ex. : « 2 œufs, pas 3 », « + 30 g de fromage râpé »)<textarea class="inp" rows="2" maxlength="500" value=${desc} onInput=${e => setDesc(e.target.value)}></textarea></label>
+        ${desc.trim() ? html`<button class="s-cta ghost" onClick=${analyse}>Réanalyser avec mes précisions</button>` : null}
         <button class="s-cta ghost" onClick=${() => setSt("ready")}>Saisir à la main</button>` : null}
     </div>`;
   }
@@ -402,7 +407,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <span>Ma journée · ${i + 1}/${n}</span>
         ${i < n - 1 ? html`<button class="s-nav next" onClick=${e => { stop(e); move(1); }}>Suivant ›</button>` : html`<span class="s-end">Détails plus bas ↓</span>`}</div>
       ${photo === "snack" ? html`<${Snack} date=${date} onClose=${() => setPhoto(null)} onOther=${() => setPhoto("encas")}/>` : photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
-      <button class="s-snack" onClick=${e => { stop(e); setPhoto("snack"); }}>+ En-cas</button>
+      <button class="s-snack" onClick=${e => { stop(e); setPhoto("snack"); }}>+ En-cas${ate("encas").length ? " · " + fr(ate("encas").reduce((a, x) => a + B.logMacro(x).kcal, 0)) + " kcal" : ""}</button>
       ${window.claude ? html`<button class="s-snack s-coach" onClick=${e => { stop(e); window.dispatchEvent(new Event("coriace-coach")); }}><${Icon} n="chat" s=${14}/> Coach</button>` : null}
       ${tuto ? html`<div class="s-tuto" onClick=${closeTuto}><div><b>Ta journée, du réveil au coucher</b>
         <p>Chaque écran = un moment de ta journée, dans l'ordre : réveil, repas, séance, eau, petites tâches, coucher.</p>
