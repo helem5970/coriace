@@ -27,6 +27,8 @@
     galette: ["Galettes de riz soufflé", "Féculents", 385, 8, 80, 3, 3, "prêt", 1, [9, "galette"]],
     wrap: ["Tortilla de blé complète", "Féculents", 300, 9, 48, 7, 5, "prêt", 1, [60, "tortilla"]],
     poischiche: ["Pois chiches cuits (conserve)", "Épicerie", 140, 8, 18, 2.5, 6, "cuit", 1],
+    lentilles: ["Lentilles corail sèches", "Épicerie", 340, 24, 50, 1.5, 11, "cru", 2.5],
+    tofu: ["Tofu nature", "Produits laitiers", 120, 12.5, 1.5, 7, 1, "cru", 1],
     banane: ["Banane", "Fruits", 90, 1.1, 20, 0.3, 2.6, "cru", 1, [120, "banane"]],
     pomme: ["Pomme", "Fruits", 53, 0.3, 12, 0.2, 2.4, "cru", 1, [150, "pomme"]],
     orange: ["Orange", "Fruits", 47, 0.9, 9.5, 0.1, 2, "cru", 1, [150, "orange"]],
@@ -76,6 +78,12 @@
       ["Faire tomber les épinards 1 min à la poêle.", "Ajouter les œufs battus, remuer à feu doux jusqu'à texture crémeuse.", "Servir avec le pain, l'orange et un café au lait."], "Épinards → tomates ; orange → pomme."),
 
     // Déjeuners
+    l_dahl: M("Dahl de lentilles corail, riz & épinards", "dej", 30, [["lentilles", 90], ["riz", 70], ["epinards", 150], ["coulis", 100], ["oignon", 50], ["huile", 10]],
+      ["Revenir l'oignon dans l'huile avec curry et cumin.", "Ajouter lentilles, coulis et 400 ml d'eau : 15 min.", "Servir avec le riz et les épinards fondus."], "Riz → pain complet."),
+    l_bowlpois: M("Bowl pois chiches, riz, concombre & sauce skyr-citron", "dej", 15, [["poischiche", 200], ["riz", 80], ["concombre", 150], ["tomate", 120], ["skyr", 100], ["citron", 10], ["huile", 10]],
+      ["Cuire le riz.", "Rincer les pois chiches, couper concombre et tomate.", "Sauce : skyr, citron, sel, poivre."], "Pois chiches → 2 œufs durs."),
+    l_omelette: M("Omelette 3 œufs, pommes de terre & crudités", "dej", 20, [["oeuf", 165], ["pdt", 350], ["tomate", 150], ["concombre", 100], ["huile", 8]],
+      ["Cuire les pommes de terre vapeur 20 min.", "Battre les œufs et cuire l'omelette.", "Crudités en salade."], "Pommes de terre → pain complet."),
     l_pouletriz: M("Poulet grillé, riz basmati & haricots verts", "dej", 25, [["poulet", 150], ["riz", 115], ["hverts", 200], ["huile", 12]],
       ["Cuire le riz (environ 260 g cuit).", "Saisir l'escalope 4 à 5 min par face avec paprika et ail.", "Cuire les haricots verts 8 min à la vapeur, arroser d'huile d'olive."], "Riz → 100 g de pâtes ; haricots → brocolis."),
     l_bolo: M("Pâtes complètes bolognaise maison", "dej", 25, [["patesc", 120], ["boeuf5", 130], ["coulis", 150], ["oignon", 50], ["carotte", 80], ["huile", 5]],
@@ -110,6 +118,12 @@
       ["Poudre dans 300 ml d'eau.", "3 galettes de riz et 2 kiwis."], "Shake → 200 g de skyr."),
 
     // Dîners
+    d_tofu: M("Tofu sauté, riz & brocolis", "din", 20, [["tofu", 200], ["riz", 85], ["brocoli", 200], ["huile", 10]],
+      ["Couper le tofu en cubes et le dorer 8 min dans l'huile avec sauce soja et ail.", "Cuire le riz.", "Brocolis vapeur 6 min."], "Tofu → 3 œufs ; riz → nouilles."),
+    d_bololentilles: M("Pâtes complètes, bolognaise de lentilles", "din", 25, [["patesc", 90], ["lentilles", 60], ["coulis", 200], ["oignon", 50], ["carotte", 80], ["huile", 8]],
+      ["Revenir oignon et carotte dans l'huile.", "Ajouter les lentilles, le coulis et 200 ml d'eau : 15 min à feu doux.", "Servir sur les pâtes."], "Lentilles → pois chiches."),
+    d_oeufspatate: M("Œufs brouillés, patate douce & haricots verts", "din", 25, [["oeuf", 165], ["blanc", 100], ["patate", 250], ["hverts", 200], ["huile", 5]],
+      ["Patate douce en cubes au four 20 min à 200 °C.", "Brouiller œufs et blancs à feu doux.", "Haricots verts vapeur 8 min."], "Patate douce → pommes de terre."),
     d_cabillaud: M("Poisson blanc, riz & haricots verts", "din", 20, [["cabillaud", 170], ["riz", 105], ["hverts", 200], ["huile", 12], ["citron", 10]],
       ["Cuire le poisson en papillote 15 min à 200 °C avec citron.", "Cuire le riz.", "Haricots verts vapeur et huile d'olive."], "Cabillaud → colin ; riz → pommes de terre."),
     d_saumonpdt: M("Saumon, pommes de terre vapeur & brocolis", "din", 25, [["saumon", 140], ["pdt", 400], ["brocoli", 200], ["huile", 5]],

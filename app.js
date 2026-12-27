@@ -12,9 +12,11 @@
     ["dashboard", "Tableau de bord", "home"], ["training", "Musculation", "dumbbell"], ["nutrition", "Nutrition", "food"], ["calendar", "Calendrier", "cal"],
     ["sleep", "Sommeil", "moon"], ["supplements", "Compléments", "pill"], ["progress", "Progression", "chart"], ["shopping", "Courses", "cart"], ["settings", "Paramètres", "gear"]
   ];
-  const MAIN = ["dashboard", "training", "nutrition", "calendar"];
+  const MAIN = ["dashboard", "training", "nutrition", "progress"];
   const readHash = () => { const h = (location.hash || "").slice(1); return TABS.some(t => t[0] === h) ? h : "dashboard"; };
 
+  // Ancien accueil en stories : gardé seulement pour les tests (coriace_stories = 1)
+  const legacyHome = (() => { try { return localStorage.getItem("coriace_stories") === "1"; } catch (e) { return false; } })();
   let ver = 0; S.sub(() => { ver++; });
   function useStore() { return useSyncExternalStore(f => S.sub(f), () => ver); }
 
@@ -23,9 +25,8 @@
     const seen = () => { try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (e) { } window.dispatchEvent(new Event("coriace-tuto-vu")); };
     const close = () => { if (mode !== "choose") seen(); setMode(null); };
     const noAI = !window.claude;
-    const steps = [["Le matin", "Note à quelle heure tu t'es couché et levé, puis « Valider ma nuit »."], ["Tes repas", "Chaque repas arrive à son heure : « J'ai mangé ce repas ». Autre chose ? Prends ton plat en photo."],
-      ["Ta séance", "Touche « Commencer la séance » : l'app te guide série par série, avec le minuteur de repos. Swipe vers le haut pour l'exercice suivant."], ["Ton eau", "Un appui sur + 250 ml à chaque verre."],
-      ["Tes petites tâches", "Coche ce que tu as fait. Repas, eau et séance se cochent tout seuls."], ["Le soir", "Ton heure de coucher et le score de ta journée. Demain, ça recommence."]];
+    const steps = [["Ta journée", "L'accueil montre tes calories restantes et ta journée : petit-déj, déjeuner, collation, dîner, séance."], ["Un geste", "« Mangé » quand tu as mangé le plat prévu. Autre chose ? Touche le repas puis « J'ai mangé autre chose » et prends-le en photo."],
+      ["Ta séance", "« Go » : l'app te guide série par série, avec le minuteur de repos."], ["Ton eau", "Touche 💧 à chaque verre."], ["Nutrition", "Tes plats de la semaine, leurs ingrédients et ta liste de courses."], ["Ta série", "🔥 Un jour actif de plus chaque jour. Défie tes potes en touchant ta série."]];
     return html`<div class="welcome" role="dialog" aria-modal="true" aria-label="Découvrir Coriace"><div class="welcome-box">
       ${mode === "choose" ? html`<b class="w-kick">Ton programme est prêt</b><h2>Comment veux-tu découvrir l'app ?</h2>
         <button class="btn wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Regarder la vidéo (1 min 40)</button>
@@ -45,7 +46,7 @@
         <button class="btn wide" onClick=${close}>C'est parti !</button>
         <button class="btn ghost wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Voir aussi la vidéo de la journée</button>` : null}
       ${mode === "guide" ? html`<h2>Ta journée en 6 étapes</h2>
-        <p class="muted">L'accueil suit ta journée, du réveil au coucher. Glisse vers la gauche ou touche « Suivant » pour avancer.</p>
+        <p class="muted">Tout se fait depuis l'accueil, en un geste.</p>
         <ol class="w-steps">${steps.map(([t, d]) => html`<li key=${t}><b>${t}</b><span>${d}</span></li>`)}</ol>
         <p class="muted small">Pour plus de détails : les onglets en bas (Musculation, Nutrition…).</p>
         <button class="btn wide" onClick=${close}>C'est parti !</button>
@@ -79,9 +80,9 @@
     if (needOnb && (status.cloud === "pending")) return html`<div id="boot"><b>CORIACE</b><p>Chargement de ton profil…</p></div>`;
     if (needOnb || redo) return html`<${Onboarding} redo=${redo && !needOnb} onClose=${() => { if (needOnb) setWelcome("choose"); setRedo(false); setDate(B.today()); window.scrollTo(0, 0); }}/>`;
     const screen = {
-      dashboard: html`<${Dashboard} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/>`,
+      dashboard: legacyHome ? html`<${Dashboard} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/>` : html`<div class="screen"><${window.SC5.Today} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/></div>`,
       training: html`<${Training} st=${st} date=${date} sub=${subs.training} setSub=${setSub("training")} openWorkout=${openWorkout}/>`,
-      nutrition: html`<${Nutrition} st=${st} date=${date} sub=${subs.nutrition} setSub=${setSub("nutrition")}/>`,
+      nutrition: html`<${Nutrition} st=${st} date=${date} sub=${subs.nutrition} setSub=${setSub("nutrition")} go=${go}/>`,
       calendar: html`<${Calendar} st=${st} date=${date} setDate=${setDate} go=${go} sub=${subs.calendar} setSub=${setSub("calendar")}/>`,
       sleep: html`<${Sleep} st=${st} date=${date}/>`,
       supplements: html`<${Supplements} st=${st} date=${date}/>`,
@@ -109,7 +110,7 @@
         <main>${screen}</main>
       </div>
       <nav class="bottom">
-        ${MAIN.map(k => { const t = TABS.find(x => x[0] === k); return html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${t[2]}/><span>${t[1].split(" ")[0] === "Tableau" ? "Accueil" : t[1]}</span></button>`; })}
+        ${MAIN.map(k => { const t = TABS.find(x => x[0] === k); return html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${t[2]}/><span>${{ dashboard: "Aujourd'hui", training: "Muscu", nutrition: "Nutrition", progress: "Progrès" }[k] || t[1]}</span></button>`; })}
         <button class=${!MAIN.includes(tab) ? "on" : ""} onClick=${() => setMore(!more)} aria-expanded=${more}><${Icon} n="more"/><span>Plus</span></button>
       </nav>
       ${more ? html`<div class="more-bg" onClick=${() => setMore(false)}><div class="more" onClick=${e => e.stopPropagation()}>

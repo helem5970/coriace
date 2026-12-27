@@ -419,6 +419,106 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   }
 
   // Coach : questions à Claude (version Claude uniquement, via le compte de l'utilisateur : pas de clé, rien à payer en plus)
+  // Accueil simplifié : une seule page. Calories restantes, puis la journée à cocher en un geste.
+  const isTodayFn = d => d === B.today();
+  function Today({ st, date, go, openWorkout }) {
+    const { core, days } = st;
+    const day = days[date] || B.emptyDay(date);
+    const g = core.goals, c = B.consumed(day);
+    const type = B.dayType(date, core), T = B.DAY_TYPES[type];
+    const sched = core.schedule[type] || {};
+    const name = (core.profile && core.profile.name) || "";
+    const menu = (core.menuPlan || [])[B.menuIndex(date)] || [];
+    const [sheet, setSheet] = useState(null); // { mid, slot } | { alts, mid, slot }
+    const [photo, setPhoto] = useState(null);
+    const [kg, setKg] = useState("");
+    const [dare, setDare] = useState(null);
+    const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
+    const kcalOf = list => list.reduce((a, x) => a + B.logMacro(x).kcal, 0);
+    const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
+    const at = (t, d) => { const m = B.toMin(t); return m != null ? m : d; };
+    const mealAt = { pdj: at(sched.breakfast, at(sched.wake, 420) + 30), dej: at(sched.lunch, 750), col: at(sched.snack, 990), din: at(sched.dinner, 1200), col2: 1290 };
+    const logMeal = (mid, forSlot) => S.setDay(date, d => {
+      const m = B.getMeal(mid, core), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
+      m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); });
+    });
+    const unlog = slot => S.setDay(date, d => { d.food = d.food.filter(x => !(x.validated && x.meal === slot)); });
+    const alts = (mid, kind) => { const ref = B.mealMacro(mid, core);
+      return Object.keys(B.MEALS).filter(id => id !== mid && B.MEALS[id].kind === kind && window.BPPlan.mealOk(id, core.profile)).map(id => ({ id, m: B.getMeal(id, core), mm: B.mealMacro(id, core) }))
+        .filter(a => a.m && a.m.items.length).sort((a, b) => Math.abs(a.mm.kcal - ref.kcal) - Math.abs(b.mm.kcal - ref.kcal)).slice(0, 3); };
+    const activeDay = d => { const x = days[d]; return !!x && ((x.food || []).some(i => i.validated) || (x.workouts || []).length > 0 || (x.checks && x.checks.sport === true)); };
+    let streak = 0; for (let d = activeDay(date) ? date : B.addDays(date, -1); activeDay(d) && streak < 400; d = B.addDays(d, -1)) streak++;
+    const left = Math.round((g.kcal || 0) - c.kcal), pct = g.kcal ? Math.min(100, c.kcal / g.kcal * 100) : 0;
+    const water = day.water || 0;
+    const nowM = new Date().getHours() * 60 + new Date().getMinutes();
+
+    // La journée, dans l'ordre des heures
+    const rows = [];
+    menu.forEach(mid => { const m = B.getMeal(mid, core); if (!m) return; const slot = KIND_TO_SLOT[m.kind] || "col"; const eaten = ate(slot); const mm = B.mealMacro(mid, core);
+      const dish = eaten.length && !eaten.some(x => x.src === m.name) ? ((eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" ? eaten[0].src : eaten.map(x => x.name).slice(0, 2).join(", "))) : null;
+      rows.push({ k: slot, t: mealAt[slot] || 990, done: eaten.length > 0, title: SLOTN[slot], sub: dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal",
+        act: eaten.length ? null : "Mangé", onAct: () => logMeal(mid), onOpen: () => setSheet({ mid, slot }), onUndo: () => unlog(slot) }); });
+    if (T.kind === "muscu") { const ta = at(sched.training, 1080);
+      rows.push({ k: "sport", t: ta, done: trained, title: "Séance " + T.label, sub: (sched.training ? sched.training + " · " : "") + B.sessionTarget() + " min", act: trained ? null : day.active ? "Reprendre" : "Go", onAct: () => openWorkout(day.active ? day.active.type : type), onOpen: () => openWorkout(day.active ? day.active.type : type) }); }
+    else if (T.kind === "foot" || day.football) rows.push({ k: "foot", t: at(sched.foot, 1140), done: !!day.football, title: "Football", sub: sched.foot ? "à " + sched.foot : "Note ton match", act: day.football ? null : "Noter", onAct: () => go("training", "foot"), onOpen: () => go("training", "foot") });
+    rows.sort((a, b) => a.t - b.t);
+    const doneN = rows.filter(r => r.done).length;
+
+    // Pesée : seulement le jour choisi (lundi par défaut)
+    const rw = Object.assign({ on: true, day: 1 }, (core.reminders || {}).weigh || {});
+    const wToday = ((st.measures && st.measures.list) || []).filter(m => m.date === date && m.weight != null).pop();
+    const weighDay = rw.on && B.parse(date).getDay() === +rw.day;
+    const saveKg = () => { const v = +String(kg).replace(",", "."); if (!(v >= 30 && v <= 300)) return;
+      S.setMeasures(m => { const x = m.list.find(y => y.date === date); if (x) x.weight = v; else m.list.push({ id: B.uid(), date, weight: v, note: "Pesée de la semaine" }); }); setKg(""); };
+
+    // Le petit mot du coach : une phrase, selon ta journée (rien d'inventé : calculé sur ce que tu as noté)
+    const TIPS = ["Une assiette simple : moitié légumes, un quart féculents, un quart protéines.", "Un verre d'eau avant chaque repas : facile, et ça cale.", "Envie de grignoter ? Attends 10 minutes avec un verre d'eau. Souvent, ça passe.",
+      "Le sommeil fait partie de l'entraînement : vise 7 à 9 h.", "Tu n'as pas besoin d'être parfait, juste régulier.", "Prépare ton déjeuner de demain ce soir : moins de tentations.", "Monte les escaliers aujourd'hui : chaque pas compte."];
+    const doy = Math.floor((B.parse(date) - new Date(B.parse(date).getFullYear(), 0, 0)) / 864e5);
+    const protLeft = Math.round((g.p || 0) - c.p), waterGoal = g.water || 2500;
+    const sportRow = rows.find(r => r.k === "sport");
+    const tip = !isTodayFn(date) ? null : doneN === rows.length && rows.length ? "Journée bouclée. Demain, on remet ça 🔥"
+      : nowM < 600 && !rows.some(r => r.done) ? "Commence fort : ton petit-déj est prêt, un appui sur « Mangé » suffit."
+      : sportRow && !sportRow.done && sportRow.t - nowM > 0 && sportRow.t - nowM <= 120 ? "Séance dans moins de 2 h : prépare ton sac et bois un grand verre d'eau."
+      : nowM >= 960 && protLeft >= 40 ? "Il te manque " + protLeft + " g de protéines : un skyr ou 2 œufs ce soir et c'est bon."
+      : nowM >= 900 && water < waterGoal / 2 ? "Seulement " + String(Math.round(water / 100) / 10).replace(".", ",") + " L d'eau : un grand verre maintenant."
+      : TIPS[doy % TIPS.length];
+    const sm = sheet && sheet.mid ? B.getMeal(sheet.mid, core) : null, smm = sm ? B.mealMacro(sheet.mid, core) : null;
+    return html`<section class="today">
+      <div class="td-h"><div><small>${B.fmtLong(date)}</small><h1>${nowM < 720 ? "Bonjour" : nowM < 1080 ? "Salut" : "Bonsoir"}${name ? " " + name : ""}</h1></div>
+        <button class="td-streak" onClick=${async () => { const t = dareText(streak); try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; } setDare(t); }} aria-label="Ma série : défier mes potes">🔥 ${streak} j</button></div>
+      ${dare ? html`<div class="s-dare"><p>${dare}</p><div class="s-row"><a class="s-cta" href=${"https://wa.me/?text=" + encodeURIComponent(dare)} target="_blank" rel="noopener">WhatsApp</a>
+        <button class="s-cta ghost" onClick=${() => { try { navigator.clipboard.writeText(dare); } catch (e) { } setDare(null); }}>Copier</button></div></div>` : null}
+      <div class="td-ring" style=${{ "--p": pct }}><div><b>${fr(Math.abs(left))}</b><span>${left >= 0 ? "kcal restantes" : "kcal en trop"}</span></div></div>
+      <div class="td-chips"><span>P ${fr(c.p)}/${fr(g.p)} g</span>
+        <button onClick=${() => S.setDay(date, d => { d.water = (d.water || 0) + 250; })} aria-label="Ajouter un verre d'eau">💧 ${String(Math.round(water / 100) / 10).replace(".", ",")}/${String(Math.round((g.water || 2500) / 100) / 10).replace(".", ",")} L <b>+</b></button>
+        <span>${doneN}/${rows.length} fait</span></div>
+      ${tip ? html`<p class="td-tip"><b>Le mot du coach</b>${tip}</p>` : null}
+
+      ${weighDay && !wToday ? html`<div class="td-row td-weigh"><div class="td-ck"></div><div class="td-t"><b>Pesée de la semaine</b><small>Le matin, à jeun</small></div>
+        <input class="inp" inputmode="decimal" placeholder="kg" aria-label="Ton poids en kg" value=${kg} onInput=${e => setKg(e.target.value)}/><button class="td-act" onClick=${saveKg}>OK</button></div>` : null}
+      ${rows.map(r => html`<div key=${r.k} class=${"td-row" + (r.done ? " ok" : "")}>
+        <button class="td-ck" aria-label=${r.done ? r.title + " : fait" + (r.onUndo ? ", toucher pour annuler" : "") : r.title + " : marquer comme fait"} onClick=${() => r.done ? r.onUndo && r.onUndo() : r.onAct()}>${r.done ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
+        <button class="td-t" onClick=${r.onOpen}><b>${r.title}</b><small>${r.sub}</small></button>
+        ${r.act ? html`<button class="td-act" onClick=${r.onAct}>${r.act}</button>` : null}</div>`)}
+      <div class="td-more"><button class="td-pill" onClick=${() => setPhoto("snack")}>+ En-cas${ate("encas").length ? " · " + fr(kcalOf(ate("encas"))) + " kcal" : ""}</button>
+        <button class="td-pill" onClick=${() => setPhoto("encas")}>📷 J'ai mangé autre chose</button>
+        ${window.claude ? html`<button class="td-pill" onClick=${() => window.dispatchEvent(new Event("coriace-coach"))}><${Icon} n="chat" s=${14}/> Coach</button>` : null}</div>
+
+      ${sheet ? html`<div class="td-bg" onClick=${() => setSheet(null)}><div class="td-sheet" role="dialog" aria-modal="true" onClick=${stop}>
+        ${sheet.alts ? html`<small>${SLOTN[sheet.slot]} · autres plats</small><h2>Choisis ton plat</h2>
+          ${alts(sheet.mid, sm.kind).map(a => html`<button key=${a.id} class="td-alt" onClick=${() => { logMeal(a.id, sheet.slot); setSheet(null); }}><span><b>${a.m.name}</b><small>${fr(a.mm.kcal)} kcal · ${fr(a.mm.p)} g de protéines</small></span><i>Je mange ça</i></button>`)}
+          <button class="btn ghost wide" onClick=${() => setSheet({ mid: sheet.mid, slot: sheet.slot })}>Retour</button>`
+        : html`<small>${SLOTN[sheet.slot]}</small><h2>${sm.name}</h2><p class="muted">${fr(smm.kcal)} kcal · P ${fr(smm.p)} g · G ${fr(smm.g)} g · L ${fr(smm.l)} g</p>
+          <ul class="td-ing">${sm.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>
+          ${ate(sheet.slot).length ? html`<button class="btn ghost wide" onClick=${() => { unlog(sheet.slot); setSheet(null); }}>Annuler : je ne l'ai pas mangé</button>` : html`<button class="btn wide" onClick=${() => { logMeal(sheet.mid); setSheet(null); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ça</button>`}
+          <button class="btn ghost wide" onClick=${() => { const sl = sheet.slot; setSheet(null); setPhoto(sl); }}>📷 J'ai mangé autre chose</button>
+          <button class="btn ghost wide" onClick=${() => setSheet({ alts: true, mid: sheet.mid, slot: sheet.slot })}>🔁 Me proposer un autre plat</button>`}
+      </div></div>` : null}
+      ${photo === "snack" ? html`<${Snack} date=${date} onClose=${() => setPhoto(null)} onOther=${() => setPhoto("encas")}/>` : photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
+    </section>`;
+  }
+
   function Coach({ st, date, home }) {
     const [sampler, setSampler] = useState(null);
     const [open, setOpen] = useState(false);
@@ -469,5 +569,5 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       </div></div>` : null}`;
   }
 
-  window.SC5 = { Stories, Coach, getSampler, shrink };
+  window.SC5 = { Stories, Today, Coach, getSampler, shrink };
 })();

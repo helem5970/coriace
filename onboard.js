@@ -12,12 +12,13 @@
   const SPORTS = [["", "Aucun"], ["football", "Football"], ["course", "Course à pied"], ["combat", "Sport de combat"], ["natation", "Natation"], ["collectif", "Basket / hand / volley"], ["velo", "Vélo"], ["autre", "Autre"]];
   const INJ = [["genou", "Genou"], ["epaule", "Épaule"], ["dos", "Bas du dos"], ["coude", "Coude / poignet"]];
   const ALL = [["lactose", "Lactose"], ["gluten", "Gluten"], ["noix", "Fruits à coque"], ["arachide", "Arachide"], ["oeuf", "Œufs"], ["poisson", "Poisson / fruits de mer"]];
+  const STORES = [["Lidl", "🛒"], ["Aldi", "🛒"], ["Leclerc", "🛒"], ["Carrefour", "🛒"], ["Auchan", "🛒"], ["Super U", "🛒"], ["Intermarché", "🛒"], ["Biocoop", "🌿"], ["Autre", "🏪"]];
   const PARQ = [["coeur", "Un médecin t'a déjà parlé d'un problème cardiaque ou d'hypertension"], ["poitrine", "Tu as déjà eu une douleur dans la poitrine pendant un effort"], ["malaise", "Tu as déjà fait un malaise ou eu des vertiges importants"], ["traitement", "Tu prends un traitement médical régulier"], ["grossesse", "Tu es enceinte ou tu as accouché il y a moins de 6 mois"]];
 
   const blank = () => ({ name: "", consent: false, sex: "", age: null, height: null, weight: null, waist: null, fat: null,
     goal: "", nutriOnly: false, targetWeight: null, start: P.nextMonday(), level: "", days: [], sessionMin: 60, equip: "",
     parq: [], injuries: [], injuryNote: "", job: "", sport: "", sportName: "", sportDays: [],
-    diet: "halal", allergies: [], dislikes: "", mealsPerDay: 4, build: "", bed: "23:00", wake: "07:00", trainStart: "", trainEnd: "" });
+    diet: "halal", budget: "", store: "", allergies: [], dislikes: "", mealsPerDay: 4, build: "", bed: "23:00", wake: "07:00", trainStart: "", trainEnd: "" });
 
   const fromCore = core => { const p = core.profile || {}; const b = blank(); const o = Object.assign(b, p.answers || {}); if (!p.answers) { o.sex = p.sex || ""; o.age = p.age || null; o.height = p.height || null; } o.consent = false; return o; };
 
@@ -131,10 +132,15 @@
           <${Chips} items=${INJ} value=${a.injuries} onChange=${v => set("injuries", v)}/>
           ${a.injuries.length ? html`<${TextField} id="ob-inj" label="Précise (côté, consignes du kiné…)" value=${a.injuryNote} onChange=${v => set("injuryNote", v)}/>` : null}` },
       { k: "diet", t: "Tu manges…", auto: true, need: () => null,
-        body: () => html`<${Big} value=${a.diet} onPick=${v => pick("diet", v)} items=${[["halal", "🌙", "Halal"], ["sanporc", "🚫", "Sans porc"], ["aucun", "🍖", "De tout"], ["vege", "🥦", "Végétarien", "Tu remplaceras les plats avec viande par tes recettes"]]}/>` },
+        body: () => html`<${Big} value=${a.diet} onPick=${v => pick("diet", v)} items=${[["halal", "🌙", "Halal"], ["sanporc", "🚫", "Sans porc"], ["aucun", "🍖", "De tout"], ["vege", "🥦", "Végétarien", "Des plats sans viande ni poisson"]]}/>` },
       { k: "allergy", t: "Des allergies ou des aliments à éviter ?", btn: a.allergies.length || a.dislikes ? "Continuer" : "Non, rien", need: () => null,
         body: () => html`<${Chips} items=${ALL} value=${a.allergies} onChange=${v => set("allergies", v)}/>
           <${TextField} id="ob-dis" label="Ce que tu n'aimes pas (facultatif)" value=${a.dislikes} onChange=${v => set("dislikes", v)}/>` },
+      { k: "budget", t: "Ton budget courses par semaine ?", auto: true, need: () => null,
+        body: () => html`<${Big} value=${a.budget} onPick=${v => pick("budget", v)} items=${[["b30", "🪙", "Moins de 30 €", "Étudiant, petit budget"], ["b50", "💶", "30 à 50 €"], ["b80", "💳", "50 à 80 €"], ["b80p", "💎", "Plus de 80 €"], ["", "🤷", "Je ne sais pas"]]}/>
+          <p class="muted small">Pour 1 personne. Avec un petit budget, l'app évite les ingrédients les plus chers (saumon, bœuf, amandes…).</p>` },
+      { k: "store", t: "Tu fais tes courses où ?", auto: true, need: () => null,
+        body: () => html`<${Big} small value=${a.store} onPick=${v => pick("store", v)} items=${STORES.map(([k, e]) => [k, e, k])}/>` },
       { k: "time", t: "Tes horaires", btn: "Voir mon programme", need: () => null,
         body: () => html`<div class="grid g2 tight"><${TimeField} id="ob-wake" label="Je me lève à" value=${a.wake} onChange=${v => set("wake", v)}/><${TimeField} id="ob-bed" label="Je me couche à" value=${a.bed} onChange=${v => set("bed", v)}/></div>
           ${nutri ? null : html`<div class="grid g2 tight"><${TimeField} id="ob-ts" label="Je m'entraîne vers (facultatif)" value=${a.trainStart} onChange=${v => set("trainStart", v)}/><${TimeField} id="ob-te" label="Jusqu'à" value=${a.trainEnd} onChange=${v => set("trainEnd", v)}/></div>`}
@@ -156,11 +162,12 @@
       const today = B.today();
       S.setCore(c => {
         c.profile = Object.assign({}, c.profile, { onboarded: true, name: a.name.trim(), sex: a.sex, age: a.age, height: a.height, weight: a.weight, start: a.start,
-          goal: a.goal, level: a.level, equip: a.equip, injuries: a.injuries, sport: a.sport, diet: a.diet, allergies: a.allergies, answers: Object.assign({}, a, { consent: true }), answeredAt: today });
+          goal: a.goal, level: a.level, equip: a.equip, injuries: a.injuries, sport: a.sport, diet: a.diet, budget: a.budget, store: a.store, allergies: a.allergies, answers: Object.assign({}, a, { consent: true }), answeredAt: today });
         if (!(legacy && keep)) { c.plan = prog; c.express = {}; c.typeOverride = {}; }
         c.goals = Object.assign({}, c.goals, g);
         c.goalsHistory = (c.goalsHistory || []).concat([{ date: today, goals: g, note: "Objectifs proposés par le questionnaire et validés" + (edit ? " (modifiés)" : "") }]);
         c.menuScale = scale;
+        c.menuPlan = P.adaptMenu((c.menuPlan && c.menuPlan.length ? c.menuPlan : B.DAYS.map(d => d.m)).map(d => d.slice()), { diet: a.diet, budget: a.budget });
         c.schedule = c.schedule || {};
         Object.keys(B.DAY_TYPES).forEach(t => { c.schedule[t] = Object.assign({ wake: a.wake, bed: a.bed }, c.schedule[t] || {});
           if (B.DAY_TYPES[t].kind === "muscu" && B.toMin(a.trainStart) != null) c.schedule[t] = Object.assign({}, c.schedule[t], { training: a.trainStart, trainingEnd: B.toMin(a.trainEnd) != null ? a.trainEnd : undefined }); });

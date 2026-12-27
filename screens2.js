@@ -3,6 +3,7 @@
   const { useState, useMemo, useEffect, useRef } = React;
   const { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note } = window.UI;
   const B = window.BP, V = window.BPV, S = window.BPStore;
+  const P = window.BPPlan;
   const SLOTS = [["pdj", "Petit-déjeuner"], ["dej", "Déjeuner"], ["col", "Collation"], ["din", "Dîner"], ["col2", "Collation du soir"], ["encas", "En-cas"]];
   const SLOTN = Object.fromEntries(SLOTS);
   const KIND_TO_SLOT = { pdj: "pdj", dej: "dej", col: "col", din: "din", col2: "col2", perso: "col" };
@@ -125,7 +126,57 @@
   }
 
   // ---------- Nutrition ----------
-  function Nutrition({ st, date, sub, setSub }) {
+  // Programme nutrition simplifié : les plats de la semaine, leurs ingrédients, la liste de courses
+  function NutriPlan({ st, date, setSub, go }) {
+    const { core, days } = st;
+    const [off, setOff] = useState(0);
+    const [open, setOpen] = useState(null);
+    const [swap, setSwap] = useState(null);
+    const [sheet, setSheet] = useState(null);
+    const d = B.addDays(date, off), mi = B.menuIndex(d), menu = core.menuPlan[mi] || [];
+    const day = days[d] || B.emptyDay(d);
+    const prof = core.profile || {};
+    const tot = B.sumM(menu.map(mid => B.mealMacro(mid, core)));
+    const ate = slot => (day.food || []).some(x => x.validated && x.meal === slot);
+    const fr = n => Math.round(n || 0).toLocaleString("fr-FR");
+    const logMeal = mid => S.setDay(d, dd => { const m = B.getMeal(mid, core), slot = KIND_TO_SLOT[m.kind] || "col";
+      m.items.forEach(([id, gg]) => { const f = B.food(id, core); dd.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); }); });
+    const alts = (mid) => { const m = B.getMeal(mid, core); const ref = B.mealMacro(mid, core);
+      return Object.keys(B.MEALS).filter(id => id !== mid && B.MEALS[id].kind === m.kind && P.mealOk(id, prof)).map(id => ({ id, m: B.getMeal(id, core), mm: B.mealMacro(id, core) }))
+        .filter(a => a.m && a.m.items.length).sort((a, b) => Math.abs(a.mm.kcal - ref.kcal) - Math.abs(b.mm.kcal - ref.kcal)).slice(0, 4); };
+    const shopN = Object.keys(B.shoppingFor(core, mi < 7 ? 1 : 2)).filter(id => id !== "cafe").length;
+    const budget = { b30: "moins de 30 €", b50: "30 à 50 €", b80: "50 à 80 €", b80p: "plus de 80 €" }[prof.budget];
+    return html`<div class="screen np">
+      <h2 class="np-h">Ton programme nutrition</h2>
+      <p class="muted np-sub">${fr(core.goals.kcal)} kcal par jour${prof.diet === "vege" ? " · végétarien" : prof.diet === "halal" ? " · halal" : ""}${budget ? " · budget " + budget : ""}</p>
+      <div class="np-days">${Array.from({ length: 7 }, (_, k) => { const x = B.addDays(date, k); return html`<button key=${k} class=${k === off ? "on" : ""} onClick=${() => { setOff(k); setOpen(null); }}>
+        <small>${k === 0 ? "Auj." : B.fmtLong(x).split(" ")[0].slice(0, 3)}</small><b>${B.parse(x).getDate()}</b></button>`; })}</div>
+      <div class="np-tot"><span><b>${fr(tot.kcal)}</b> kcal</span><span><b>${fr(tot.p)}</b> g protéines</span><span><b>${fr(tot.g)}</b> g glucides</span><span><b>${fr(tot.l)}</b> g lipides</span></div>
+      ${menu.map((mid, idx) => { const m = B.getMeal(mid, core); if (!m) return null; const mm = B.mealMacro(mid, core); const slot = KIND_TO_SLOT[m.kind] || "col"; const isOpen = open === idx;
+        return html`<div key=${idx + mid} class=${"np-meal" + (isOpen ? " open" : "") + (ate(slot) ? " ok" : "")}>
+          <button class="np-top" onClick=${() => { setOpen(isOpen ? null : idx); setSwap(null); }} aria-expanded=${isOpen}>
+            <span class="np-img"><${V.Plate} items=${m.items} size=${58} seed=${idx + mid.length}/></span>
+            <span class="np-t"><small>${SLOTN[slot]}${ate(slot) ? " · mangé ✓" : ""}</small><b>${m.name}</b><i>${fr(mm.kcal)} kcal · ${fr(mm.p)} g prot.${m.prep ? " · " + m.prep + " min" : ""}</i></span>
+            <${Icon} n=${isOpen ? "up" : "down"} s=${18}/></button>
+          ${isOpen ? html`<div class="np-body">
+            <ul class="td-ing">${m.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>
+            ${m.steps && m.steps.length ? html`<ol class="np-steps">${m.steps.map((t, k) => html`<li key=${k}>${t}</li>`)}</ol>` : null}
+            <div class="np-acts">
+              ${off === 0 && !ate(slot) ? html`<button class="btn sm" onClick=${() => logMeal(mid)}><${Icon} n="check" s=${15} w=${3}/> Je l'ai mangé</button>` : null}
+              <button class="btn ghost sm" onClick=${() => setSwap(swap === idx ? null : idx)}>🔁 Changer de plat</button></div>
+            ${swap === idx ? html`<div class="np-swap">${alts(mid).map(a => html`<button key=${a.id} class="td-alt" onClick=${() => { S.setCore(c => { c.menuPlan = c.menuPlan.map(x => x.slice()); c.menuPlan[mi][idx] = a.id; }); setSwap(null); }}>
+              <span><b>${a.m.name}</b><small>${fr(a.mm.kcal)} kcal · ${fr(a.mm.p)} g prot.</small></span><i>Choisir</i></button>`)}
+              <p class="muted small">Le plat change pour ce jour du menu (il revient tous les 14 jours).</p></div>` : null}
+          </div>` : null}
+        </div>`; })}
+      <button class="np-shop" onClick=${() => go && go("shopping")}><span>🛒</span><span><b>Ma liste de courses</b><small>${shopN} produits pour la semaine${prof.store && prof.store !== "Autre" ? " · " + prof.store : ""}</small></span><${Icon} n="right" s=${18}/></button>
+      <div class="np-links"><button class="s-link" onClick=${() => setSub("journal")}>Journal détaillé</button><button class="s-link" onClick=${() => setSub("foods")}>Aliments</button><button class="s-link" onClick=${() => setSub("recipes")}>Mes recettes</button><button class="s-link" onClick=${() => setSub("menus")}>Menus 14 jours</button></div>
+      ${sheet}
+    </div>`;
+  }
+
+  function Nutrition({ st, date, sub, setSub, go }) {
+    if (!sub || sub === "plan") return html`<${NutriPlan} st=${st} date=${date} setSub=${setSub} go=${go}/>`;
     const { core, days } = st;
     const day = days[date] || B.emptyDay(date);
     const [sheet, setSheet] = useState(null);
@@ -140,6 +191,7 @@
     });
     const s = sub || "journal";
     return html`<div class="screen">
+      <button class="s-link np-back" onClick=${() => setSub("plan")}>‹ Mon programme nutrition</button>
       <div class="row between wrap"><h2>Nutrition</h2><${Seg} value=${s} onChange=${setSub} options=${[["journal", "Journal"], ["menus", "Menus 14 j"], ["foods", "Aliments"], ["recipes", "Recettes"]]}/></div>
       ${s === "journal" ? html`
         <div class="grid g2">
@@ -306,6 +358,7 @@
     Object.entries(tot).forEach(([id, g]) => { const f = B.food(id, core); if (!f || id === "cafe") return; (byCat[f.cat] = byCat[f.cat] || []).push({ id, f, g }); });
     const paid = Object.values(sh).reduce((a, x) => a + (B.num(x.price) || 0), 0);
     const ref = core.prices || {};
+    const store = core.profile && core.profile.store && core.profile.store !== "Autre" ? core.profile.store : "";
     const est = (id, g) => { const r = ref[id]; if (!r || !(r.price > 0) || !(r.pack > 0)) return null; return Math.ceil(g / r.pack - 0.05) * r.price; };
     const allItems = Object.values(byCat).flat(); const withP = allItems.filter(x => est(x.id, x.g) != null);
     const estTot = withP.reduce((a, x) => a + est(x.id, x.g), 0);
@@ -325,7 +378,7 @@
       ${B.CATS.filter(c => byCat[c]).map(cat => html`<div key=${cat} class="card"><h4>${cat}</h4>
         ${byCat[cat].sort((a, b) => a.f.name.localeCompare(b.f.name)).map(({ id, f, g }) => { const it = sh[id] || {}; return html`<div key=${id} class=${"shop" + (it.done ? " done" : "")}>
           <button class=${"vchk" + (it.done ? " on" : "")} aria-label=${"Acheté : " + f.name} onClick=${() => upd(id, "done", !it.done)}>${it.done ? html`<${Icon} n="check" s=${14} w=${3}/>` : null}</button>
-          <div class="grow"><b>${f.name}</b><small>${fmtQ(f, g)}${est(id, g) != null ? " · ≈ " + eur(est(id, g)) + " (" + Math.ceil(g / ref[id].pack - 0.05) + " × " + (ref[id].store || "") + ")" : ""}</small>
+          <div class="grow"><b>${f.name}</b>${store ? html`<a class="shop-price" href=${"https://www.google.com/search?q=" + encodeURIComponent("prix " + f.name.replace(/\s*\(.*\)/, "") + " " + store)} target="_blank" rel="noopener">Prix chez ${store} ↗</a>` : null}<small>${fmtQ(f, g)}${est(id, g) != null ? " · ≈ " + eur(est(id, g)) + " (" + Math.ceil(g / ref[id].pack - 0.05) + " × " + (ref[id].store || "") + ")" : ""}</small>
             <details class="pref"><summary>${ref[id] && ref[id].price ? "Prix " + (ref[id].store || "") + " : " + eur(ref[id].price) + " / " + ref[id].pack + (f.unit ? " " + f.unit[1] : " g") : "Ajouter le prix en rayon"}</summary>
               <div class="row gap wrap">
                 <div class="gin"><input inputmode="decimal" aria-label=${"Prix du paquet " + f.name} placeholder="prix" defaultValue=${ref[id] && ref[id].price != null ? ref[id].price : ""} onChange=${e => setRef(id, "price", B.num(e.target.value))}/><em>€</em></div>

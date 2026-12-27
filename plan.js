@@ -262,5 +262,22 @@
   // Lundi suivant (ou aujourd'hui si on est lundi)
   const nextMonday = () => { const t = B.today(); const d = B.parse(t).getDay(); return d === 1 ? t : B.addDays(t, (8 - d) % 7 || 7); };
 
-  window.BPPlan = { nutrition, program, analyze, duration, menuKcalAvg, GOALS, nextMonday, TEMPLATES, SLOTS };
+
+  // Menus adaptés : végétarien (sans viande ni poisson) et petit budget (sans les ingrédients les plus chers).
+  // Pas de prix inventés : on évite simplement des aliments connus pour être chers.
+  const PRICEY = ["saumon", "boeuf5", "cabillaud", "amandes", "noix", "avocat", "rouges", "whey"];
+  const MEATY = id => { const f = window.BP_DATA.FOODS[id]; return !!f && (f.cat === "Viandes" || f.cat === "Poissons"); };
+  const mealOk = (mid, prof) => { const m = window.BP_DATA.MEALS[mid]; if (!m) return true; prof = prof || {};
+    if (prof.diet === "vege" && m.items.some(([id]) => MEATY(id))) return false;
+    if ((prof.budget === "b30" || prof.budget === "b50") && m.items.some(([id]) => PRICEY.includes(id))) return false;
+    return true; };
+  const mealKcal = mid => window.BP_DATA.MEALS[mid].items.reduce((a, [id, g]) => a + window.BP_DATA.FOODS[id].kcal * g / 100, 0);
+  const adaptMenu = (plan, prof) => { const M = window.BP_DATA.MEALS; let turn = 0;
+    return plan.map(day => day.map(mid => { if (!M[mid] || mealOk(mid, prof)) return mid;
+      let c = Object.keys(M).filter(id => M[id].kind === M[mid].kind && mealOk(id, prof));
+      if (!c.length && prof.diet === "vege") c = Object.keys(M).filter(id => M[id].kind === M[mid].kind && mealOk(id, { diet: "vege" }));
+      if (!c.length) return mid;
+      const k = mealKcal(mid); c.sort((a, b) => Math.abs(mealKcal(a) - k) - Math.abs(mealKcal(b) - k));
+      return c[(turn++) % Math.min(3, c.length)]; })); };
+  window.BPPlan = { mealOk, adaptMenu, nutrition, program, analyze, duration, menuKcalAvg, GOALS, nextMonday, TEMPLATES, SLOTS };
 })();
