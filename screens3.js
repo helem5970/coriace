@@ -6,7 +6,7 @@
   const rangeDays = (end, n) => Array.from({ length: n }, (_, i) => B.addDays(end, i - n + 1));
 
   // ---------- Sommeil ----------
-  function Sleep({ st, date }) {
+  function SleepDetail({ st, date }) {
     const { core, days } = st;
     const day = days[date] || B.emptyDay(date);
     const sl = day.sleep || {};
@@ -52,7 +52,7 @@
   }
 
   // ---------- Compléments ----------
-  function Supplements({ st, date }) {
+  function SuppDetail({ st, date }) {
     const { core, days } = st;
     const day = days[date] || B.emptyDay(date);
     const sp = core.supp;
@@ -131,6 +131,66 @@
           ${day.caffeine.map((c, i) => html`<li key=${c.id}><span>${c.time || "—"} · ${c.name}</span><b>${c.mg != null ? c.mg + " mg" : "dosage inconnu"} <button class="ib" aria-label="Supprimer" onClick=${() => S.setDay(date, d => { d.caffeine.splice(i, 1); })}><${Icon} n="trash" s=${14}/></button></b></li>`)}
         </ul>` : null}
       </div>
+    </div>`;
+  }
+
+  // ---------- Sommeil ultra simple : 1 appui pour la nuit, 1 emoji pour le ressenti ----------
+  function Sleep({ st, date }) {
+    const { core, days } = st;
+    const [detail, setDetail] = useState(false);
+    const [ed, setEd] = useState(null);
+    if (detail) return html`<div><button class="s-link np-back" onClick=${() => setDetail(false)}>‹ Mon sommeil</button><${SleepDetail} st=${st} date=${date}/></div>`;
+    const day = days[date] || B.emptyDay(date), sl = day.sleep || {};
+    const sched = core.schedule[B.dayType(date, core)] || {};
+    const usual = { bed: sched.bed || "23:00", wake: sched.wake || "07:00" };
+    const dur = B.sleepDur(sl), g = core.goals;
+    const adv = B.recoveryAdvice(B.recoveryScore(sl), sl);
+    const save = v => { S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, v); }); setEd(null); };
+    const week = rangeDays(date, 7).map(d => { const v = days[d] && B.sleepDur(days[d].sleep); return { d, v }; });
+    const vals = week.filter(x => x.v != null).map(x => x.v), avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    const FEEL = [[2, "😫", "Épuisé"], [5, "😐", "Moyen"], [7, "🙂", "Bien"], [9, "😃", "En forme"]];
+    return html`<div class="screen np">
+      <h2 class="np-h">Ton sommeil</h2>
+      <div class="sl-card">
+        ${dur != null && !ed ? html`<small>Cette nuit</small><b class="sl-big">${B.hm(dur)}</b><p class="muted">${sl.bed || "—"} → ${sl.wake || "—"} · <button class="s-link" onClick=${() => setEd({ bed: sl.bed || usual.bed, wake: sl.wake || usual.wake })}>modifier</button></p>
+            <p class="sl-q">Comment tu te sens ?</p>
+            <div class="sl-feel">${FEEL.map(([v, e, l]) => html`<button key=${v} class=${+sl.quality === v ? "on" : ""} onClick=${() => save({ quality: v, energy: v })} aria-label=${l}><span>${e}</span><small>${l}</small></button>`)}</div>`
+        : html`<small>Cette nuit</small><p class="sl-q">Tu as dormi de</p>
+            <div class="grid g2 tight"><${TimeField} id="sl-sb" label="Couché à" value=${(ed || usual).bed} onChange=${v => setEd(Object.assign({}, ed || usual, { bed: v }))}/><${TimeField} id="sl-sw" label="Levé à" value=${(ed || usual).wake} onChange=${v => setEd(Object.assign({}, ed || usual, { wake: v }))}/></div>
+            <button class="btn wide" onClick=${() => save(ed || usual)}><${Icon} n="check" s=${18} w=${3}/> C'est ça</button>`}
+      </div>
+      ${adv.level !== "na" ? html`<p class="td-tip"><b>Le mot du coach</b>${adv.text}</p>` : null}
+      <div class="sl-card"><small>Ta semaine · moyenne ${avg != null ? B.hm(avg) : "—"} · objectif ${g.sleepMin}–${g.sleepMax} h</small>
+        <div class="sl-bars">${week.map(x => html`<div key=${x.d}><i style=${{ height: x.v != null ? Math.min(100, x.v / 60 / 10 * 100) + "%" : "4%", background: x.v == null ? "rgba(255,255,255,.15)" : x.v < g.sleepMin * 60 ? "#FFB020" : "var(--grad)" }}></i><small>${B.fmtLong(x.d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div></div>
+      <button class="s-link" onClick=${() => setDetail(true)}>Plus de détails (réveils, fatigue, courbatures…)</button>
+    </div>`;
+  }
+
+  // ---------- Compléments ultra simples : ta liste, une case par jour ----------
+  const SUPP_PRESETS = ["Créatine", "Whey", "Vitamine D", "Oméga-3", "Magnésium", "Multivitamines", "Pré-workout"];
+  function Supplements({ st, date }) {
+    const { core, days } = st;
+    const [detail, setDetail] = useState(false);
+    const [other, setOther] = useState("");
+    if (detail) return html`<div><button class="s-link np-back" onClick=${() => setDetail(false)}>‹ Mes compléments</button><${SuppDetail} st=${st} date=${date}/></div>`;
+    const day = days[date] || B.emptyDay(date);
+    const list = core.suppList || [];
+    const taken = id => id === "creatine" ? !!(day.creatine && day.creatine.taken) : !!(day.supps && day.supps[id]);
+    const toggle = id => S.setDay(date, d => { if (id === "creatine") d.creatine = Object.assign({}, d.creatine, { taken: !(d.creatine && d.creatine.taken) }); else { d.supps = Object.assign({}, d.supps); d.supps[id] = !d.supps[id]; } });
+    const add = name => { name = name.trim(); if (!name) return; S.setCore(c => { const l = (c.suppList || []).slice(); const id = /cr[ée]atine/i.test(name) ? "creatine" : B.uid(); if (!l.some(x => x.id === id || x.name.toLowerCase() === name.toLowerCase())) l.push({ id, name }); c.suppList = l; }); setOther(""); };
+    const del = id => S.setCore(c => { c.suppList = (c.suppList || []).filter(x => x.id !== id); });
+    const n = list.filter(x => taken(x.id)).length;
+    return html`<div class="screen np">
+      <h2 class="np-h">Tes compléments</h2>
+      <p class="muted np-sub">Aucun n'est obligatoire. Coche ce que tu as pris aujourd'hui${list.length ? " · " + n + "/" + list.length : ""}.</p>
+      ${list.map(x => html`<div key=${x.id} class=${"td-row" + (taken(x.id) ? " ok" : "")}>
+        <button class="td-ck" aria-label=${x.name + (taken(x.id) ? " : pris" : " : marquer comme pris")} onClick=${() => toggle(x.id)}>${taken(x.id) ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
+        <button class="td-t" onClick=${() => toggle(x.id)}><b>${x.name}</b><small>${taken(x.id) ? "Pris aujourd'hui" : "Pas encore"}</small></button>
+        <button class="ib" aria-label=${"Retirer " + x.name} onClick=${() => del(x.id)}><${Icon} n="x" s=${16}/></button></div>`)}
+      <div class="sl-card"><small>${list.length ? "Ajouter un complément" : "Tu en prends ? Touche pour l'ajouter"}</small>
+        <div class="td-more">${SUPP_PRESETS.filter(p => !list.some(x => x.name === p)).map(p => html`<button key=${p} class="td-pill" onClick=${() => add(p)}>+ ${p}</button>`)}</div>
+        <div class="row gap"><input class="inp grow" placeholder="Autre (ex. zinc)" aria-label="Autre complément" value=${other} onInput=${e => setOther(e.target.value)}/><button class="btn sm" disabled=${!other.trim()} onClick=${() => add(other)}>Ajouter</button></div></div>
+      <button class="s-link" onClick=${() => setDetail(true)}>Plus de détails (caféine, dosages, pré-workout…)</button>
     </div>`;
   }
 

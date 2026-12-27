@@ -461,6 +461,15 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     if (T.kind === "muscu") { const ta = at(sched.training, 1080);
       rows.push({ k: "sport", t: ta, done: trained, title: "Séance " + T.label, sub: (sched.training ? sched.training + " · " : "") + B.sessionTarget() + " min", act: trained ? null : day.active ? "Reprendre" : "Go", onAct: () => openWorkout(day.active ? day.active.type : type), onOpen: () => openWorkout(day.active ? day.active.type : type) }); }
     else if (T.kind === "foot" || day.football) rows.push({ k: "foot", t: at(sched.foot, 1140), done: !!day.football, title: "Football", sub: sched.foot ? "à " + sched.foot : "Note ton match", act: day.football ? null : "Noter", onAct: () => go("training", "foot"), onOpen: () => go("training", "foot") });
+    // Ta nuit : un appui le matin (heures habituelles), sinon on touche pour modifier
+    const usual = { bed: sched.bed || "23:00", wake: sched.wake || "07:00" };
+    if (isTodayFn(date) && !(day.sleep && day.sleep.wake) && nowM < 14 * 60)
+      rows.push({ k: "nuit", t: at(usual.wake, 420) - 1, done: false, title: "Ta nuit", sub: usual.bed + " → " + usual.wake + " ?", act: "OK", onAct: () => S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, usual); }), onOpen: () => go("sleep") });
+    const sup = core.suppList || [];
+    if (sup.length) { const tk = x => x.id === "creatine" ? !!(day.creatine && day.creatine.taken) : !!(day.supps && day.supps[x.id]);
+      const setAll = v => S.setDay(date, d => { d.supps = Object.assign({}, d.supps); sup.forEach(x => { if (x.id === "creatine") d.creatine = Object.assign({}, d.creatine, { taken: v }); else d.supps[x.id] = v; }); });
+      const allT = sup.every(tk);
+      rows.push({ k: "supp", t: at(usual.wake, 420) + 40, done: allT, title: "Compléments", sub: sup.map(x => x.name).join(", "), act: allT ? null : "Pris", onAct: () => setAll(true), onUndo: () => setAll(false), onOpen: () => go("supplements") }); }
     rows.sort((a, b) => a.t - b.t);
     const doneN = rows.filter(r => r.done).length;
 
