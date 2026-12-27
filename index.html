@@ -645,6 +645,29 @@ header.top,nav.bottom{background:rgba(4,16,42,.78)!important;backdrop-filter:blu
 .sl-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:110px;align-items:end}
 .sl-bars div{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
 .sl-bars i{display:block;width:100%;border-radius:8px}.sl-bars small{color:var(--mute);font-size:11px;font-weight:700}
+
+/* Progrès ludique */
+.pg-rank{display:flex;align-items:center;gap:14px;padding:16px;border-radius:22px;background:linear-gradient(120deg,rgba(255,255,255,.14),rgba(159,208,255,.06));border:1px solid rgba(255,255,255,.14)}
+.pg-badge{width:66px;height:66px;flex-shrink:0;border-radius:20px;background:var(--grad);color:var(--on-acc);display:grid;place-items:center;font-family:"Bebas Neue",sans-serif;font-size:32px;box-shadow:0 8px 30px rgba(159,208,255,.35)}
+.pg-rank small{display:block;color:var(--mute);font-weight:600;font-size:12px}.pg-rank b{display:block;font-family:"Bebas Neue",sans-serif;font-weight:400;font-size:32px;line-height:1.05}
+.pg-rank .bar{height:8px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden;margin:6px 0 4px}.pg-rank .bar i{display:block;height:100%;background:var(--grad);border-radius:9px}
+.pg-3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.pg-3 div{padding:12px 4px;border-radius:18px;background:rgba(255,255,255,.07)}.pg-3 b{display:block;font-family:"Bebas Neue",sans-serif;font-weight:400;font-size:32px;line-height:1}.pg-3 small{color:var(--mute);font-size:12px}
+.pg-dots{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.pg-dots div{display:flex;flex-direction:column;align-items:center;gap:4px}.pg-dots i{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.2);display:grid;place-items:center;font-style:normal;font-weight:900;color:#05301f}
+.pg-dots .on i{background:var(--ok);border-color:var(--ok)}.pg-dots small{color:var(--mute);font-size:11px;font-weight:700}
+.pg-u{font-size:26px;color:var(--mute)}
+.pg-dw{text-align:right;font-weight:800;font-size:18px;color:#FFB020}.pg-dw.good{color:var(--ok)}.pg-dw small{display:block;font-size:12px;color:var(--mute);font-weight:600}
+.pg-badges{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pg-badges div{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:10px 4px;border-radius:16px;background:rgba(255,255,255,.05);opacity:.55}
+.pg-badges div.on{opacity:1;background:rgba(255,255,255,.1)}.pg-badges span{font-size:26px}.pg-badges small{font-size:10.5px;line-height:1.2;color:var(--mute);font-weight:700}
+
+/* Courses simples */
+.sh-w button{flex:1;padding:10px 0}.sh-w b{font-size:14px!important}
+.sh-prog .sh-cart{font-size:34px}
+.sh-row{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.07)}.sh-row:last-child{border:0}
+.sh-row .td-ck{width:30px;height:30px}.sh-row.ok .td-ck{background:var(--ok);border-color:var(--ok)}
+.sh-row.ok .td-t b{text-decoration:line-through;color:var(--mute)}
 </style>
 </head>
 <body>

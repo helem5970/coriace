@@ -199,16 +199,65 @@
   const resize = file => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => { const img = new Image(); img.onload = () => { const k = Math.min(1, 720 / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.8)); }; img.onerror = rej; img.src = fr.result; }; fr.readAsDataURL(file); });
   const photoSrc = ref => !ref ? null : ref.startsWith("asset:") ? "/_blob/" + ref.slice(6) : S.photos[ref] || null;
 
-  function Progress({ st, date, sub, setSub }) {
+  function ProgressDetail({ st, date, sub, setSub }) {
     const { measures, core, days } = st;
     const s = sub || "semaine";
     return html`<div class="screen">
-      <div class="row between wrap"><h2>Progression</h2><${Seg} value=${s} onChange=${setSub} options=${[["semaine", "Semaine"], ["mesures", "Mesures"], ["courbes", "Courbes"], ["photos", "Photos"], ["bilans", "Bilans"]]}/></div>
+      <div class="row between wrap"><h2>Progression</h2><${Seg} value=${s === "simple" ? "semaine" : s} onChange=${setSub} options=${[["semaine", "Semaine"], ["mesures", "Mesures"], ["courbes", "Courbes"], ["photos", "Photos"], ["bilans", "Bilans"]]}/></div>
       ${s === "semaine" ? html`<${Week} st=${st} date=${date}/>` : null}
       ${s === "mesures" ? html`<${Measures} st=${st} date=${date}/>` : null}
       ${s === "courbes" ? html`<${Curves} st=${st}/>` : null}
       ${s === "photos" ? html`<${Photos} st=${st} date=${date}/>` : null}
       ${s === "bilans" ? html`<${Reviews} st=${st}/>` : null}
+    </div>`;
+  }
+
+  // ---------- Progrès ludique : rang, badges, poids à la molette, ta semaine ----------
+  const RANKS = [[0, "Recrue", "I"], [7, "Solide", "II"], [21, "Coriace", "III"], [42, "Inarrêtable", "IV"], [70, "Légende", "V"]];
+  function Progress({ st, date, sub, setSub }) {
+    const [kg, setKg] = useState(null), [weigh, setWeigh] = useState(false);
+    if (sub && sub !== "simple") return html`<div><button class="s-link np-back" onClick=${() => setSub("simple")}>‹ Mes progrès</button><${ProgressDetail} st=${st} date=${date} sub=${sub} setSub=${setSub}/></div>`;
+    const { core, days, measures } = st;
+    const active = d => { const x = days[d]; return !!x && ((x.food || []).some(i => i.validated) || (x.workouts || []).length > 0 || (x.checks && x.checks.sport === true)); };
+    const allActive = Object.keys(days).filter(active).sort();
+    const nAct = allActive.length;
+    let streak = 0; for (let d = active(date) ? date : B.addDays(date, -1); active(d) && streak < 400; d = B.addDays(d, -1)) streak++;
+    let best = 0, run = 0, prev = null; allActive.forEach(d => { run = prev && B.addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; });
+    const ri = RANKS.reduce((a, r, i) => nAct >= r[0] ? i : a, 0), rk = RANKS[ri], nx = RANKS[ri + 1];
+    const nWo = Object.values(days).reduce((a, x) => a + (x.workouts || []).length, 0);
+    const ws = measures.list.filter(m => m.weight != null).sort((a, b) => a.date < b.date ? -1 : 1);
+    const w0 = ws[0], w1 = ws[ws.length - 1], dw = w0 && w1 && w1 !== w0 ? Math.round((w1.weight - w0.weight) * 10) / 10 : null;
+    const goal = (core.profile && core.profile.goal) || "";
+    const losing = ["perte", "seche", "recompo", "reequilibrage"].includes(goal);
+    const week = rangeDays(date, 7);
+    const wAct = week.filter(active).length, wWo = week.reduce((a, d) => a + ((days[d] && days[d].workouts) || []).length, 0);
+    const kc = week.map(d => days[d] && (days[d].food || []).some(i => i.validated) ? B.consumed(days[d]).kcal : null).filter(v => v != null);
+    const avgK = kc.length ? Math.round(kc.reduce((a, b) => a + b, 0) / kc.length) : null;
+    const BADGES = [["🍽️", "Premier repas validé", nAct >= 1], ["🔥", "3 jours d'affilée", best >= 3], ["📅", "Une semaine sans lâcher", best >= 7], ["🏋️", "Première séance", nWo >= 1],
+      ["💪", "10 séances", nWo >= 10], ["⚖️", losing ? "1 kg en moins" : "Première pesée", losing ? dw != null && dw <= -1 : ws.length >= 1], ["🏆", "30 jours actifs", nAct >= 30], ["👑", "Légende", nAct >= 70]];
+    const fr1 = v => String(v).replace(".", ",");
+    const saveKg = () => { const v = kg; if (!(v >= 30 && v <= 300)) return; S.setMeasures(m => { const x = m.list.find(y => y.date === date); if (x) x.weight = v; else m.list.push({ id: B.uid(), date, weight: v, note: "Pesée" }); }); setWeigh(false); };
+    const Wheel = window.SC4.Wheel;
+    return html`<div class="screen np">
+      <h2 class="np-h">Tes progrès</h2>
+      <div class="pg-rank"><div class="pg-badge">${rk[2]}</div><div class="grow"><small>Ton rang</small><b>${rk[1]}</b>
+        <div class="bar"><i style=${{ width: (nx ? (nAct - rk[0]) / (nx[0] - rk[0]) * 100 : 100) + "%" }}></i></div>
+        <small>${nx ? (nx[0] - nAct) + " jour" + (nx[0] - nAct > 1 ? "s" : "") + " actif" + (nx[0] - nAct > 1 ? "s" : "") + " avant « " + nx[1] + " »" : "Rang maximum. Respect."}</small></div></div>
+      <div class="pg-3"><div><b>🔥 ${streak}</b><small>jours d'affilée</small></div><div><b>${nAct}</b><small>jours actifs</small></div><div><b>${nWo}</b><small>séances</small></div></div>
+      <div class="sl-card"><small>Ta semaine</small>
+        <div class="pg-dots">${week.map(d => html`<div key=${d} class=${active(d) ? "on" : ""}><i>${active(d) ? "✓" : ""}</i><small>${B.fmtLong(d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div>
+        <p class="muted small">${wAct}/7 jours actifs · ${wWo} séance${wWo > 1 ? "s" : ""}${avgK != null ? " · " + avgK.toLocaleString("fr-FR") + " kcal/jour en moyenne (objectif " + Math.round(core.goals.kcal).toLocaleString("fr-FR") + ")" : ""}</p></div>
+      <div class="sl-card"><small>Ton poids</small>
+        ${weigh ? html`<${Wheel} id="pg-w" value=${kg} def=${w1 ? w1.weight : 75} min=${30} max=${250} step=${0.1} major=${10} unit="kg" onChange=${setKg}/>
+            <div class="row gap"><button class="btn grow" onClick=${saveKg}>Enregistrer</button><button class="btn ghost" onClick=${() => setWeigh(false)}>Annuler</button></div>`
+          : html`<div class="row between center"><b class="sl-big">${w1 ? fr1(w1.weight) : "—"}<small class="pg-u"> kg</small></b>
+            ${dw != null ? html`<span class=${"pg-dw" + ((losing ? dw < 0 : dw > 0) ? " good" : "")}>${dw > 0 ? "+" : ""}${fr1(dw)} kg<small>depuis le ${B.fmtShort(w0.date)}</small></span>` : null}</div>
+            ${ws.length > 1 ? html`<${LineChart} h=${110} xs=${ws.slice(-12).map(m => B.fmtDM(m.date))} series=${[{ pts: ws.slice(-12).map((m, i) => [i, m.weight]), color: "#9FD0FF" }]}/>` : null}
+            <button class="btn ghost wide" onClick=${() => { setKg(null); setWeigh(true); }}>⚖️ Noter mon poids</button>`}
+      </div>
+      <div class="sl-card"><small>Tes badges · ${BADGES.filter(b => b[2]).length}/${BADGES.length}</small>
+        <div class="pg-badges">${BADGES.map(([e, l, ok]) => html`<div key=${l} class=${ok ? "on" : ""}><span>${ok ? e : "🔒"}</span><small>${l}</small></div>`)}</div></div>
+      <button class="s-link" onClick=${() => setSub("semaine")}>Plus de détails (mensurations, courbes, photos, bilans…)</button>
     </div>`;
   }
 

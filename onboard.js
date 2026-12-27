@@ -215,5 +215,5 @@
     </div>`;
   }
 
-  window.SC4 = { Onboarding, PlanInsight };
+  window.SC4 = { Onboarding, PlanInsight, Wheel };
 })();

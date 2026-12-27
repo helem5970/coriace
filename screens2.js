@@ -349,7 +349,38 @@
   }
 
   // ---------- Liste de courses ----------
+  // Courses simples : la liste de la semaine, une case par produit, un lien vers le vrai prix
   function Shopping({ st }) {
+    const { core } = st;
+    const [detail, setDetail] = useState(false);
+    const [w, setW] = useState(1);
+    if (detail) return html`<div><button class="s-link np-back" onClick=${() => setDetail(false)}>‹ Mes courses</button><${ShoppingDetail} st=${st}/></div>`;
+    const tot = B.shoppingFor(core, w), key = "w" + w, sh = core.shopping[key] || {};
+    const prof = core.profile || {}, store = prof.store && prof.store !== "Autre" ? prof.store : "";
+    const byCat = {};
+    Object.entries(tot).forEach(([id, g]) => { const f = B.food(id, core); if (!f || id === "cafe") return; (byCat[f.cat] = byCat[f.cat] || []).push({ id, f, g }); });
+    const all = Object.values(byCat).flat(), done = all.filter(x => sh[x.id] && sh[x.id].done).length;
+    const upd = id => S.setCore(c => { c.shopping[key] = c.shopping[key] || {}; c.shopping[key][id] = Object.assign({}, c.shopping[key][id], { done: !(c.shopping[key][id] && c.shopping[key][id].done) }); });
+    const qty = (f, g) => { if (f.unit) { const n = Math.ceil(g / f.unit[0]); return n + " " + f.unit[1] + (n > 1 && !/s$/.test(f.unit[1]) ? "s" : ""); } if (f.id === "lait") return (Math.ceil(g / 100) / 10).toLocaleString("fr-FR") + " L"; return g >= 1000 ? (Math.ceil(g / 100) / 10).toLocaleString("fr-FR") + " kg" : Math.ceil(g / 10) * 10 + " g"; };
+    const EM = { "Viandes": "🍗", "Poissons": "🐟", "Œufs": "🥚", "Produits laitiers": "🥛", "Féculents": "🍚", "Fruits": "🍎", "Légumes": "🥦", "Matières grasses": "🫒", "Épicerie": "🥫", "Boissons": "🧃" };
+    const budget = { b30: "moins de 30 €", b50: "30 à 50 €", b80: "50 à 80 €", b80p: "plus de 80 €" }[prof.budget];
+    return html`<div class="screen np">
+      <h2 class="np-h">Tes courses</h2>
+      <p class="muted np-sub">${store ? "Chez " + store + " · " : ""}pour ${core.portions || 1} personne${(core.portions || 1) > 1 ? "s" : ""}${budget ? " · budget " + budget : ""}</p>
+      <div class="np-days sh-w">${[[1, "Cette semaine"], [2, "Semaine suivante"]].map(([k, l]) => html`<button key=${k} class=${w === k ? "on" : ""} onClick=${() => setW(k)}><b>${l}</b></button>`)}</div>
+      <div class="pg-rank sh-prog"><div class="grow"><small>Dans ton panier</small><b>${done} / ${all.length}</b><div class="bar"><i style=${{ width: (all.length ? done / all.length * 100 : 0) + "%" }}></i></div></div><span class="sh-cart">🛒</span></div>
+      ${B.CATS.filter(c => byCat[c]).map(cat => html`<div key=${cat} class="sl-card"><small>${EM[cat] || ""} ${cat}</small>
+        ${byCat[cat].sort((a, b) => a.f.name.localeCompare(b.f.name)).map(({ id, f, g }) => { const on = !!(sh[id] && sh[id].done); return html`<div key=${id} class=${"sh-row" + (on ? " ok" : "")}>
+          <button class="td-ck" aria-label=${f.name + (on ? " : dans le panier" : " : à acheter")} onClick=${() => upd(id)}>${on ? html`<${Icon} n="check" s=${16} w=${3}/>` : null}</button>
+          <button class="td-t" onClick=${() => upd(id)}><b>${f.name.replace(/\s*\(.*\)/, "")}</b><small>${qty(f, g)}</small></button>
+          ${store ? html`<a class="shop-price" href=${"https://www.google.com/search?q=" + encodeURIComponent("prix " + f.name.replace(/\s*\(.*\)/, "") + " " + store)} target="_blank" rel="noopener" aria-label=${"Voir le prix de " + f.name + " chez " + store}>prix ↗</a>` : null}</div>`; })}
+      </div>`)}
+      ${done ? html`<button class="s-link" onClick=${() => S.setCore(c => { c.shopping[key] = {}; })}>Tout décocher</button>` : null}
+      <button class="s-link" onClick=${() => setDetail(true)}>Plus de détails (prix en rayon, ticket de caisse…)</button>
+    </div>`;
+  }
+
+  function ShoppingDetail({ st }) {
     const { core } = st;
     const [w, setW] = useState(1);
     const tot = B.shoppingFor(core, w);
