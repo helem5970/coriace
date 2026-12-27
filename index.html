@@ -539,6 +539,36 @@ body{background:linear-gradient(170deg,#04102A 0%,#0A2A6B 58%,#2C6BD6 100%) fixe
 .s-bars button.ok,.s-bars button.on.ok{background:var(--ok)!important}
 .stories,.stories[class],.wo.wo-st{background:linear-gradient(165deg,#0E2A63 0%,#081A40 55%,#05112B 100%)!important;border:1px solid rgba(255,255,255,.12)}
 header.top,nav.bottom{background:rgba(4,16,42,.78)!important;backdrop-filter:blur(14px);border-color:rgba(255,255,255,.10)!important}
+
+/* Inscription ludique : une question par écran */
+.ob2 .ob-h{border:0!important;background:transparent!important;backdrop-filter:none}
+.ob2 .ob-prog .bar{height:5px;margin:0;background:rgba(255,255,255,.14)}.ob2 .ob-prog .bar i{background:var(--grad);transition:width .35s}
+.ob2 .ob-b{padding:10px 20px 130px}
+.ob2 .ob-step{gap:16px;animation:obIn .32s ease both}
+@keyframes obIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+.ob-n{color:var(--mute);font-weight:600}
+.ob-t{font-family:"Bebas Neue",sans-serif;font-weight:400;font-size:44px;line-height:1;letter-spacing:.3px;margin:2px 0 6px!important}
+.ob-lead{font-size:17px;color:var(--mute);margin:0}
+.ob-big{display:flex;flex-direction:column;gap:11px}
+.ob-big.sm{display:grid;grid-template-columns:1fr 1fr}
+.ob-bg{display:flex;align-items:center;gap:14px;text-align:left;padding:18px;border-radius:20px;border:1.5px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:var(--ink);font:inherit;cursor:pointer;transition:transform .12s,background .2s}
+.ob-bg:active{transform:scale(.97)}
+.ob-bg em{font-style:normal;font-size:28px;line-height:1}
+.ob-bg b{display:block;font-size:18px;font-weight:800}.ob-bg small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.ob-bg.on{background:var(--grad);border-color:transparent;color:var(--on-acc)}.ob-bg.on small{color:#284a80}
+.ob-big.sm .ob-bg{padding:14px;flex-direction:column;align-items:flex-start;gap:8px}.ob-big.sm .ob-bg b{font-size:16px}
+.ob-wh{position:relative;margin-top:40px}
+.ob-whv{display:flex;align-items:center;justify-content:center;gap:18px}
+.ob-whv output{font-family:"Bebas Neue",sans-serif;font-size:40px;color:var(--mute);min-width:190px;text-align:center}
+.ob-whv output b{font-size:104px;color:var(--ink);font-weight:400;line-height:1}
+.ob-whv .ib{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.1);font-size:26px;color:var(--ink)}
+.ob-whs{overflow-x:auto;scrollbar-width:none;height:96px;margin-top:22px;-webkit-mask:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);mask:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);outline:none}
+.ob-whs::-webkit-scrollbar{display:none}
+.ob-wht{position:relative;height:100%;background:repeating-linear-gradient(90deg,rgba(255,255,255,.85) 0 2px,transparent 2px var(--maj)) 0 18px/100% 44px no-repeat,repeating-linear-gradient(90deg,rgba(255,255,255,.35) 0 2px,transparent 2px var(--px)) 0 30px/100% 22px no-repeat}
+.ob-wht span{position:absolute;bottom:6px;transform:translateX(-50%);font-size:13px;color:var(--mute);font-weight:700;margin-left:1px}
+.ob-whn{position:absolute;left:50%;bottom:44px;width:4px;height:64px;margin-left:-1px;border-radius:4px;background:var(--grad);pointer-events:none;box-shadow:0 0 18px rgba(159,208,255,.6)}
+.ob-c{text-align:center}
+.ob-recap{display:flex;flex-direction:column;gap:12px}
 </style>
 </head>
 <body>
