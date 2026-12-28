@@ -915,6 +915,38 @@ html[dir=rtl] #lang-menu{right:auto;left:12px}
 .sh-q{display:block;font-style:normal;font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--ok);margin-top:2px}
 .sh-note{margin:6px 4px 0;line-height:1.4}
 .wo-share{margin:14px 0 4px;min-height:52px}
+
+/* ===== En-tête épuré : marque en haut, navigation du jour en dessous ===== */
+header.top{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand save" "date date";align-items:center;row-gap:10px;column-gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 66px 12px 18px!important;border-bottom:1px solid rgba(255,255,255,.07)!important;box-shadow:0 10px 24px -18px #000}
+header.top .brand-m{grid-area:brand;display:flex!important;gap:5px}
+header.top .brand-m b{font-size:30px!important;line-height:.9;letter-spacing:.07em!important}
+header.top .brand-m span{font-size:8.6px!important;letter-spacing:.26em!important}
+header.top .save{grid-area:save;padding:0;min-width:0;width:10px;height:10px;border:0;background:none}
+header.top .save span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+header.top .datebar{grid-area:date;margin:0!important;width:100%;justify-content:space-between;padding:3px!important;border-radius:14px!important;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.015))!important;border:1px solid rgba(255,255,255,.12)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)!important}
+header.top .datebar .ib{width:36px;height:34px;border-radius:11px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08)}
+header.top .datebtn{flex:1;display:flex!important;flex-direction:row!important;align-items:baseline;justify-content:center;gap:10px;background:none!important;border:0!important;min-height:34px}
+header.top .datebtn b{font:400 19px "Bebas Neue",sans-serif!important;letter-spacing:.08em;background:linear-gradient(180deg,#fff,#AEB6C3);-webkit-background-clip:text;background-clip:text;color:transparent}
+header.top .datebtn small{font:600 10px Georgia,serif!important;letter-spacing:.2em;color:#8B93A1!important;text-transform:uppercase}
+#lang-btn{top:calc(env(safe-area-inset-top,0px) + 13px)!important;height:32px!important;min-width:44px!important;border-radius:16px!important;background:linear-gradient(180deg,#1b1d23,#0e0f13)!important;border:1px solid rgba(255,255,255,.2)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 12px rgba(0,0,0,.5)!important;font:400 15px "Bebas Neue",sans-serif!important;letter-spacing:.12em!important;color:#DDE2EA!important}
+html[dir=rtl] header.top{padding:calc(env(safe-area-inset-top,0px) + 12px) 18px 12px 66px!important}
+
+/* SMS du coach */
+.sms{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:90;display:flex;gap:11px;align-items:flex-start;padding:12px 14px;border-radius:22px;background:rgba(22,24,30,.86);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 40px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08);animation:smsIn .55s cubic-bezier(.2,1.25,.4,1) both;cursor:pointer;max-width:520px;margin:0 auto}
+.sms.quote{border-color:rgba(var(--okr),.55);box-shadow:0 18px 40px rgba(0,0,0,.6),0 0 22px rgba(var(--okr),.25)}
+@keyframes smsIn{from{transform:translateY(-130%);opacity:0}to{transform:none;opacity:1}}
+.sms-av{flex:0 0 38px;height:38px;border-radius:50%;display:grid;place-items:center;font:400 22px "Bebas Neue",sans-serif;color:#0b0c10;background:linear-gradient(180deg,#F4F6FA,#9AA3B2);box-shadow:inset 0 1px 0 #fff,0 0 12px rgba(150,200,255,.3)}
+.sms-b{flex:1;min-width:0}
+.sms-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sms-h b{font:700 14px Manrope,sans-serif;color:#fff}
+.sms-h small{font-size:11px;color:#8B93A1}
+.sms p{margin:3px 0 0;font:500 14px/1.4 Manrope,sans-serif;color:#E6EAF0;animation:smsTx .35s ease both}
+.sms.quote p{font:italic 500 15px/1.45 Georgia,serif;color:#fff}
+@keyframes smsTx{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.sms-typing{display:inline-flex;gap:4px;margin-top:8px;padding:8px 11px;border-radius:14px;background:rgba(255,255,255,.08)}
+.sms-typing i{width:6px;height:6px;border-radius:50%;background:#AEB6C3;animation:smsDot 1s infinite}
+.sms-typing i:nth-child(2){animation-delay:.15s}.sms-typing i:nth-child(3){animation-delay:.3s}
+@keyframes smsDot{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
 </style>
 </head>
 <body>

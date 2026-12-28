@@ -421,6 +421,37 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   // Coach : questions à Claude (version Claude uniquement, via le compte de l'utilisateur : pas de clé, rien à payer en plus)
   // Accueil simplifié : une seule page. Calories restantes, puis la journée à cocher en un geste.
   const isTodayFn = d => d === B.today();
+  // ---------- Message du coach façon SMS : conseil le matin (selon la veille et le programme), citation quand la journée est bouclée ----------
+  const QUOTES = ["Ta perception crée ta réalité. Vois-toi déjà là où tu veux aller.", "La discipline, c'est choisir ce que tu veux le plus plutôt que ce que tu veux maintenant.",
+    "Un jour à la fois. C'est comme ça qu'on construit un corps, et un mental.", "Personne ne voit les jours ordinaires. Ce sont eux qui font les résultats.",
+    "La motivation te lance. L'habitude te fait tenir.", "Tu n'as pas besoin d'être parfait, juste de revenir chaque jour.", "Le progrès est silencieux. Un matin, le miroir te le dira.",
+    "Ce que tu fais aujourd'hui, ton corps s'en souviendra demain.", "Dur aujourd'hui, fort demain.", "Chaque journée validée est une promesse tenue envers toi-même.",
+    "Tu es plus fort que tes excuses.", "Le corps suit là où le mental décide d'aller.", "La régularité bat le talent quand le talent n'est pas régulier.", "Bien joué. Repose-toi, demain on remet ça."];
+  function morningTip(st, date) {
+    const { core, days } = st, y = B.addDays(date, -1), yd = days[y], g = core.goals || {};
+    const T = B.DAY_TYPES[B.dayType(date, core)] || {}, Ty = B.DAY_TYPES[B.dayType(y, core)] || {};
+    const today = T.kind === "muscu" ? "Aujourd'hui : " + (T.long || T.label) + ". Mange ton repas 1 h 30 à 2 h avant la séance." : T.kind === "rest" || /repos/i.test(T.label || "") ? "Jour de repos : marche 30 minutes, c'est aujourd'hui que tes muscles se construisent." : "Aujourd'hui, suis ton plan repas : un appui sur « Mangé » à chaque repas suffit.";
+    if (!yd) return today;
+    const cy = B.consumed(yd), logged = (yd.food || []).some(x => x.validated), worked = (yd.workouts || []).length > 0 || !!yd.football;
+    const dur = B.sleepDur(days[date] && days[date].sleep);
+    if (dur != null && dur < 390) return "Nuit courte (" + Math.floor(dur / 60) + " h " + String(dur % 60).padStart(2, "0") + ") : garde 3 répétitions en réserve aujourd'hui et couche-toi 30 min plus tôt ce soir.";
+    if (Ty.kind === "muscu" && !worked) return "Hier, la séance est passée à la trappe. Pas grave : aujourd'hui on repart, sans chercher à tout rattraper.";
+    if (logged && g.p && cy.p < g.p * .8) return "Hier : " + Math.round(cy.p) + " g de protéines sur " + Math.round(g.p) + ". Ajoute un skyr ou 2 œufs à ton petit-déj aujourd'hui.";
+    if (logged && (yd.water || 0) < (g.water || 2500) * .6) return "Hier, seulement " + String(Math.round((yd.water || 0) / 100) / 10).replace(".", ",") + " L d'eau. Garde une gourde près de toi dès ce matin.";
+    if (logged && g.kcal && cy.kcal > g.kcal + 300) return "Hier, un peu au-dessus (" + Math.round(cy.kcal) + " kcal). Aujourd'hui, on reste sur le plan, sans sauter de repas pour compenser.";
+    if (worked) return "Belle séance hier 👊 " + today;
+    return today;
+  }
+  function CoachSms({ who, text, kind, onClose }) {
+    const [typing, setTyping] = useState(true);
+    useEffect(() => { const a = setTimeout(() => setTyping(false), 1100), b = setTimeout(onClose, 11000); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
+    return ReactDOM.createPortal(html`<div class=${"sms" + (kind === "quote" ? " quote" : "")} role="status" onClick=${onClose}>
+      <div class="sms-av">${who.charAt(0)}</div>
+      <div class="sms-b"><div class="sms-h"><b>${who}</b><small>${kind === "quote" ? "ta citation du soir" : "maintenant"}</small></div>
+        ${typing ? html`<div class="sms-typing"><i></i><i></i><i></i></div>` : (kind === "quote" ? html`<p>« ${text} »</p>` : html`<p>${text}</p>`)}</div>
+    </div>`, document.body);
+  }
+
   function Today({ st, date, go, openWorkout }) {
     const { core, days } = st;
     const day = days[date] || B.emptyDay(date);
@@ -520,7 +551,17 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <div class="row gap"><button class="btn grow" onClick=${() => S.setCore(cc => { cc.weekSeen = Object.assign({}, cc.weekSeen, { [nextMon]: true }); })}>C'est parti</button>
           <button class="btn ghost" onClick=${() => go("shopping")}>🛒 Courses</button></div></div>`; })();
     const sm = sheet && sheet.mid ? B.getMeal(sheet.mid, core) : null, smm = sm ? B.mealMacro(sheet.mid, core) : null;
+    const smsKey = k => "coriace_sms_" + k;
+    const [sms, setSms] = useState(null);
+    useEffect(() => {
+      if (!isTodayFn(date)) return;
+      let seen = {}; try { seen = JSON.parse(localStorage.getItem(smsKey("seen")) || "{}"); } catch (e) {}
+      const mark = k => { seen[k] = date; try { localStorage.setItem(smsKey("seen"), JSON.stringify(seen)); } catch (e) {} };
+      if (allDoneDay && seen.quote !== date) { mark("quote"); const t = setTimeout(() => setSms({ kind: "quote", text: QUOTES[(doy + streak) % QUOTES.length] }), 1600); return () => clearTimeout(t); }
+      if (!allDoneDay && seen.tip !== date) { mark("tip"); const t = setTimeout(() => setSms({ kind: "tip", text: morningTip(st, date) }), 1900); return () => clearTimeout(t); }
+    }, [date, !!allDoneDay]);
     return html`<section class="today">
+      ${sms ? html`<${CoachSms} who=${B.coachName(core)} text=${sms.text} kind=${sms.kind} onClose=${() => setSms(null)}/>` : null}
       <div class="td-h"><div><small>${B.fmtLong(date)}</small><h1>${nowM < 720 ? "Bonjour" : nowM < 1080 ? "Salut" : "Bonsoir"}${name ? " " + name : ""}</h1></div>
         <button class="td-streak" onClick=${async () => { const t = dareText(streak); try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; } setDare(t); }} aria-label="Ma série : défier mes potes">🔥 ${streak} j${sk.usedThisWeek ? " 🛡️" : ""}</button></div>
       ${sk.jokers.includes(B.addDays(date, -1)) && isTodayFn(date) ? html`<p class="td-joker">🛡️ Hier, ton joker de la semaine a sauvé ta série. Le prochain jour raté avant lundi la remettra à zéro.</p>` : null}
