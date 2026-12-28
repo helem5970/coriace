@@ -207,12 +207,13 @@
     const { measures, core, days } = st;
     const s = sub || "semaine";
     return html`<div class="screen">
-      <div class="row between wrap"><h2>Progression</h2><${Seg} value=${s === "simple" ? "semaine" : s} onChange=${setSub} options=${[["semaine", "Semaine"], ["mesures", "Mesures"], ["courbes", "Courbes"], ["photos", "Photos"], ["bilans", "Bilans"]]}/></div>
+      <div class="row between wrap"><h2>Progression</h2><${Seg} value=${s === "simple" ? "semaine" : s} onChange=${setSub} options=${[["semaine", "Semaine"], ["mesures", "Mesures"], ["courbes", "Courbes"], ["photos", "Photos"], ["sommeil", "Sommeil"], ["bilans", "Bilans"]]}/></div>
       ${s === "semaine" ? html`<${Week} st=${st} date=${date}/>` : null}
       ${s === "mesures" ? html`<${Measures} st=${st} date=${date}/>` : null}
       ${s === "courbes" ? html`<${Curves} st=${st}/>` : null}
       ${s === "photos" ? html`<${Photos} st=${st} date=${date}/>` : null}
       ${s === "bilans" ? html`<${Reviews} st=${st}/>` : null}
+      ${s === "sommeil" ? html`<${Sleep} st=${st} date=${date}/>` : null}
     </div>`;
   }
 
@@ -711,6 +712,7 @@
               <div class="picks">${[1, 2, 3, 4, 5, 6, 0].map(d => html`<${window.UI.WheelPick} key=${d} label=${B.WD[d].charAt(0).toUpperCase() + B.WD[d].slice(1)} value=${cur(d)} opts=${opts} onPick=${t => set(d, t)}/>`)}</div>
               ${Object.keys(ws).length ? html`<button class="link small" onClick=${() => S.setCore(c => { delete c.weekSet; })}>Remettre ma semaine d'origine</button>` : null}</div>`; })()}
         <//>
+      <${Fold} t="Mes compléments"><${Supplements} st=${st} date=${B.today()}/><//>
       <${Fold} t="Séance"><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/>
           <${Check} on=${s.beep} onClick=${() => setS("beep", !s.beep)} label="Signal sonore à la fin du repos"/><//>
       <div class="grid g2">
@@ -742,8 +744,9 @@
         <${Fold} t="Questions fréquentes" cls="faq">
           ${FAQ.map(([q, a]) => html`<details key=${q} class="hist"><summary><b>${q}</b></summary><p class="muted">${a}</p></details>`)}
         <//>
-        <${Fold} t="Bien démarrer"><p class="muted small">La vidéo et le guide qui expliquent comment utiliser l'app au quotidien.</p>
-          <div class="row gap wrap"><button class="btn" onClick=${() => window.BPTuto && window.BPTuto("video")}>Revoir la vidéo tuto</button>${window.claude ? html`<button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("bonus")}>Vidéo des bonus Claude</button>` : null}<button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("guide")}>Guide rapide</button></div><//>
+        <${Fold} t="Bien démarrer"><p class="muted small">Le guide en 6 étapes pour utiliser l'app au quotidien.</p>
+          <button class="btn" onClick=${() => window.BPTuto && window.BPTuto("guide")}>Guide rapide</button>
+          <p class="muted small">Sur iPhone : ouvre le lien dans Safari, puis Partager › « Sur l'écran d'accueil ».</p><//>
         <${Fold} t="Mon programme">
           ${B.isLegacy(core) ? html`<p class="muted small">Programme d'origine (Push / Pull / Legs + football).</p>` : html`<p class="muted small">${[1, 2, 3, 4, 5, 6, 0].map(d => B.WD[d].slice(0, 3) + " " + B.DAY_TYPES[(core.weekSet && core.weekSet[d]) || core.plan.week[d]].label).join(" · ")}</p>`}
           ${!B.isLegacy(core) && core.plan.analysis ? html`<details class="hist"><summary><b>Analyse et étapes de mon programme</b> · ${core.plan.weeks} semaines</summary><${window.SC4.PlanInsight} plan=${core.plan}/></details>` : null}
@@ -771,32 +774,6 @@
             <${Select} id="p-s" label="Sexe" value=${p.sex} onChange=${v => S.setCore(c => { c.profile.sex = v; })} options=${[["H", "Homme"], ["F", "Femme"]]}/>
           </div>
           <p class="muted small">Poids utilisé : dernière mesure (${B.r1(w)} kg). ${B.isLegacy(core) ? "" : [{ halal: "Halal", sanporc: "Sans porc", vege: "Végétarien", aucun: "" }[p.diet] || "", (p.injuries || []).length ? "À ménager : " + p.injuries.join(", ") : "", p.answers && p.answers.dislikes ? "N'aime pas : " + p.answers.dislikes : ""].filter(Boolean).join(" · ")}</p>
-        <//>
-      </div>
-      <div class="grid g2">
-        <${Fold} t="Dépense énergétique : méthode de calcul">
-          <${Seg} value=${s.energyMethod} onChange=${v => setS("energyMethod", v)} options=${[["base", "Base + activités"], ["factor", "Facteur d'activité global"]]}/>
-          ${s.energyMethod === "base" ? html`<div class="grid g2 tight"><${NumField} id="s-bf" label="Facteur de base hors sport" value=${s.baseFactor} min=${1.1} max=${1.4} onChange=${v => v && setS("baseFactor", v)}/><${NumField} id="s-sb" label="Pas déjà inclus dans la base" value=${s.stepsBaseline} min=${0} max=${8000} onChange=${v => v != null && setS("stepsBaseline", v)}/></div>
-            <p class="muted small">Dépense = MB × ${String(s.baseFactor).replace(".", ",")} + pas au-delà de ${s.stepsBaseline} (≈ 0,0005 kcal × kg par pas) + calories actives des séances (MET − 1). Les calories actives d'une montre, si tu les saisis, remplacent pas + séances.</p>` :
-            html`<${NumField} id="s-pal" label="Facteur d'activité (NAP)" value=${s.pal} min=${1.2} max=${2.2} onChange=${v => v && setS("pal", v)}/><p class="muted small">Dépense = MB × ${String(s.pal).replace(".", ",")}. Le sport est déjà inclus : les séances ne sont pas ajoutées.</p>`}
-          <ul class="list">
-            <li><span>Métabolisme de base</span><b>${B.r0(bmr)} kcal</b></li>
-          </ul>
-          <details class="hist"><summary>Comprendre les termes</summary>
-            <p><b>Métabolisme de base</b> : énergie dépensée au repos complet (organes, température). Estimé par Mifflin-St Jeor.</p>
-            <p><b>Dépense énergétique totale</b> : métabolisme de base + digestion + mouvements quotidiens (pas) + sport.</p>
-            <p><b>Calories actives</b> : la part liée au mouvement, au-dessus du repos (d'où MET − 1).</p>
-            <p><b>Calories consommées</b> : ce que tu as réellement mangé et validé dans le journal.</p>
-            <p><b>Déficit calorique</b> : dépense totale − calories consommées. Exemple : 2 800 − 2 500 = 300 kcal. C'est une estimation : il ne se convertit pas en une quantité certaine de graisse perdue.</p>
-          </details>
-        <//>
-        <${Fold} t="Installer sur l'écran d'accueil de l'iPhone">
-          <ol class="bul">
-            <li>Ouvre ce lien d'artefact dans Safari (bouton de partage › « Ouvrir dans Safari » si besoin).</li>
-            <li>Touche Partager › « Sur l'écran d'accueil ». L'app s'ouvre ensuite en un geste, avec la sauvegarde dans ton espace Claude.</li>
-            <li>Les applications web hébergées dans Claude ne peuvent pas fonctionner hors ligne (pas de service worker dans le cadre sécurisé).</li>
-          </ol>
-          <p class="muted small">Pour une version 100 % autonome : télécharge les fichiers de l'app (index.html et tous les fichiers .js) et dépose-les sur un hébergeur statique (GitHub Pages, Netlify). La sauvegarde utilisera alors le stockage local du navigateur ; transfère tes données avec Export/Import JSON.</p>
         <//>
       </div>
       ${confirm ? html`<${Confirm} title=${confirm.title} text=${confirm.text} typed=${confirm.typed} danger=${confirm.danger} onOk=${confirm.ok} onClose=${() => setConfirm(null)}/>` : null}

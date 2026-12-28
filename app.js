@@ -20,35 +20,19 @@
 
   // Après l'inscription : vidéo tuto, guide écrit, ou plus tard (rejouable depuis Paramètres)
   function Welcome({ mode, setMode }) {
+    if (mode) mode = "guide"; // vidéos retirées : le guide écrit suffit
     const seen = () => { try { localStorage.setItem("coriace_tuto_jour", "1"); } catch (e) { } window.dispatchEvent(new Event("coriace-tuto-vu")); };
     const close = () => { if (mode !== "choose") seen(); setMode(null); };
     const noAI = !window.claude;
     const steps = [["Ta journée", "L'accueil montre tes calories restantes et ta journée : petit-déj, déjeuner, collation, dîner, séance."], ["Un geste", "« Mangé » quand tu as mangé le plat prévu. Autre chose ? Touche le repas puis « J'ai mangé autre chose » et prends-le en photo."],
       ["Ta séance", "« Go » : l'app te guide série par série, avec le minuteur de repos."], ["Ton eau", "Touche 💧 à chaque verre."], ["Nutrition", "Tes plats de la semaine, leurs ingrédients et ta liste de courses."], ["Ta série", "🔥 Un jour actif de plus chaque jour. Défie tes potes en touchant ta série."]];
     return html`<div class="welcome" role="dialog" aria-modal="true" aria-label="Découvrir Coriace"><div class="welcome-box">
-      ${mode === "choose" ? html`<b class="w-kick">Ton programme est prêt</b><h2>Comment veux-tu découvrir l'app ?</h2>
-        <button class="btn wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Regarder la vidéo (1 min 40)</button>
-        ${!noAI ? html`<button class="btn wide" onClick=${() => setMode("bonus")}><${Icon} n="play" s=${18}/> Les bonus Claude : coach, photos, ticket de caisse (1 min)</button>` : null}
-        <button class="btn ghost wide" onClick=${() => setMode("guide")}>Lire le guide rapide (30 s)</button>
-        <button class="btn ghost wide" onClick=${() => setMode(null)}>Plus tard, je découvre seul</button>
-        <p class="muted small">Tu peux revoir la vidéo et le guide à tout moment dans Plus › Paramètres.</p>` : null}
-      ${mode === "video" ? html`<h2>Comment utiliser Coriace</h2>
-        <video class="w-video" src="demos/tuto.mp4" poster="demos/tuto.jpg" controls playsinline autoplay preload="metadata"></video>
-        ${noAI ? html`<p class="muted small">Dans cette version, l'analyse automatique des photos n'est pas disponible : tu notes les calories du plat à la main.</p>` : null}
-        <button class="btn wide" onClick=${close}>C'est parti !</button>
-        ${!noAI ? html`<button class="btn ghost wide" onClick=${() => setMode("bonus")}><${Icon} n="play" s=${18}/> Les bonus Claude (1 min)</button>` : null}
-        <button class="btn ghost wide" onClick=${() => setMode("guide")}>Lire le guide plutôt</button>` : null}
-      ${mode === "bonus" ? html`<h2>Les bonus de la version Claude</h2>
-        <video class="w-video" src="demos/tuto-claude.mp4" poster="demos/tuto-claude.jpg" controls playsinline autoplay preload="metadata"></video>
-        <p class="muted small">Photo de ton plat, bouton « + En-cas », coach qui répond à tes questions, scan du ticket de caisse, sauvegarde automatique. Les réponses du coach et l'analyse photo utilisent ton compte Claude.</p>
-        <button class="btn wide" onClick=${close}>C'est parti !</button>
-        <button class="btn ghost wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Voir aussi la vidéo de la journée</button>` : null}
       ${mode === "guide" ? html`<h2>Ta journée en 6 étapes</h2>
         <p class="muted">Tout se fait depuis l'accueil, en un geste.</p>
         <ol class="w-steps">${steps.map(([t, d]) => html`<li key=${t}><b>${t}</b><span>${d}</span></li>`)}</ol>
         <p class="muted small">Pour plus de détails : les onglets en bas (Musculation, Nutrition…).</p>
         <button class="btn wide" onClick=${close}>C'est parti !</button>
-        <button class="btn ghost wide" onClick=${() => setMode("video")}><${Icon} n="play" s=${18}/> Voir la vidéo</button>` : null}
+` : null}
     </div></div>`;
   }
 
@@ -121,7 +105,7 @@
       ${more ? html`<div class="drw-bg" onClick=${() => setMore(false)}><nav class="drw" aria-label="Menu" onClick=${e => e.stopPropagation()}
           onTouchStart=${e => { window.__drx = e.touches[0].clientX; }} onTouchEnd=${e => { if (window.__drx != null && window.__drx - e.changedTouches[0].clientX > 60) setMore(false); window.__drx = null; }}>
         <div class="drw-h"><b>CORIACE</b><button class="ib" aria-label="Fermer" onClick=${() => setMore(false)}><${Icon} n="x" s=${20}/></button></div>
-        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar" && t[0] !== "style" && t[0] !== "sleep").map(([k, l, i]) => html`<button key=${k} class=${"drw-i" + (tab === k ? " on" : "")} onClick=${() => go(k)}><${Icon} n=${i} s=${20}/><span>${l}</span></button>`)}
+        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar" && t[0] !== "style" && t[0] !== "sleep" && t[0] !== "supplements").map(([k, l, i]) => html`<button key=${k} class=${"drw-i" + (tab === k ? " on" : "")} onClick=${() => go(k)}><${Icon} n=${i} s=${20}/><span>${l}</span></button>`)}
       </nav></div>` : null}
       ${wo ? html`<${Workout} st=${st} date=${wo.date} type=${wo.type} onClose=${() => setWo(null)}/>` : null}
       ${welcome ? html`<${Welcome} mode=${welcome} setMode=${setWelcome}/>` : null}
