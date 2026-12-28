@@ -340,7 +340,15 @@
     const wk = monday(date), usedThisWeek = jokers.some(j => monday(j) === wk);
     return { n, jokers, usedThisWeek };
   };
-  window.BP = { streakInfo, isActive, monday,
+  // Prénom du coach selon le profil : homme → Adam, femme → Lina
+  const COACH_M = ["Adam", "Noah", "Léo", "Liam", "Sami", "Yanis", "Enzo", "Malik", "Rayan", "Hugo", "Nathan", "Elias", "Lucas", "Théo", "Karim", "Marco", "Ilyes", "Tom"];
+  const COACH_F = ["Lina", "Inès", "Sarah", "Léa", "Nora", "Maya", "Jade", "Yasmine", "Emma", "Lena", "Sofia", "Kenza", "Chloé", "Alicia", "Zoé", "Amira", "Mila", "Elsa"];
+  const coachList = core => (core && core.profile && core.profile.sex === "F" ? COACH_F : COACH_M);
+  // Tiré au hasard une fois (puis gardé) ; si le sexe du profil change, un nouveau prénom est tiré
+  const coachName = core => { const L = coachList(core); return core && L.includes(core.coach) ? core.coach : L[0]; };
+  const coachPick = core => { const L = coachList(core); return L[Math.floor(Math.random() * L.length)]; };
+  const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
+  window.BP = { coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
     pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,

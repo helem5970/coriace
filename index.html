@@ -874,6 +874,34 @@ html[data-skin=aurore]{--ok:#FF7AD9!important;--ok1:#FFE6F7;--ok2:#FFB8EB;--okr:
 .wo-foot{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:10px;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,transparent,#050506 35%)}
 .wo-foot .wf-next{flex:1;min-height:56px;border-radius:18px;font:800 15px Manrope,sans-serif;letter-spacing:.1em;text-transform:uppercase;background:linear-gradient(180deg,#F4F6FA,#8E97A6)!important;color:#0b0c10!important;box-shadow:inset 0 1px 0 #fff,0 0 20px rgba(150,200,255,.3)}
 body:has(.wo) #lang-btn,body:has(.cd-ov) #lang-btn,body:has(.rest-ov) #lang-btn{display:none}
+
+/* ===== Thème CORIACE global : argent, gravé, noir brossé, néon ===== */
+html[data-skin]{--grad:linear-gradient(180deg,#F4F6FA,#9AA3B2)!important;--on-acc:#0b0c10!important;--acc:#DDE2EA!important;--volt:#DDE2EA!important;--hi:#AEB6C3!important;--silver:linear-gradient(180deg,#FFFFFF 0%,#E9EDF3 38%,#9AA3B2 56%,#F1F3F7 74%,#B9C1CD 100%)}
+/* Titres de page */
+.np-h,main h1,main>div>h1,.wo h2:not(.wr-top h2),.pg-h,.sl-h{font-family:"Bebas Neue",sans-serif!important;font-weight:400!important;letter-spacing:.05em;background:var(--silver);-webkit-background-clip:text;background-clip:text;color:transparent!important;filter:drop-shadow(0 0 8px rgba(150,200,255,.18))}
+/* Petites étiquettes : gravé, comme le slogan */
+.kick,.card>small:first-child,.sl-card>small:first-child,.td-week>small,.pg-rank small,.np-meal small.np-k,.wo-last>small{font-family:Georgia,"Times New Roman",serif!important;font-weight:600!important;font-size:11px!important;letter-spacing:.22em!important;text-transform:uppercase;background:linear-gradient(180deg,#F4F6FA,#8E97A6);-webkit-background-clip:text;background-clip:text;color:transparent!important;filter:drop-shadow(0 -1px 0 #000)}
+/* Cadres */
+.card,.sl-card,.np-meal,.pg-rank,.stat,.hero-train,.exrow,.kcal-est,details.hist,.wo-last,.s-it,.s-alt,.sk,.s-verdict,.bc-slot,.bc-ai,.sh-row,.np-day{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.018))!important;border:1px solid rgba(255,255,255,.13)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 22px rgba(0,0,0,.35)!important}
+.card .card,.card.inset{background:rgba(0,0,0,.25)!important;box-shadow:inset 0 1px 3px rgba(0,0,0,.5)!important}
+/* Boutons */
+.btn:not(.ghost),.s-cta:not(.ghost),.np-shop{background:linear-gradient(180deg,#F4F6FA,#9AA3B2)!important;color:#0b0c10!important;border:0!important;box-shadow:inset 0 1px 0 #fff,0 0 16px rgba(200,215,240,.16),0 4px 12px rgba(0,0,0,.45)!important;font-weight:800!important;letter-spacing:.02em}
+.btn.ghost,.s-nav,.td-pill{background:linear-gradient(180deg,#1a1c22,#101115)!important;color:#DDE2EA!important;border:1px solid rgba(255,255,255,.16)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07)!important}
+.btn:active,.btn.ghost:active{transform:scale(.97)}
+/* Sélecteurs */
+.seg{background:rgba(0,0,0,.35)!important;border:1px solid rgba(255,255,255,.1)!important;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
+.seg button{color:#8B93A1!important;font-weight:700}
+.seg button.on{background:linear-gradient(180deg,#F4F6FA,#9AA3B2)!important;color:#0b0c10!important;box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(0,0,0,.5)}
+.ob-chip.on,.ob-card.on,.ob-bg.on,.s-pill.on,.chip.on,.pill.on,.ob-day.on{background:rgba(var(--okr),.12)!important;border-color:rgba(var(--okr),.75)!important;color:#fff!important;box-shadow:0 0 14px rgba(var(--okr),.3)!important}
+.ob-chip,.ob-card,.ob-bg,.pill,.chip{border-color:rgba(255,255,255,.14)!important;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.015))!important}
+/* Champs */
+.inp,.ta,select.inp{background:rgba(0,0,0,.35)!important;border:1px solid rgba(255,255,255,.14)!important;box-shadow:inset 0 2px 4px rgba(0,0,0,.6)!important;color:#fff!important}
+.inp:focus,.ta:focus{border-color:rgba(var(--okr),.7)!important;box-shadow:inset 0 2px 4px rgba(0,0,0,.6),0 0 0 3px rgba(var(--okr),.18)!important;outline:0}
+/* Badges et chiffres */
+.pg-badge{background:linear-gradient(180deg,#F4F6FA,#8E97A6)!important;color:#0b0c10!important;box-shadow:inset 0 1px 0 #fff,0 0 18px rgba(150,200,255,.3)!important}
+.stat b,.pg-n,.rt-c b{font-family:"Bebas Neue",sans-serif}
+.card h3,.card h4,.sl-card h3,.sl-card h4,main h2:not(.np-h){font-family:"Bebas Neue",sans-serif!important;font-weight:400!important;letter-spacing:.06em;font-size:22px!important;line-height:1.1;background:linear-gradient(180deg,#FFFFFF 0%,#E9EDF3 40%,#9AA3B2 60%,#F1F3F7 100%);-webkit-background-clip:text;background-clip:text;color:transparent!important}
+main h2:not(.np-h){font-size:30px!important}
 </style>
 </head>
 <body>

@@ -68,6 +68,7 @@
     useEffect(() => { window.BPRedo = () => setRedo(true); }, []);
     useEffect(() => { const f = () => setTab(readHash()); addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
     useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+    useEffect(() => { const c = st.core; if (c && c.profile && !B.coachList(c).includes(c.coach)) S.setCore(x => { x.coach = B.coachPick(x); }); }, [st.core && st.core.profile && st.core.profile.sex]);
     const go = (t, sub) => { if (sub) setSubs(Object.assign({}, subs, { [t]: sub })); setMore(false); if (location.hash !== "#" + t) location.hash = t; else setTab(t); };
     const setSub = t => v => setSubs(Object.assign({}, subs, { [t]: v }));
     const day = st.days[date];

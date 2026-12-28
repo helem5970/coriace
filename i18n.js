@@ -52,9 +52,13 @@
     [/^(lun|mar|mer|jeu|ven|sam|dim) (.+)$/, (m, t) => t(m[1]) + " " + t(m[2])],
     [/^(\d+) jours actifs avant « (.+) »$/, (m, t) => m[1] + ({ en: " active days to “", es: " días activos para «", de: " aktive Tage bis „", pt: " dias ativos até «" })[lang] + t(m[2]) + ({ en: "”", es: "»", de: "“", pt: "»" })[lang]],
     [/^(\d\d:\d\d(?::\d\d)?) (\(.+\))$/, (m, t) => m[1] + " " + t(m[2])],
+    [/^Le mot (?:d'|de )(\S+)$/, m => ({ en: m[1] + "'s tip", es: "El consejo de " + m[1], de: m[1] + "s Tipp", pt: (fem(m[1]) ? "A dica da " : "A dica do ") + m[1] })[lang]],
+    [/^✨ Avis (?:d'|de )(\S+) sur mes photos$/, m => "✨ " + ({ en: m[1] + "'s take on my photos", es: "La opinión de " + m[1] + " sobre mis fotos", de: m[1] + "s Meinung zu meinen Fotos", pt: "A opinião " + (fem(m[1]) ? "da " : "do ") + m[1] + " sobre as minhas fotos" })[lang]],
+    [/^Poser une question à (\S+)$/, m => ({ en: "Ask " + m[1] + " a question", es: "Hacer una pregunta a " + m[1], de: m[1] + " eine Frage stellen", pt: "Fazer uma pergunta " + (fem(m[1]) ? "à " : "ao ") + m[1] })[lang]],
     [/^(.+), voici$/, (m) => m[1] + ({ en: ", here is", es: ", aquí tienes", de: ", hier ist", pt: ", aqui está" })[lang]],
   ];
 
+  const fem = n => !!(window.BP && window.BP.COACH_F && window.BP.COACH_F.includes(n));
   const LETTER = /[A-Za-zÀ-ÿŒœ]/;
   function tr(s, depth) {
     if (lang === "fr" || !s || !LETTER.test(s)) return s;

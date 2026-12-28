@@ -159,7 +159,7 @@
             <div class="grid g2 tight"><${TimeField} id="sl-sb" label="Couché à" value=${(ed || usual).bed} onChange=${v => setEd(Object.assign({}, ed || usual, { bed: v }))}/><${TimeField} id="sl-sw" label="Levé à" value=${(ed || usual).wake} onChange=${v => setEd(Object.assign({}, ed || usual, { wake: v }))}/></div>
             <button class="btn wide" onClick=${() => save(ed || usual)}><${Icon} n="check" s=${18} w=${3}/> C'est ça</button>`}
       </div>
-      ${adv.level !== "na" ? html`<p class="td-tip"><b>Le mot du coach</b>${adv.text}</p>` : null}
+      ${adv.level !== "na" ? html`<p class="td-tip"><b>Le mot ${B.coachOf(core)}</b>${adv.text}</p>` : null}
       <div class="sl-card"><small>Ta semaine · moyenne ${avg != null ? B.hm(avg) : "—"} · objectif ${g.sleepMin}–${g.sleepMax} h</small>
         <div class="sl-bars">${week.map(x => html`<div key=${x.d}><i style=${{ height: x.v != null ? Math.min(100, x.v / 60 / 10 * 100) + "%" : "4%", background: x.v == null ? "rgba(255,255,255,.15)" : x.v < g.sleepMin * 60 ? "#FFB020" : "var(--grad)" }}></i><small data-wd=${x.d}>${B.fmtLong(x.d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div></div>
       <button class="s-link" onClick=${() => setDetail(true)}>Plus de détails (réveils, fatigue, courbatures…)</button>
@@ -283,8 +283,8 @@
       <p class="muted small">Tes photos restent sur ton téléphone. Elles ne partent nulle part sans ton accord.</p>
       ${sampler && nPh ? (ask ? html`<div class="bc-ask"><p><b>Envoyer tes ${nPh} photo${nPh > 1 ? "s" : ""} à Claude pour cette analyse ?</b> Elles servent seulement à cette réponse. Pas de chiffres inventés, pas d'avis sur ton potentiel, pas de diagnostic médical.</p>
           <div class="row gap"><button class="btn grow" onClick=${analyse}>Oui, analyser</button><button class="btn ghost" onClick=${() => setAsk(false)}>Non</button></div></div>`
-        : html`<button class="btn ghost wide" disabled=${!!busy} onClick=${() => setAsk(true)}>${busy === "ai" ? "Claude regarde tes photos…" : "✨ Avis du coach sur mes photos"}</button>`) : null}
-      ${lastAi && lastAi.ai ? html`<div class="bc-ai"><small>Mot du coach · ${B.fmtShort(lastAi.ai.date)}${lastAi.ai.compare ? " (comparé au " + B.fmtShort(lastAi.ai.compare) + ")" : ""}</small><b>${lastAi.ai.resume}</b>
+        : html`<button class="btn ghost wide" disabled=${!!busy} onClick=${() => setAsk(true)}>${busy === "ai" ? "Claude regarde tes photos…" : "✨ Avis " + B.coachOf(core) + " sur mes photos"}</button>`) : null}
+      ${lastAi && lastAi.ai ? html`<div class="bc-ai"><small>Le mot ${B.coachOf(core)} · ${B.fmtShort(lastAi.ai.date)}${lastAi.ai.compare ? " (comparé au " + B.fmtShort(lastAi.ai.compare) + ")" : ""}</small><b>${lastAi.ai.resume}</b>
         <ul>${lastAi.ai.points.map((x, i) => html`<li key=${i}>${x}</li>`)}${lastAi.ai.posture ? html`<li>${lastAi.ai.posture}</li>` : null}</ul>${lastAi.ai.conseil ? html`<p><b>👉 </b>${lastAi.ai.conseil}</p>` : null}</div>` : null}
       ${err ? html`<p class="err">${err}</p>` : null}
     </div>`;
@@ -670,12 +670,12 @@
     };
     const cloudTxt = { pending: "connexion…", on: "active", cache: "copie en cache (non confirmée)", off: "indisponible dans cette vue", error: "erreur : " + status.error }[status.cloud];
     return html`<div class="screen">
+      <h2 class="np-h">Paramètres</h2>
       <div class="card"><h4>Mes horaires</h4><p class="muted small">Servent à placer ta journée sur l'accueil.</p>
         ${(() => { const any = Object.values(core.schedule)[0] || {}; const setAll = (k, v) => S.setCore(c => { Object.keys(c.schedule).forEach(t => { if (k !== "training" || (B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu")) c.schedule[t] = Object.assign({}, c.schedule[t], { [k]: v }); }); });
           const tr = (Object.entries(core.schedule).find(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu") || [, {}])[1];
           return html`<div class="grid g3 tight"><${TimeField} id="set-wake" label="Lever" value=${any.wake || ""} onChange=${v => setAll("wake", v)}/><${TimeField} id="set-bed" label="Coucher" value=${any.bed || ""} onChange=${v => setAll("bed", v)}/><${TimeField} id="set-tr" label="Séance" value=${tr.training || ""} onChange=${v => setAll("training", v)}/></div>`; })()}</div>
       <div class="card"><h4>Séance</h4><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/></div>
-      <h2>Paramètres</h2>
       <div class="grid g2">
         <div class="card"><h4>Sauvegarde de mes données</h4>
           <ul class="list">

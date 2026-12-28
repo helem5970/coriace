@@ -410,7 +410,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${i < n - 1 ? html`<button class="s-nav next" onClick=${e => { stop(e); move(1); }}>Suivant ›</button>` : html`<span class="s-end">Détails plus bas ↓</span>`}</div>
       ${photo === "snack" ? html`<${Snack} date=${date} onClose=${() => setPhoto(null)} onOther=${() => setPhoto("encas")}/>` : photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
       <button class="s-snack" onClick=${e => { stop(e); setPhoto("snack"); }}>+ En-cas${ate("encas").length ? " · " + fr(ate("encas").reduce((a, x) => a + B.logMacro(x).kcal, 0)) + " kcal" : ""}</button>
-      ${window.claude ? html`<button class="s-snack s-coach" onClick=${e => { stop(e); window.dispatchEvent(new Event("coriace-coach")); }}><${Icon} n="chat" s=${14}/> Coach</button>` : null}
+      ${window.claude ? html`<button class="s-snack s-coach" onClick=${e => { stop(e); window.dispatchEvent(new Event("coriace-coach")); }}><${Icon} n="chat" s=${14}/> ${B.coachName(core)}</button>` : null}
       ${tuto ? html`<div class="s-tuto" onClick=${closeTuto}><div><b>Ta journée, du réveil au coucher</b>
         <p>Chaque écran = un moment de ta journée, dans l'ordre : réveil, repas, séance, eau, petites tâches, coucher.</p>
         <p>Glisse vers la gauche ou touche <b>Suivant</b> pour avancer. Tu réponds et tu valides directement ici. Tu as mangé autre chose ? Prends ton plat en photo.</p>
@@ -530,7 +530,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <div class="td-chips"><span>P ${fr(c.p)}/${fr(g.p)} g</span>
         <button onClick=${() => S.setDay(date, d => { d.water = (d.water || 0) + 250; })} aria-label="Ajouter un verre d'eau">💧 ${String(Math.round(water / 100) / 10).replace(".", ",")}/${String(Math.round((g.water || 2500) / 100) / 10).replace(".", ",")} L <b>+</b></button>
         <span>${doneN}/${rows.length} fait</span></div>
-      ${tip ? html`<p class="td-tip"><b>Le mot du coach</b>${tip}</p>` : null}
+      ${tip ? html`<p class="td-tip"><b>Le mot ${B.coachOf(core)}</b>${tip}</p>` : null}
 
       ${weighDay && !wToday ? html`<div class="td-row td-weigh"><div class="td-ck"></div><div class="td-t"><b>Pesée de la semaine</b><small>Le matin, à jeun</small></div>
         <input class="inp" inputmode="decimal" placeholder="kg" aria-label="Ton poids en kg" value=${kg} onInput=${e => setKg(e.target.value)}/><button class="td-act" onClick=${saveKg}>OK</button></div>` : null}
@@ -543,7 +543,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
           ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(Row)}</div>`; })}
       <div class="td-more"><button class="td-pill" onClick=${() => setPhoto("snack")}>+ En-cas${ate("encas").length ? " · " + fr(kcalOf(ate("encas"))) + " kcal" : ""}</button>
         <button class="td-pill" onClick=${() => setPhoto("encas")}>📷 J'ai mangé autre chose</button>
-        ${window.claude ? html`<button class="td-pill" onClick=${() => window.dispatchEvent(new Event("coriace-coach"))}><${Icon} n="chat" s=${14}/> Coach</button>` : null}</div>
+        ${window.claude ? html`<button class="td-pill td-coach" onClick=${() => window.dispatchEvent(new Event("coriace-coach"))}><${Icon} n="chat" s=${14}/> ${B.coachName(core)}</button>` : null}</div>
 
       ${sheet ? html`<div class="td-bg" onClick=${() => setSheet(null)}><div class="td-sheet" role="dialog" aria-modal="true" onClick=${stop}>
         ${sheet.alts ? html`<small>${SLOTN[sheet.slot]} · autres plats</small><h2>Choisis ton plat</h2>
@@ -581,7 +581,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         "Mangé aujourd'hui : " + Math.round(c.kcal) + " kcal, " + Math.round(c.p) + " g protéines" + ((day.food || []).length ? " (" + day.food.filter(x => x.validated).map(x => x.name).slice(0, 8).join(", ") + ")" : ""),
         "Séances des 7 derniers jours : " + (last || "aucune notée")].join("\n");
     };
-    const RULES = "Tu es le coach de l'appli Coriace. Réponds en français, tutoiement, court et concret (5 lignes max sauf si on demande plus). " +
+    const RULES = "Tu es " + B.coachName(st.core) + ", le coach de l'appli Coriace. Si on te demande ton nom, c'est " + B.coachName(st.core) + ". Réponds en français, tutoiement, court et concret (5 lignes max sauf si on demande plus). " +
       "Base-toi sur le contexte ci-dessous. Ne modifie jamais les objectifs : si un changement semble utile, propose-le et dis que c'est à l'utilisateur de le valider dans l'appli. " +
       "N'invente pas de charges ni de chiffres que tu n'as pas : dis comment les trouver. Pour une douleur, une blessure ou un doute médical, conseille la prudence et un professionnel de santé. " +
       "Pour l'appli : séance improvisée sur l'écran Séance, « Machine prise ? Remplacer cet exo » pendant la séance, « + En-cas » sur l'accueil, bilan dans Progression › Semaine.\n\nContexte :\n";
@@ -597,9 +597,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       setBusy(false);
     };
     const IDEAS = ["Je peux remplacer mon dîner par quoi ?", "J'ai mal au genou, je fais quoi aujourd'hui ?", "Il me manque combien de protéines ?", "Je suis fatigué, je m'entraîne quand même ?"];
-    return html`<button class=${"coach-b" + (home ? " home" : "")} onClick=${() => setOpen(true)} aria-label="Poser une question au coach"><${Icon} n="chat" s=${20}/> Coach</button>
-      ${open ? html`<div class="coach" role="dialog" aria-label="Coach"><div class="coach-box">
-        <div class="coach-h"><b>Ton coach</b><button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
+    return html`<button class=${"coach-b" + (home ? " home" : "")} onClick=${() => setOpen(true)} aria-label=${"Poser une question à " + B.coachName(st.core)}><${Icon} n="chat" s=${20}/> ${B.coachName(st.core)}</button>
+      ${open ? html`<div class="coach" role="dialog" aria-label=${B.coachName(st.core)}><div class="coach-box">
+        <div class="coach-h"><b>${B.coachName(st.core)}<small> · ton coach</small></b><button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
         <div class="coach-l">${!msgs.length ? html`<p class="muted small">Pose ta question : nutrition, séance, récup, utilisation de l'appli. Ta question et un résumé de ta journée (profil, menu, séances) sont envoyés à Claude pour répondre. Aucune photo n'est envoyée.</p>
           <div class="s-extra">${IDEAS.map(t => html`<button key=${t} class="btn ghost wide" onClick=${() => send(t)}>${t}</button>`)}</div>` : null}
           ${msgs.map((m, i) => html`<div key=${i} class=${"coach-m " + m.role}>${m.content || "…"}</div>`)}
