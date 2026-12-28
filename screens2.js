@@ -452,7 +452,11 @@
           <li><span>Séances</span><b>${(days[open].workouts || []).length + (days[open].football ? " + football" : "")}</b></li>
           <li><span>Eau</span><b>${B.r0(days[open].water)} ml</b></li>
           <li><span>Sommeil</span><b>${B.hm(B.sleepDur(days[open].sleep))}</b></li></ul>` : html`<p class="muted">Rien de saisi pour ce jour.</p>`}
-        <${Select} id="cal-type" label="Modifier le type de journée (ex. match, repos imprévu)" value=${core.typeOverride[open] || ""} onChange=${v => S.setCore(c => { if (v) c.typeOverride[open] = v; else delete c.typeOverride[open]; })} options=${[["", "Programme normal"]].concat(Object.entries(B.DAY_TYPES).filter(([k, v]) => !v.hidden).map(([k, v]) => [k, v.label]))}/>
+        ${(() => { const ov = (core.typeOverride || {})[open], wd = B.parse(open).getDay(), { base, types } = B.myDayTypes(core);
+          const cur = B.dayType(open, core), setOne = t => S.setCore(c => { c.typeOverride = Object.assign({}, c.typeOverride || {}); const normal = (c.weekSet && c.weekSet[wd]) || base(wd); if (t === normal) delete c.typeOverride[open]; else c.typeOverride[open] = t; });
+          const setAll = t => S.setCore(c => { const w = Object.assign({}, c.weekSet || {}); if (t === base(wd)) delete w[wd]; else w[wd] = t; c.weekSet = w; if (c.typeOverride) delete c.typeOverride[open]; });
+          return html`<div class="cal-edit"><b>Ce jour-là, je fais :</b><div class="pick-r">${types.map(t => html`<button key=${t} class=${"ob-chip" + (cur === t ? " on" : "")} onClick=${() => setOne(t)}>${B.DAY_TYPES[t].label}</button>`)}</div>
+            ${ov ? html`<button class="link small" onClick=${() => setAll(cur)}>Faire pareil tous les ${B.WD[wd]}s</button>` : html`<small class="muted">Pour changer tous les ${B.WD[wd]}s : Paramètres › Ma semaine.</small>`}</div>`; })()}
         <div class="row gap wrap end"><button class="btn" onClick=${() => { setDate(open); setOpen(null); go("dashboard"); }}>Ouvrir ce jour</button><button class="btn ghost" onClick=${() => { setDate(open); setOpen(null); go("nutrition"); }}>Menu du jour</button></div>
       <//>` : null}
     </div>`;
@@ -482,8 +486,8 @@
     return html`<div class="grid g2">
       <div class="card"><h4>Horaires — ${B.DAY_TYPES[type].label} (${B.WD[B.parse(date).getDay()]})</h4>
         <p class="muted small">Modèle réutilisé chaque ${B.WD[B.parse(date).getDay()]}. Laisse vide ce qui n'est pas confirmé : rien n'est imposé.</p>
-        <div class="grid g2 tight">${PLAN_ITEMS.map(([k, l]) => html`<${TimeField} key=${k} id=${"pl-" + k} label=${l} value=${s[k]} onChange=${v => set(k, v)}/>`)}
-          ${s.foot ? html`<${TimeField} id="pl-fe" label="Fin du football" value=${s.footEnd} onChange=${v => set("footEnd", v)}/>` : null}</div>
+        <div class="picks">${PLAN_ITEMS.map(([k, l]) => html`<${window.UI.TimeWheel} key=${k} id=${"pl-" + k} label=${l} value=${s[k]} onChange=${v => set(k, v)}/>`)}
+          ${s.foot ? html`<${window.UI.TimeWheel} id="pl-fe" label="Fin du football" value=${s.footEnd} onChange=${v => set("footEnd", v)}/>` : null}</div>
       </div>
       <div class="card"><h4>Ma journée type</h4>
         ${timeline.length ? html`<ol class="tl">${timeline.map(x => html`<li key=${x.k}><b>${x.t}</b><span>${x.l}</span></li>`)}</ol>` : html`<${Empty}>Renseigne au moins un horaire pour voir ta journée.<//>`}

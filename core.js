@@ -358,6 +358,13 @@
   };
   // Fromage au lait cru : proposé seulement si la personne aime le fromage et n'a pas d'intolérance au lactose
   const cheeseOk = core => { const p = (core && core.profile) || {}; if (isLegacy(core)) return false; const dis = ((p.dislikes || (p.answers && p.answers.dislikes) || "") + "").toLowerCase(); const al = p.allergies || (p.answers && p.answers.allergies) || []; return !/fromage/.test(dis) && !al.includes("lactose") && p.diet !== "vegan"; };
+  // Types de journée proposés à cette personne (ceux de son programme + foot/sport + repos)
+  const myDayTypes = core => { core = core || curCore(); const base = d => (core.plan && core.plan.week ? core.plan.week[d] : null) || TYPE_BY_WD[d];
+    const types = []; [1, 2, 3, 4, 5, 6, 0].forEach(d => { const t = base(d); if (t && !types.includes(t)) types.push(t); });
+    const kinds = types.map(t => DAY_TYPES[t] && DAY_TYPES[t].kind);
+    if (!kinds.includes("foot") && (isLegacy(core) || (core.profile && core.profile.answers && core.profile.answers.sport))) types.push(isLegacy(core) ? "foot" : "sport");
+    if (!kinds.includes("rest")) types.push(isLegacy(core) ? "repos" : "rest");
+    return { base, types: types.filter(t => DAY_TYPES[t]) }; };
   const qualityTier = core => ({ b30: 0, b50: 1, b80: 2, b80p: 2 })[core && core.profile && core.profile.budget] ?? 1;
   const quality = (id, core) => { const q = QUALITY[id]; return q ? q[qualityTier(core)] || null : null; };
   // Prénom du coach selon le profil : homme → Adam, femme → Lina
@@ -368,7 +375,7 @@
   const coachName = core => { const L = coachList(core); return core && L.includes(core.coach) ? core.coach : L[0]; };
   const coachPick = core => { const L = coachList(core); return L[Math.floor(Math.random() * L.length)]; };
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
-  window.BP = { quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
+  window.BP = { myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
     pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,

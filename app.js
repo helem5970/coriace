@@ -55,7 +55,7 @@
   function App() {
     useStore();
     const st = S.st, status = S.status;
-    const skin0 = (st.core.settings && st.core.settings.skin) || "nuit", skin = ["nuit", "ocean", "foret", "aurore"].includes(skin0) ? skin0 : "nuit";
+    const skin0 = (st.core.settings && st.core.settings.skin) || "nuit", skin = ["nuit", "light", "ocean", "aurore", "rouge", "perle", "foret"].includes(skin0) ? skin0 : "nuit";
     useEffect(() => { document.documentElement.dataset.skin = skin; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = (window.SC3.SKINS.find(x => x[0] === skin) || window.SC3.SKINS[0])[2][0]; }, [skin]);
     const [tab, setTab] = useState(readHash());
     const [subs, setSubs] = useState({});
@@ -119,7 +119,7 @@
         <button class=${!MAIN.includes(tab) ? "on" : ""} onClick=${() => setMore(!more)} aria-expanded=${more}><${Icon} n="grid"/><span>Plus</span></button>
       </nav>
       ${more ? html`<div class="more-bg" onClick=${() => setMore(false)}><div class="more" onClick=${e => e.stopPropagation()}>
-        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar").map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i} s=${24}/><span>${l}</span></button>`)}
+        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar" && t[0] !== "style").map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i} s=${24}/><span>${l}</span></button>`)}
       </div></div>` : null}
       ${wo ? html`<${Workout} st=${st} date=${wo.date} type=${wo.type} onClose=${() => setWo(null)}/>` : null}
       ${welcome ? html`<${Welcome} mode=${welcome} setMode=${setWelcome}/>` : null}

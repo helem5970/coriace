@@ -291,8 +291,16 @@
   }
 
   // ---------- Mon style : 5 fonds en dégradé ----------
-  const SKINS = [["nuit", "Noir", ["#050506", "#16181F", "#3A3F4C"], "#D6DAE3"], ["ocean", "Océan", ["#04102A", "#0A2A6B", "#2C6BD6"], "#9FD0FF"],
-    ["foret", "Forêt", ["#02130D", "#0A3D2B", "#1E9A64"], "#A7F3D0"], ["aurore", "Aurore", ["#17051A", "#5A1350", "#E0508A"], "#FFC2DA"]];
+  const SKINS = [["nuit", "Noir", ["#050506", "#16181F", "#3A3F4C"], "#F5C451"], ["light", "Light", ["#FFFFFF", "#E8ECF3", "#CDD6E6"], "#3346FF"],
+    ["ocean", "Starlight Blue", ["#061A52", "#1546B8", "#4FA8FF"], "#BCD9FF"], ["aurore", "Nova Peak", ["#25074A", "#6A1FB8", "#C04BFF"], "#E8C2FF"],
+    ["rouge", "Cosmic Red", ["#3A0410", "#A3112A", "#FF4A36"], "#FFC6BC"], ["perle", "Galactic Pearl", ["#2C2350", "#7B68B8", "#E8D9FF"], "#FFFFFF"],
+    ["foret", "Forêt", ["#06583A", "#0F8F5C", "#46D695"], "#AEEACB"]];
+  function StylePick({ st }) {
+    const cur0 = (st.core.settings && st.core.settings.skin) || "nuit", cur = SKINS.some(x => x[0] === cur0) ? cur0 : "nuit";
+    return html`<div class="sk-list">${SKINS.map(([k, l, g, a]) => html`<button key=${k} class=${"sk-li" + (cur === k ? " on" : "")} aria-pressed=${cur === k} onClick=${() => S.setCore(c => { c.settings.skin = k; })}>
+        <i class="sk-dot" style=${{ background: "linear-gradient(135deg," + g[2] + "," + g[1] + " 55%," + g[0] + ")", boxShadow: "0 0 0 2px " + a + ", 0 0 12px " + a }}></i>
+        <span>${l}${k === "nuit" ? html`<small> · par défaut</small>` : null}</span>${cur === k ? html`<b class="sk-ok">✓</b>` : null}</button>`)}</div>`;
+  }
   function Style({ st }) {
     const cur0 = (st.core.settings && st.core.settings.skin) || "nuit", cur = SKINS.some(x => x[0] === cur0) ? cur0 : "nuit";
     return html`<div class="screen np">
@@ -679,6 +687,7 @@
     const cloudTxt = { pending: "connexion…", on: "active", cache: "copie en cache (non confirmée)", off: "indisponible dans cette vue", error: "erreur : " + status.error }[status.cloud];
     return html`<div class="screen">
       <h2 class="np-h">Paramètres</h2>
+      <${Fold} t="Mon style"><p class="muted small">Choisis ton style : toute l'appli change tout de suite.</p><${StylePick} st=${st}/><//>
       <${Fold} t="Mes horaires"><p class="muted small">Servent à placer ta journée sur l'accueil.</p>
         ${(() => { const any = Object.values(core.schedule)[0] || {}; const setAll = (k, v) => S.setCore(c => { Object.keys(c.schedule).forEach(t => { if (k !== "training" || (B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu")) c.schedule[t] = Object.assign({}, c.schedule[t], { [k]: v }); }); });
           const tr = (Object.entries(core.schedule).find(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu") || [, {}])[1];
