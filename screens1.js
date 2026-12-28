@@ -327,8 +327,10 @@
     const [swapOpen, setSwapOpen] = useState(false);
     const [histOpen, setHistOpen] = useState(false);
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
+    const [cd, setCd] = useState(null);
+    useEffect(() => { if (!cd) return; const t = setTimeout(() => { if (cd.n <= 1) { setCd(null); start(cd.express); } else setCd({ n: cd.n - 1, express: cd.express }); }, 900); return () => clearTimeout(t); }, [cd]);
     const a = day.active && day.active.type === type ? day.active : null;
-    const start = express => { beep.arm(); S.setDay(date, d => { d.active = { type, startTs: Date.now(), express, idx: -1, ex: {}, pain: {}, restEnd: null, restTotal: 0, warmEnd: null, phase: "run" }; }); };
+    const start = express => { beep.arm(); S.setDay(date, d => { d.active = { type, startTs: Date.now(), express, idx: -1, ex: {}, pain: {}, restEnd: null, restTotal: 0, warmEnd: Date.now() + 300000, phase: "run" }; }); };
     const upd = fn => S.setDay(date, d => { if (d.active) fn(d.active); });
     const restLeft = a && a.restEnd ? Math.max(0, Math.round((a.restEnd - now) / 1000)) : 0;
     const beeped = useRef(null);
@@ -339,17 +341,20 @@
 
     if (!a) {
       const plan = B.planSets(type, false), ex = B.planSets(type, true);
-      return html`<div class="wo"><header class="wo-h"><button class="ib" onClick=${onClose} aria-label="Fermer"><${Icon} n="x"/></button><b>${B.DAY_TYPES[type].long}</b><span></span></header>
-        <div class="wo-b">
+      const nSets = p => p.list.reduce((s, e) => s + p.sets[e.id], 0);
+      const go = express => { beep.arm(); setCd({ n: 3, express }); };
+      return html`<div class="wo wo-ready"><header class="wo-h wo-hc"><button class="ib" onClick=${onClose} aria-label="Fermer"><${Icon} n="x"/></button><b>${B.DAY_TYPES[type].long}</b><span class="ib-sp"></span></header>
+        <div class="wo-b wr-b">
           ${day.active ? html`<${Note} kind="warn">Une autre séance (${B.DAY_TYPES[day.active.type].label}) est en cours ce jour-là : la démarrer la remplacera.<//>` : null}
-          <h2>Prêt ?</h2>
-          <p class="muted">${B.fmtLong(date)}</p>
-          <div class="grid g2 tight">
-            <button class="card choice" onClick=${() => start(false)}><b>Séance complète</b><span>${plan.list.reduce((s, e) => s + plan.sets[e.id], 0)} séries · ≈ ${Math.round(plan.minutes)} min</span></button>
-            <button class="card choice" onClick=${() => start(true)} disabled=${plan.minutes <= B.expressCap()}><b>Version express</b><span>${ex.list.reduce((s, e) => s + ex.sets[e.id], 0)} séries · ≈ ${Math.round(ex.minutes)} min</span></button>
+          <div class="wr-top"><small>${B.fmtLong(date)}</small><h2>Prêt ?</h2><p>Choisis ta version</p></div>
+          <div class="wr-ch">
+            <button class="wr-c" onClick=${() => go(false)}><i><${Icon} n="dumbbell" s=${26}/></i><b>Séance complète</b><span>${nSets(plan)} séries · ≈ ${Math.round(plan.minutes)} min</span></button>
+            <button class="wr-c ex" onClick=${() => go(true)} disabled=${plan.minutes <= B.expressCap()}><i><${Icon} n="bolt" s=${26}/></i><b>Version express</b><span>${nSets(ex)} séries · ≈ ${Math.round(ex.minutes)} min</span></button>
           </div>
           ${B.isLegacy() && type === "legs" ? html`<${Note} kind="warn">Jambes : vise RIR 3 (football le lendemain). Tu pourras noter douleur au genou et fatigue à chaque exercice.<//>` : null}
-        </div></div>`;
+        </div>
+        ${cd ? html`<div class="cd-ov" role="status" aria-live="assertive"><b key=${cd.n}>${cd.n}</b><small>${cd.express ? "⚡ Version express" : "Séance complète"}</small></div>` : null}
+      </div>`;
     }
     const plan0 = B.planSets(type, a.express), sw = a.swap || {};
     // Exercices remplacés pendant la séance (machine prise…) : même place, même nombre de séries
@@ -373,17 +378,21 @@
       const first = list.find(e => !e.iso);
       const h = first ? B.history(days, first.id) : [];
       const lastW = h.length ? Math.max(...h[h.length - 1].sets.map(s => B.num(s.w) || 0)) : 0;
-      return html`<div class="wo">${header}<div class="wo-b">
-        <p class="kick">Étape 0</p><h2>Échauffement — 5 minutes</h2>
-        <div class="timer big">${mmss(wl)}</div>
-        <div class="row gap center">${a.warmEnd ? html`<button class="btn ghost" onClick=${() => upd(x => { x.warmEnd = null; })}>Réinitialiser</button>` : html`<button class="btn" onClick=${() => { beep.arm(); upd(x => { x.warmEnd = Date.now() + 300000; }); }}><${Icon} n="play" s=${16}/> Démarrer</button>`}</div>
-        <ul class="bul">
+      const N = 60, lit = Math.ceil(Math.max(0, Math.min(1, wl / 300)) * N);
+      return html`<div class="wo wo-warm">${header}<div class="wo-b ww-b">
+        <div class="wr-top"><small>Étape 0</small><h2>Échauffement</h2></div>
+        <div class="rt-ring ww-ring"><svg viewBox="0 0 200 200">${Array.from({ length: N }, (_, k) => { const ang = k / N * 2 * Math.PI - Math.PI / 2, r1 = 84, r2 = k % 5 === 0 ? 98 : 94;
+            return html`<line key=${k} x1=${100 + r1 * Math.cos(ang)} y1=${100 + r1 * Math.sin(ang)} x2=${100 + r2 * Math.cos(ang)} y2=${100 + r2 * Math.sin(ang)} class=${k < lit ? "on" : ""}/>`; })}</svg>
+          <div class="rt-c"><b>${mmss(wl)}</b><small>${wl === 0 ? "Tu es chaud" : "minutes"}</small></div></div>
+        ${a.warmEnd ? (wl === 0 ? null : html`<button class="btn ghost sm" onClick=${() => upd(x => { x.warmEnd = Date.now() + 300000; })}>Remettre à 5 min</button>`) : html`<button class="btn ghost" onClick=${() => { beep.arm(); upd(x => { x.warmEnd = Date.now() + 300000; }); }}><${Icon} n="play" s=${16}/> Lancer le minuteur</button>`}
+        <ul class="bul ww-list">
           <li>2–3 min de vélo ou elliptique à allure facile.</li>
           ${/^full/.test(type) ? html`<li>Rotations d'épaules et de hanches, 10 squats au poids du corps, 10 pompes inclinées.</li>` : /^upper/.test(type) || type === "push" ? html`<li>Rotations d'épaules, face pull léger 15 rép., pompes inclinées 10 rép.</li>` : type === "pull" ? html`<li>Rotations d'épaules, tirage vertical très léger 15 rép., suspension passive 20 s.</li>` : html`<li>Mobilité hanches et chevilles, pont fessier 15 rép., ${B.isLegacy() ? "presse très légère 15 rép. sans douleur au genou" : "10 squats au poids du corps, sans douleur"}.</li>`}
           ${first ? html`<li><b>Séries de montée en charge sur ${first.name}</b> : ${lastW ? "≈ " + B.r1(lastW * 0.5) + " kg × 8 puis ≈ " + B.r1(lastW * 0.7) + " kg × 4 (50 % puis 70 % de ta dernière charge de travail)" : "1 série à ~50 % × 8 puis ~70 % × 4 de ta charge de travail prévue"}. Elles ne comptent pas dans les séries de travail.</li>` : null}
         </ul>
-        <button class="btn wide" onClick=${() => upd(x => { x.idx = 0; })}>Passer au premier exercice <${Icon} n="right" s=${16}/></button>
-      </div></div>`;
+      </div>
+      <div class="wo-foot"><button class="btn wf-next" onClick=${() => upd(x => { x.idx = 0; })}>Suivant <${Icon} n="right" s=${18}/></button></div>
+      </div>`;
     }
     const e = list[a.idx];
     const n = plan.sets[e.id];
