@@ -93,15 +93,13 @@
         body: () => html`<p class="ob-lead">Quelques questions rapides, 2 minutes. Ensuite l'app te dit chaque jour quoi manger et quoi faire. Rien de plus.</p>
           <${TextField} id="ob-name" label="Ton prénom" value=${a.name} onChange=${v => set("name", v)}/>
           <${Check} on=${a.consent} onClick=${() => set("consent", !a.consent)} label="J'accepte que mes réponses (dont des informations de santé) soient enregistrées" sub="Elles restent dans ton espace privé. Personne d'autre ne les voit. L'app ne remplace pas l'avis d'un médecin ou d'un kiné."/>` },
-      { k: "sex", t: "Tu es…", auto: true, need: () => a.sex ? null : "Choisis une réponse.",
-        body: () => html`<${Big} value=${a.sex} onPick=${v => pick("sex", v)} items=${[["H", "👨", "Un homme"], ["F", "👩", "Une femme"]]}/>
-          <p class="muted small">Sert uniquement au calcul de tes besoins en calories.</p>` },
-      { k: "age", t: "Tu as quel âge ?", need: () => a.age >= 14 && a.age <= 90 ? null : "Entre 14 et 90 ans.",
-        body: () => html`<${Wheel} id="ob-age" value=${a.age} def=${25} min=${14} max=${90} step=${1} unit="ans" onChange=${v => set("age", v)}/>` },
-      { k: "height", t: "Tu mesures combien ?", need: () => a.height >= 120 && a.height <= 230 ? null : "Entre 120 et 230 cm.",
-        body: () => html`<${Wheel} id="ob-h" value=${a.height} def=${a.sex === "F" ? 163 : 175} min=${120} max=${230} step=${1} unit="cm" onChange=${v => set("height", v)}/>` },
-      { k: "weight", t: "Tu pèses combien ?", need: () => a.weight >= 35 && a.weight <= 250 ? null : "Entre 35 et 250 kg.",
-        body: () => html`<${Wheel} id="ob-w" value=${a.weight} def=${a.sex === "F" ? 62 : 75} min=${35} max=${250} step=${0.1} major=${10} unit="kg" onChange=${v => set("weight", v)}/>
+      { k: "sex", t: "Toi", need: () => !a.sex ? "Dis-moi si tu es un homme ou une femme." : a.age >= 14 && a.age <= 90 ? null : "Entre 14 et 90 ans.",
+        body: () => html`<${Big} small value=${a.sex} onPick=${v => set("sex", v)} items=${[["H", "👨", "Un homme"], ["F", "👩", "Une femme"]]}/>
+          <h5>Ton âge</h5><${Wheel} id="ob-age" value=${a.age} def=${25} min=${14} max=${90} step=${1} unit="ans" onChange=${v => set("age", v)}/>
+          <p class="muted small">Sert uniquement au calcul de tes besoins.</p>` },
+      { k: "height", t: "Ta taille et ton poids", need: () => !(a.height >= 120 && a.height <= 230) ? "Taille entre 120 et 230 cm." : a.weight >= 35 && a.weight <= 250 ? null : "Poids entre 35 et 250 kg.",
+        body: () => html`<${Wheel} id="ob-h" value=${a.height} def=${a.sex === "F" ? 163 : 175} min=${120} max=${230} step=${1} unit="cm" onChange=${v => set("height", v)}/>
+          <${Wheel} id="ob-w" value=${a.weight} def=${a.sex === "F" ? 62 : 75} min=${35} max=${250} step=${0.1} major=${10} unit="kg" onChange=${v => set("weight", v)}/>
           <p class="muted small ob-c">Pas de stress : c'est juste ton point de départ.</p>` },
       { k: "goal", t: "Ton objectif ?", auto: a.goal !== "seche",
         need: () => !a.goal ? "Choisis un objectif." : a.goal === "seche" && bmi && bmi < 21 ? "Sèche agressive déconseillée à ton poids actuel : choisis une sèche progressive." : a.goal === "seche" && !a.secheOk ? "Confirme la case de sécurité, ou choisis une sèche progressive." : null,
@@ -110,41 +108,37 @@
             <${Check} on=${a.secheOk} onClick=${() => set("secheOk", !a.secheOk)} label="Je confirme n'être dans aucun de ces cas"/>` : null}` },
       { k: "where", t: "Tu t'entraînes où ?", auto: true, need: () => a.nutriOnly || a.equip ? null : "Choisis une réponse.",
         body: () => html`<${Big} value=${a.nutriOnly ? "none" : a.equip} onPick=${v => v === "none" ? pick("nutriOnly", true, { days: [] }) : pick("equip", v, { nutriOnly: false })} items=${[["salle", "🏋️", "En salle"], ["hal", "🏠", "À la maison, avec haltères"], ["pdc", "🤸", "À la maison, sans matériel"], ["none", "🍽️", "Pas de sport pour l'instant", "Juste l'alimentation, l'eau et la marche"]]}/>` },
-      !nutri && { k: "level", t: "Ton niveau en muscu ?", auto: true, need: () => a.level ? null : "Choisis ton niveau.",
-        body: () => html`<${Big} value=${a.level} onPick=${v => pick("level", v)} items=${[["debutant", "🌱", "Je débute", "Moins de 6 mois"], ["intermediaire", "📈", "J'ai les bases", "6 mois à 2 ans"], ["avance", "🦾", "Confirmé", "Plus de 2 ans"]]}/>` },
-      !nutri && { k: "days", t: "Quels jours tu peux t'entraîner ?", need: () => !a.days.length ? "Choisis au moins un jour." : a.days.length > 6 ? "6 séances maximum : garde un jour de repos." : null,
-        body: () => html`<${Chips} items=${WDS} value=${a.days} onChange=${v => set("days", v)}/>
+      !nutri && { k: "days", t: "Ton entraînement", need: () => !a.level ? "Choisis ton niveau." : !a.days.length ? "Choisis au moins un jour." : a.days.length > 6 ? "6 séances maximum : garde un jour de repos." : null,
+        body: () => html`<${Seg} value=${a.level} onChange=${v => set("level", v)} options=${[["debutant", "🌱 Je débute"], ["intermediaire", "📈 J'ai les bases"], ["avance", "🦾 Confirmé"]]}/>
+          <h5>Quels jours ?</h5><${Chips} items=${WDS} value=${a.days} onChange=${v => set("days", v)}/>
           <p class="ob-lead">${a.days.length ? a.days.length + " séance" + (a.days.length > 1 ? "s" : "") + " par semaine" : "Touche les jours"}</p>
           <h5>Combien de temps par séance ?</h5>
           <${Seg} value=${a.sessionMin} onChange=${v => set("sessionMin", v)} options=${[[30, "30 min"], [45, "45 min"], [60, "1 h"], [75, "1 h 15"]]}/>` },
-      { k: "sport", t: "Un autre sport chaque semaine ?", auto: true, need: () => null,
-        body: () => html`<${Big} small value=${a.sport} onPick=${v => pick("sport", v, v ? {} : { sportDays: [] })} items=${SPORTS.map(([k, l]) => [k, { "": "✋", football: "⚽", course: "🏃", combat: "🥊", natation: "🏊", collectif: "🏀", velo: "🚴", autre: "➕" }[k], k ? l : "Non, aucun"])}/>` },
-      a.sport && { k: "sdays", t: "Quels jours pour " + (a.sport === "autre" ? "ton sport" : "le " + sportLabel) + " ?", need: () => a.sportDays.length ? null : "Choisis au moins un jour.",
-        body: () => html`${a.sport === "autre" ? html`<${TextField} id="ob-sn" label="Quel sport ?" value=${a.sportName} onChange=${v => set("sportName", v)}/>` : null}
-          <${Chips} items=${WDS} value=${a.sportDays} onChange=${v => set("sportDays", v)} disabled=${a.days}/>
-          ${a.days.length ? html`<p class="muted small">Les jours de muscu sont grisés.</p>` : null}` },
-      { k: "job", t: "Dans ta journée, tu es plutôt…", auto: true, need: () => a.job ? null : "Choisis une réponse.",
-        body: () => html`<${Big} value=${a.job} onPick=${v => pick("job", v)} items=${[["assis", "🪑", "Assis", "Bureau, voiture, études"], ["debout", "🧍", "Debout", "Vente, enseignement, soins"], ["physique", "🦺", "Très actif", "Chantier, manutention, livraison"]]}/>` },
+      { k: "sport", t: "Ta semaine", btn: "Continuer", need: () => !a.job ? "Dis-moi comment se passe ta journée." : a.sport && !a.sportDays.length ? "Choisis les jours de ton sport." : null,
+        body: () => html`<h5>Dans ta journée, tu es plutôt…</h5>
+          <${Seg} value=${a.job} onChange=${v => set("job", v)} options=${[["assis", "🪑 Assis"], ["debout", "🧍 Debout"], ["physique", "🦺 Très actif"]]}/>
+          <h5>Un autre sport chaque semaine ?</h5>
+          <${Big} small value=${a.sport} onPick=${v => setA(o => Object.assign({}, o, { sport: v }, v ? {} : { sportDays: [] }))} items=${SPORTS.map(([k, l]) => [k, { "": "✋", football: "⚽", course: "🏃", combat: "🥊", natation: "🏊", collectif: "🏀", velo: "🚴", autre: "➕" }[k], k ? l : "Non, aucun"])}/>
+          ${a.sport ? html`${a.sport === "autre" ? html`<${TextField} id="ob-sn" label="Quel sport ?" value=${a.sportName} onChange=${v => set("sportName", v)}/>` : null}
+            <h5>Quels jours pour ${a.sport === "autre" ? "ton sport" : "le " + sportLabel} ?</h5>
+            <${Chips} items=${WDS} value=${a.sportDays} onChange=${v => set("sportDays", v)} disabled=${a.days}/>` : null}` },
       { k: "health", t: "Côté santé, quelque chose à signaler ?", btn: a.parq.length || a.injuries.length ? "Continuer" : "Rien de tout ça", need: () => null,
         body: () => html`${PARQ.filter(([k]) => k !== "grossesse" || a.sex === "F").map(([k, l]) => html`<${Check} key=${k} on=${a.parq.includes(k)} onClick=${() => set("parq", a.parq.includes(k) ? a.parq.filter(x => x !== k) : a.parq.concat([k]))} label=${l}/>`)}
           ${a.parq.length ? html`<${Note} kind="warn">Demande l'avis de ton médecin avant de commencer un programme sportif.<//>` : null}
           <h5>Une douleur ou une blessure ?</h5>
           <${Chips} items=${INJ} value=${a.injuries} onChange=${v => set("injuries", v)}/>
           ${a.injuries.length ? html`<${TextField} id="ob-inj" label="Précise (côté, consignes du kiné…)" value=${a.injuryNote} onChange=${v => set("injuryNote", v)}/>` : null}` },
-      { k: "diet", t: "Tu manges…", auto: true, need: () => null,
-        body: () => html`<${Big} value=${a.diet} onPick=${v => pick("diet", v)} items=${[["halal", "🌙", "Halal"], ["sanporc", "🚫", "Sans porc"], ["aucun", "🍖", "De tout"], ["vege", "🥦", "Végétarien", "Des plats sans viande ni poisson"]]}/>` },
-      { k: "allergy", t: "Des allergies ou des aliments à éviter ?", btn: a.allergies.length || a.dislikes ? "Continuer" : "Non, rien", need: () => null,
-        body: () => html`<${Chips} items=${ALL} value=${a.allergies} onChange=${v => set("allergies", v)}/>
+      { k: "diet", t: "Ton alimentation", btn: "Continuer", need: () => null,
+        body: () => html`<${Big} small value=${a.diet} onPick=${v => set("diet", v)} items=${[["halal", "🌙", "Halal"], ["sanporc", "🚫", "Sans porc"], ["aucun", "🍖", "De tout"], ["vege", "🥦", "Végétarien"]]}/>
+          <h5>Allergies ou aliments à éviter ?</h5><${Chips} items=${ALL} value=${a.allergies} onChange=${v => set("allergies", v)}/>
           <${TextField} id="ob-dis" label="Ce que tu n'aimes pas (facultatif)" value=${a.dislikes} onChange=${v => set("dislikes", v)}/>` },
-      { k: "budget", t: "Ton budget courses par semaine ?", auto: true, need: () => null,
-        body: () => html`<${Big} value=${a.budget} onPick=${v => pick("budget", v)} items=${[["b30", "🪙", "Moins de 30 €", "Étudiant, petit budget"], ["b50", "💶", "30 à 50 €"], ["b80", "💳", "50 à 80 €"], ["b80p", "💎", "Plus de 80 €"], ["", "🤷", "Je ne sais pas"]]}/>
-          <p class="muted small">Pour 1 personne. Avec un petit budget, l'app évite les ingrédients les plus chers (saumon, bœuf, amandes…).</p>` },
-      { k: "store", t: "Tu fais tes courses où ?", auto: true, need: () => null,
-        body: () => html`<${Big} small value=${a.store} onPick=${v => pick("store", v)} items=${STORES.map(([k, e]) => [k, e, k])}/>` },
-      { k: "time", t: "Tes horaires", btn: "Voir mon programme", need: () => null,
-        body: () => html`<div class="grid g2 tight"><${TimeField} id="ob-wake" label="Je me lève à" value=${a.wake} onChange=${v => set("wake", v)}/><${TimeField} id="ob-bed" label="Je me couche à" value=${a.bed} onChange=${v => set("bed", v)}/></div>
-          ${nutri ? null : html`<div class="grid g2 tight"><${TimeField} id="ob-ts" label="Je m'entraîne vers (facultatif)" value=${a.trainStart} onChange=${v => set("trainStart", v)}/><${TimeField} id="ob-te" label="Jusqu'à" value=${a.trainEnd} onChange=${v => set("trainEnd", v)}/></div>`}
-          <p class="muted small">Sert à placer ta journée et tes rappels au bon moment. Tu pourras changer tout ça plus tard.</p>` },
+      { k: "budget", t: "Tes courses", btn: "Voir mon programme", need: () => null,
+        body: () => html`<h5>Budget par semaine (pour 1 personne)</h5>
+          <${Seg} value=${a.budget} onChange=${v => set("budget", v)} options=${[["b30", "< 30 €"], ["b50", "30–50 €"], ["b80", "50–80 €"], ["b80p", "80 € +"]]}/>
+          <p class="muted small">Avec un petit budget, l'app évite les ingrédients les plus chers (saumon, bœuf, amandes…).</p>
+          <h5>Tu fais tes courses où ?</h5>
+          <${Big} small value=${a.store} onPick=${v => set("store", v)} items=${STORES.map(([k, e]) => [k, e, k])}/>
+          <p class="muted small">Tes horaires (lever, coucher, séance) se règlent plus tard, depuis l'appli.</p>` },
       { k: "recap", t: "", btn: busy ? "Enregistrement…" : "Créer mon programme", need: () => !ok ? "Valide les objectifs proposés (ou modifie-les)." : null, body: () => RECAP() }
     ].filter(Boolean);
     const idx = Math.min(i, Q.length - 1), q = Q[idx], isRecap = q.k === "recap";

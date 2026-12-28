@@ -356,7 +356,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <p class="s-hint">Les repas, l'eau et la séance se cochent tout seuls quand tu les valides.</p>` });
     // Série de jours actifs (au moins un repas validé, une séance ou une tâche sport) jusqu'à aujourd'hui
     const activeDay = d => { const x = st.days[d]; return !!x && ((x.food || []).some(i => i.validated) || (x.workouts || []).length > 0 || (x.checks && x.checks.sport === true)); };
-    let streak = 0; for (let d = activeDay(date) ? date : B.addDays(date, -1); activeDay(d) && streak < 400; d = B.addDays(d, -1)) streak++;
+    const sk = B.streakInfo(days, date), streak = sk.n;
     const backupLate = !window.claude && Object.keys(st.days).length >= 5 && (!core.lastBackup || B.diffDays(core.lastBackup, date) >= 7);
     slides.push({ k: "soir", t: bedM, tone: "t-night", done: false, body: html`
       <small class="s-kick">${bedRec} · Ce soir</small><h1 class="s-big">Au lit vers ${bedRec}.</h1>
@@ -447,7 +447,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       return Object.keys(B.MEALS).filter(id => id !== mid && B.MEALS[id].kind === kind && window.BPPlan.mealOk(id, core.profile)).map(id => ({ id, m: B.getMeal(id, core), mm: B.mealMacro(id, core) }))
         .filter(a => a.m && a.m.items.length).sort((a, b) => Math.abs(a.mm.kcal - ref.kcal) - Math.abs(b.mm.kcal - ref.kcal)).slice(0, 3); };
     const activeDay = d => { const x = days[d]; return !!x && ((x.food || []).some(i => i.validated) || (x.workouts || []).length > 0 || (x.checks && x.checks.sport === true)); };
-    let streak = 0; for (let d = activeDay(date) ? date : B.addDays(date, -1); activeDay(d) && streak < 400; d = B.addDays(d, -1)) streak++;
+    const sk = B.streakInfo(days, date), streak = sk.n;
+    const [open, setOpen] = useState({});
     const left = Math.round((g.kcal || 0) - c.kcal), pct = g.kcal ? Math.min(100, c.kcal / g.kcal * 100) : 0;
     const water = day.water || 0;
     const nowM = new Date().getHours() * 60 + new Date().getMinutes();
@@ -492,10 +493,37 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       : nowM >= 960 && protLeft >= 40 ? "Il te manque " + protLeft + " g de protéines : un skyr ou 2 œufs ce soir et c'est bon."
       : nowM >= 900 && water < waterGoal / 2 ? "Seulement " + String(Math.round(water / 100) / 10).replace(".", ",") + " L d'eau : un grand verre maintenant."
       : TIPS[doy % TIPS.length];
+    const Row = r => html`<div key=${r.k} class=${"td-row" + (r.done ? " ok" : "")}>
+        <button class="td-ck" aria-label=${r.done ? r.title + " : fait" + (r.onUndo ? ", toucher pour annuler" : "") : r.title + " : marquer comme fait"} onClick=${() => r.done ? r.onUndo && r.onUndo() : r.onAct()}>${r.done ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
+        <button class="td-t" onClick=${r.onOpen}><b>${r.title}</b><small>${r.sub}</small></button>
+        ${r.act ? html`<button class="td-act" onClick=${r.onAct}>${r.act}</button>` : null}</div>`;
+    const SECT = [["m", "Matin", 0, 660], ["mi", "Midi", 660, 990], ["s", "Soir", 990, 2000]];
+    // Récap du soir : la récompense de la journée
+    const allDoneDay = rows.length && doneN === rows.length;
+    const showRecap = isTodayFn(date) ? (allDoneDay || nowM >= 19 * 60 + 30) && doneN > 0 : doneN > 0;
+    const recap = !showRecap ? null : html`<div class=${"td-recap" + (allDoneDay ? " win" : "")}>
+      ${allDoneDay ? html`<div class="td-conf" aria-hidden="true">${["🎉", "🔥", "💪", "✨", "🎉", "⭐"].map((e, k) => html`<i key=${k} style=${{ "--k": k }}>${e}</i>`)}</div>` : null}
+      <small>${allDoneDay ? "Journée validée" : "Ta journée"}</small>
+      <b>${allDoneDay ? "✅ Tout est fait" : doneN + "/" + rows.length + " fait"}</b>
+      <div class="td-rc"><span><b>${fr(c.kcal)}</b>/${fr(g.kcal)} kcal</span><span><b>${fr(c.p)}</b>/${fr(g.p)} g prot.</span>${rows.some(r => r.k === "sport" || r.k === "foot") || trained ? html`<span><b>${trained ? "✓" : "—"}</b> ${T.kind === "muscu" ? "séance" : "sport"}</span>` : html`<span><b>😴</b> jour de repos</span>`}<span><b>🔥 ${streak}</b> jour${streak > 1 ? "s" : ""}</span></div>
+      ${allDoneDay ? html`<p>Demain on remet ça. Ta série passe à ${streak} jour${streak > 1 ? "s" : ""}.</p>` : html`<p>Il reste ${rows.filter(r => !r.done).map(r => r.title.toLowerCase()).join(", ")}. Même tard, ça compte.</p>`}
+    </div>`;
+    // Semaine suivante prête : le dimanche (et le lundi si pas encore vue)
+    const wd = B.parse(date).getDay(), nextMon = wd === 0 ? B.addDays(date, 1) : wd === 1 ? date : null;
+    const weekCard = (() => { if (!nextMon || !isTodayFn(date) || (core.weekSeen || {})[nextMon]) return null;
+      const types = []; for (let k = 0; k < 7; k++) { const t = B.dayType(B.addDays(nextMon, k), core); if (B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu" && !types.includes(t)) types.push(t); }
+      const lines = []; types.forEach(t => (B.exFor(t, core) || []).filter(e => !e.iso).slice(0, 2).forEach(e => { const h = B.history(days, e.id); if (!h.length) return; const sg = B.suggestion(e, h); lines.push({ id: e.id, name: e.name, txt: sg.text, up: sg.up }); }));
+      const nUp = lines.filter(l => l.up).length;
+      return html`<div class="td-week"><small>${wd === 0 ? "Demain" : "Aujourd'hui"} · nouvelle semaine</small><b>Ta semaine est prête 🗓️</b>
+        <p class="muted small">${types.length ? types.length + " séance" + (types.length > 1 ? "s" : "") + " · menus" : "Menus"} et liste de courses mis à jour${lines.length ? " · " + (nUp ? nUp + " charge" + (nUp > 1 ? "s" : "") + " à monter" : "charges à garder") : ""}</p>
+        ${lines.slice(0, 4).map(l => html`<div key=${l.id} class=${"td-wl" + (l.up ? " up" : "")}><b>${l.up ? "↑ " : "= "}${l.name}</b><small>${l.txt}</small></div>`)}
+        <div class="row gap"><button class="btn grow" onClick=${() => S.setCore(cc => { cc.weekSeen = Object.assign({}, cc.weekSeen, { [nextMon]: true }); })}>C'est parti</button>
+          <button class="btn ghost" onClick=${() => go("shopping")}>🛒 Courses</button></div></div>`; })();
     const sm = sheet && sheet.mid ? B.getMeal(sheet.mid, core) : null, smm = sm ? B.mealMacro(sheet.mid, core) : null;
     return html`<section class="today">
       <div class="td-h"><div><small>${B.fmtLong(date)}</small><h1>${nowM < 720 ? "Bonjour" : nowM < 1080 ? "Salut" : "Bonsoir"}${name ? " " + name : ""}</h1></div>
-        <button class="td-streak" onClick=${async () => { const t = dareText(streak); try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; } setDare(t); }} aria-label="Ma série : défier mes potes">🔥 ${streak} j</button></div>
+        <button class="td-streak" onClick=${async () => { const t = dareText(streak); try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; } setDare(t); }} aria-label="Ma série : défier mes potes">🔥 ${streak} j${sk.usedThisWeek ? " 🛡️" : ""}</button></div>
+      ${sk.jokers.includes(B.addDays(date, -1)) && isTodayFn(date) ? html`<p class="td-joker">🛡️ Hier, ton joker de la semaine a sauvé ta série. Le prochain jour raté avant lundi la remettra à zéro.</p>` : null}
       ${dare ? html`<div class="s-dare"><p>${dare}</p><div class="s-row"><a class="s-cta" href=${"https://wa.me/?text=" + encodeURIComponent(dare)} target="_blank" rel="noopener">WhatsApp</a>
         <button class="s-cta ghost" onClick=${() => { try { navigator.clipboard.writeText(dare); } catch (e) { } setDare(null); }}>Copier</button></div></div>` : null}
       <div class="td-ring" style=${{ "--p": pct }}><div><b>${fr(Math.abs(left))}</b><span>${left >= 0 ? "kcal restantes" : "kcal en trop"}</span></div></div>
@@ -506,10 +534,13 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
       ${weighDay && !wToday ? html`<div class="td-row td-weigh"><div class="td-ck"></div><div class="td-t"><b>Pesée de la semaine</b><small>Le matin, à jeun</small></div>
         <input class="inp" inputmode="decimal" placeholder="kg" aria-label="Ton poids en kg" value=${kg} onInput=${e => setKg(e.target.value)}/><button class="td-act" onClick=${saveKg}>OK</button></div>` : null}
-      ${rows.map(r => html`<div key=${r.k} class=${"td-row" + (r.done ? " ok" : "")}>
-        <button class="td-ck" aria-label=${r.done ? r.title + " : fait" + (r.onUndo ? ", toucher pour annuler" : "") : r.title + " : marquer comme fait"} onClick=${() => r.done ? r.onUndo && r.onUndo() : r.onAct()}>${r.done ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
-        <button class="td-t" onClick=${r.onOpen}><b>${r.title}</b><small>${r.sub}</small></button>
-        ${r.act ? html`<button class="td-act" onClick=${r.onAct}>${r.act}</button>` : null}</div>`)}
+      ${recap}
+      ${weekCard}
+      ${SECT.map(([sk2, lab, a0, a1]) => { const rs = rows.filter(r => r.t >= a0 && r.t < a1); if (!rs.length) return null;
+        const allDone = rs.every(r => r.done), past = !isTodayFn(date) || nowM >= a1;
+        const fold = allDone && past && !open[sk2];
+        return html`<div key=${sk2} class="td-sec"><div class="td-sh"><b>${lab}</b><small>${rs.filter(r => r.done).length}/${rs.length}</small></div>
+          ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(Row)}</div>`; })}
       <div class="td-more"><button class="td-pill" onClick=${() => setPhoto("snack")}>+ En-cas${ate("encas").length ? " · " + fr(kcalOf(ate("encas"))) + " kcal" : ""}</button>
         <button class="td-pill" onClick=${() => setPhoto("encas")}>📷 J'ai mangé autre chose</button>
         ${window.claude ? html`<button class="td-pill" onClick=${() => window.dispatchEvent(new Event("coriace-coach"))}><${Icon} n="chat" s=${14}/> Coach</button>` : null}</div>

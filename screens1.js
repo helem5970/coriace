@@ -335,7 +335,7 @@
     useEffect(() => { document.title = a && a.restEnd && restLeft > 0 ? "⏱ " + Math.floor(restLeft / 60) + ":" + String(restLeft % 60).padStart(2, "0") + " · Coriace" : "CORIACE — Lâche rien"; }, [restLeft, !!a]);
     useEffect(() => { let lock = null; const get = () => { if (a && navigator.wakeLock && document.visibilityState === "visible") navigator.wakeLock.request("screen").then(l => { lock = l; }).catch(() => { }); };
       get(); document.addEventListener("visibilitychange", get); return () => { document.removeEventListener("visibilitychange", get); if (lock) lock.release().catch(() => { }); }; }, [!!a]);
-    useEffect(() => { if (a && a.restEnd && restLeft === 0 && beeped.current !== a.restEnd) { beeped.current = a.restEnd; if (core.settings.beep) beep.play(); const end = a.restEnd; setTimeout(() => upd(x => { if (x.restEnd === end) { x.restEnd = null; if (x.restNext) { x.idx++; x.restNext = false; } } }), 1500); } }, [restLeft]);
+    useEffect(() => { if (a && a.restEnd && restLeft === 0 && beeped.current !== a.restEnd) { beeped.current = a.restEnd; if (core.settings.beep) beep.play(); const end = a.restEnd; setTimeout(() => upd(x => { if (x.restEnd === end) { x.restEnd = null; x.pr = null; if (x.restNext) { x.idx++; x.restNext = false; } } }), 1500); } }, [restLeft]);
 
     if (!a) {
       const plan = B.planSets(type, false), ex = B.planSets(type, true);
@@ -394,7 +394,9 @@
     const painMax = pains.reduce((m, p) => Math.max(m, p.knee || 0), 0);
     const rising = pains.length >= 2 && (pains[pains.length - 1].knee || 0) > (pains[pains.length - 2].knee || 0);
     const setRow = (i, k, v) => upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); r[i] = Object.assign({}, r[i], { [k]: v }); x.ex[e.id] = r; });
-    const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done; r[i] = Object.assign({}, r[i], { done: !was }); x.ex[e.id] = r; if (!was) { const last = r.filter(z => z.done).length >= n && x.idx < list.length - 1; const rest = last ? Math.max(e.rest, 120) : e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; x.restNext = last; } }); };
+    const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done; r[i] = Object.assign({}, r[i], { done: !was }); x.ex[e.id] = r; if (!was) { const st0 = r[i], best = B.bestOf(h.flatMap(hh => hh.sets)), v = B.e1rm(B.num(st0.w), B.num(st0.reps)), prevBest = Math.max(best.v, ...((x.prs || []).filter(q => q.ex === e.id).map(q => q.v)));
+        if (h.length && v > 0 && v > prevBest + 0.01) { x.pr = { ex: e.id, name: e.name, w: B.num(st0.w), reps: B.num(st0.reps), v, before: best.s ? B.r1(B.num(best.s.w)) + " kg × " + best.s.reps : "" }; x.prs = (x.prs || []).concat([{ ex: e.id, v }]); } else x.pr = null;
+        const last = r.filter(z => z.done).length >= n && x.idx < list.length - 1; const rest = last ? Math.max(e.rest, 120) : e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; x.restNext = last; } }); };
     const prevRow = i => (last && last.sets[i]) || (last && last.sets[last.sets.length - 1]) || null;
     const nextE = list[a.idx + 1];
     const tones = ["t-train", "t-water", "t-dawn", "t-food", "t-task"];
@@ -427,19 +429,21 @@
           ${!rows.some(r => r.done || r.w != null || r.reps != null) ? html`<button class="btn ghost sm wide" onClick=${() => upd(x => { const r = []; for (let i = 0; i < n; i++) { const p = prevRow(i); r.push({ w: p && p.w != null && p.w !== "" ? p.w : null, reps: p ? p.reps : null, rir: null, done: false }); } x.ex[e.id] = r; })}>↺ Reprendre les mêmes charges</button>` : null}
         </div>` : html`<p class="muted">Première fois sur cet exercice : note la charge utilisée, l'app s'en souviendra la prochaine fois.</p><p class="muted">${sug.text}</p>`}
       <div class="sets">
-        <div class="set-h"><span>Série</span><span>${e.unit === "sec" ? "—" : "Charge (kg)"}</span><span>${e.unit === "sec" ? "Secondes" : "Rép."}</span><span>RIR</span><span></span></div>
-        ${rows.map((r, i) => { const p = prevRow(i); return html`<div key=${i} class=${"set" + (r.done ? " done" : "")}>
+        <div class=${"set-h" + (core.settings.rir ? "" : " norir")}><span>Série</span><span>${e.unit === "sec" ? "—" : "Charge (kg)"}</span><span>${e.unit === "sec" ? "Secondes" : "Rép."}</span>${core.settings.rir ? html`<span>RIR</span>` : null}<span></span></div>
+        ${rows.map((r, i) => { const p = prevRow(i); return html`<div key=${i} class=${"set" + (r.done ? " done" : "") + (core.settings.rir ? "" : " norir")}>
           <span>${i + 1}${p ? html`<small class="set-prev">${p.w != null && p.w !== "" ? B.r1(p.w) + "×" : ""}${p.reps}</small>` : null}</span>
           ${e.unit === "sec" ? html`<span class="muted">PDC</span>` : html`<input inputmode="decimal" aria-label=${"Charge série " + (i + 1)} value=${r.w == null ? "" : r.w} placeholder=${p && p.w != null && p.w !== "" ? String(p.w) : "kg"} onInput=${ev => setRow(i, "w", ev.target.value.replace(",", "."))}/>`}
           <input inputmode="numeric" aria-label=${"Répétitions série " + (i + 1)} value=${r.reps == null ? "" : r.reps} placeholder=${p ? String(p.reps) : String(e.rmax)} onInput=${ev => setRow(i, "reps", ev.target.value)}/>
-          <select aria-label=${"RIR série " + (i + 1)} value=${r.rir == null ? "" : r.rir} onChange=${ev => setRow(i, "rir", ev.target.value)}><option value="">–</option>${[0, 1, 2, 3, 4].map(v => html`<option key=${v} value=${v}>${v}</option>`)}</select>
+          ${core.settings.rir ? html`<select aria-label=${"RIR série " + (i + 1)} value=${r.rir == null ? "" : r.rir} onChange=${ev => setRow(i, "rir", ev.target.value)}><option value="">–</option>${[0, 1, 2, 3, 4].map(v => html`<option key=${v} value=${v}>${v}</option>`)}</select>` : null}
           <button class=${"setok" + (r.done ? " on" : "")} aria-label=${"Valider la série " + (i + 1)} onClick=${() => toggle(i)}><${Icon} n="check" s=${18} w=${3}/></button>
         </div>`; })}
       </div>
     ${a.restEnd ? (() => { const tot = a.restTotal || 60, frac = Math.max(0, Math.min(1, restLeft / tot)), N = 60, lit = Math.ceil(frac * N);
-        const close = () => upd(x => { x.restEnd = null; if (x.restNext) { x.idx++; x.restNext = false; } });
+        const close = () => upd(x => { x.restEnd = null; x.pr = null; if (x.restNext) { x.idx++; x.restNext = false; } });
         const nd = (a.ex[e.id] || []).filter(z => z.done).length, ne = a.restNext ? nextE : e, np = a.restNext ? null : prevRow(nd);
         return html`<div class=${"rest-ov" + (restLeft === 0 ? " go" : "")} role="dialog" aria-label="Temps de repos">
+        ${a.pr ? html`<div class="rt-pr"><div class="td-conf" aria-hidden="true">${["🏆", "🔥", "💪", "✨", "🎉", "⭐"].map((em, k) => html`<i key=${k} style=${{ "--k": k }}>${em}</i>`)}</div>
+          <b>🏆 Record !</b><span>${a.pr.name} : ${B.r1(a.pr.w)} kg × ${a.pr.reps}</span>${a.pr.before ? html`<small>Avant : ${a.pr.before}</small>` : null}</div>` : null}
         <p class="kick">${a.restNext ? "Repos avant le prochain exercice" : "Repos · série " + (nd + 1) + " / " + n + " ensuite"}</p>
         <div class="rt-ring"><svg viewBox="0 0 200 200">${Array.from({ length: N }, (_, k) => { const ang = k / N * 2 * Math.PI - Math.PI / 2, r1 = 84, r2 = k % 5 === 0 ? 98 : 94;
             return html`<line key=${k} x1=${100 + r1 * Math.cos(ang)} y1=${100 + r1 * Math.sin(ang)} x2=${100 + r2 * Math.cos(ang)} y2=${100 + r2 * Math.sin(ang)} class=${k < lit ? "on" : ""}/>`; })}</svg>
@@ -449,7 +453,7 @@
           <button class="btn ghost" onClick=${() => upd(x => { x.restEnd += 15000; x.restTotal += 15; })}>+15 s</button>
           <button class="btn" onClick=${close}>Passer</button>` : html`<button class="btn wide" onClick=${close}>${a.restNext ? "Exercice suivant" : "Série suivante"} <${Icon} n="right" s=${16}/></button>`}</div>
       </div>`; })() : null}
-      <p class="muted small">RIR : répétitions en réserve (3 = trois restantes, 0 = échec). ${B.isLegacy() ? (e.day === "legs" ? "Jambes : vise RIR 3 avant le football." : "Haut du corps : vise RIR 1–2.") : "Vise " + (e.rir || "RIR 1–2") + "."}</p>
+      <p class="muted small">${core.settings.rir ? "" : "Garde quelques répétitions en réserve : "}${core.settings.rir ? "RIR : répétitions en réserve (3 = trois restantes, 0 = échec). " : ""}${B.isLegacy() ? (e.day === "legs" ? "Jambes : vise RIR 3 avant le football." : "Haut du corps : vise RIR 1–2.") : "Vise " + (e.rir || "RIR 1–2") + "."}</p>
       ${(B.isLegacy() && e.day === "legs") || (!B.isLegacy() && B.kneeCare() && e.knee) ? html`<div class="card inset">
         <h5>${B.isLegacy() ? "Genou gauche" : "Genou"} & fatigue sur cet exercice</h5>
         <${Scale} label="Douleur au genou (0 = aucune)" value=${pains.length ? pains[pains.length - 1].knee : null} danger=${4} onChange=${v => upd(x => { const l = (x.pain[e.id] || []).slice(); l.push({ knee: v, ts: Date.now() }); x.pain[e.id] = l; })}/>

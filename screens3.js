@@ -290,6 +290,20 @@
     </div>`;
   }
 
+  // ---------- Mon style : 5 fonds en dégradé ----------
+  const SKINS = [["ocean", "Océan", ["#04102A", "#0A2A6B", "#2C6BD6"], "#9FD0FF"], ["nuit", "Nuit", ["#050506", "#16181F", "#3A3F4C"], "#D6DAE3"],
+    ["foret", "Forêt", ["#02130D", "#0A3D2B", "#1E9A64"], "#A7F3D0"], ["aurore", "Aurore", ["#17051A", "#5A1350", "#E0508A"], "#FFC2DA"], ["braise", "Braise", ["#140619", "#4D1468", "#F26B3A"], "#FFD0A8"]];
+  function Style({ st }) {
+    const cur = (st.core.settings && st.core.settings.skin) || "ocean";
+    return html`<div class="screen np">
+      <h2 class="np-h">Mon style</h2><p class="muted np-sub">Choisis ton fond. Ça change toute l'appli, tout de suite.</p>
+      <div class="sk-grid">${SKINS.map(([k, l, g, a]) => html`<button key=${k} class=${"sk" + (cur === k ? " on" : "")} aria-pressed=${cur === k} onClick=${() => S.setCore(c => { c.settings.skin = k; })}
+          style=${{ background: "linear-gradient(170deg," + g[0] + " 0%," + g[1] + " 58%," + g[2] + " 100%)" }}>
+        <span class="sk-btn" style=${{ background: "linear-gradient(120deg,#fff," + a + ")", color: g[0] }}>Go</span><span class="sk-ring" style=${{ borderColor: a }}></span>
+        <b>${l}</b>${cur === k ? html`<i>✓</i>` : null}</button>`)}</div>
+    </div>`;
+  }
+
   // ---------- Progrès ludique : rang, badges, poids à la molette, ta semaine ----------
   const RANKS = [[0, "Recrue", "I"], [7, "Solide", "II"], [21, "Coriace", "III"], [42, "Inarrêtable", "IV"], [70, "Légende", "V"]];
   function Progress({ st, date, sub, setSub }) {
@@ -299,7 +313,7 @@
     const active = d => { const x = days[d]; return !!x && ((x.food || []).some(i => i.validated) || (x.workouts || []).length > 0 || (x.checks && x.checks.sport === true)); };
     const allActive = Object.keys(days).filter(active).sort();
     const nAct = allActive.length;
-    let streak = 0; for (let d = active(date) ? date : B.addDays(date, -1); active(d) && streak < 400; d = B.addDays(d, -1)) streak++;
+    const sk = B.streakInfo(days, date), streak = sk.n;
     let best = 0, run = 0, prev = null; allActive.forEach(d => { run = prev && B.addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; });
     const ri = RANKS.reduce((a, r, i) => nAct >= r[0] ? i : a, 0), rk = RANKS[ri], nx = RANKS[ri + 1];
     const nWo = Object.values(days).reduce((a, x) => a + (x.workouts || []).length, 0);
@@ -321,7 +335,7 @@
       <div class="pg-rank"><div class="pg-badge">${rk[2]}</div><div class="grow"><small>Ton rang</small><b>${rk[1]}</b>
         <div class="bar"><i style=${{ width: (nx ? (nAct - rk[0]) / (nx[0] - rk[0]) * 100 : 100) + "%" }}></i></div>
         <small>${nx ? (nx[0] - nAct) + " jour" + (nx[0] - nAct > 1 ? "s" : "") + " actif" + (nx[0] - nAct > 1 ? "s" : "") + " avant « " + nx[1] + " »" : "Rang maximum. Respect."}</small></div></div>
-      <div class="pg-3"><div><b>🔥 ${streak}</b><small>jours d'affilée</small></div><div><b>${nAct}</b><small>jours actifs</small></div><div><b>${nWo}</b><small>séances</small></div></div>
+      <div class="pg-3"><div><b>🔥 ${streak}</b><small>jours d'affilée${sk.usedThisWeek ? " · 🛡️" : ""}</small></div><div><b>${nAct}</b><small>jours actifs</small></div><div><b>${nWo}</b><small>séances</small></div></div>
       <div class="sl-card"><small>Ta semaine</small>
         <div class="pg-dots">${week.map(d => html`<div key=${d} class=${active(d) ? "on" : ""}><i>${active(d) ? "✓" : ""}</i><small>${B.fmtLong(d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div>
         <p class="muted small">${wAct}/7 jours actifs · ${wWo} séance${wWo > 1 ? "s" : ""}${avgK != null ? " · " + avgK.toLocaleString("fr-FR") + " kcal/jour en moyenne (objectif " + Math.round(core.goals.kcal).toLocaleString("fr-FR") + ")" : ""}</p></div>
@@ -330,7 +344,7 @@
             <div class="row gap"><button class="btn grow" onClick=${saveKg}>Enregistrer</button><button class="btn ghost" onClick=${() => setWeigh(false)}>Annuler</button></div>`
           : html`<div class="row between center"><b class="sl-big">${w1 ? fr1(w1.weight) : "—"}<small class="pg-u"> kg</small></b>
             ${dw != null ? html`<span class=${"pg-dw" + ((losing ? dw < 0 : dw > 0) ? " good" : "")}>${dw > 0 ? "+" : ""}${fr1(dw)} kg<small>depuis le ${B.fmtShort(w0.date)}</small></span>` : null}</div>
-            ${ws.length > 1 ? html`<${LineChart} h=${110} xs=${ws.slice(-12).map(m => B.fmtDM(m.date))} series=${[{ pts: ws.slice(-12).map((m, i) => [i, m.weight]), color: "#9FD0FF" }]}/>` : null}
+            ${ws.length > 1 ? html`<${LineChart} h=${110} xs=${ws.slice(-12).map(m => B.fmtDM(m.date))} series=${[{ pts: ws.slice(-12).map((m, i) => [i, m.weight]), color: "var(--hi, #9FD0FF)" }]}/>` : null}
             <button class="btn ghost wide" onClick=${() => { setKg(null); setWeigh(true); }}>⚖️ Noter mon poids</button>`}
       </div>
       <${BodyCheck} st=${st} date=${date}/>
@@ -656,6 +670,11 @@
     };
     const cloudTxt = { pending: "connexion…", on: "active", cache: "copie en cache (non confirmée)", off: "indisponible dans cette vue", error: "erreur : " + status.error }[status.cloud];
     return html`<div class="screen">
+      <div class="card"><h4>Mes horaires</h4><p class="muted small">Servent à placer ta journée sur l'accueil.</p>
+        ${(() => { const any = Object.values(core.schedule)[0] || {}; const setAll = (k, v) => S.setCore(c => { Object.keys(c.schedule).forEach(t => { if (k !== "training" || (B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu")) c.schedule[t] = Object.assign({}, c.schedule[t], { [k]: v }); }); });
+          const tr = (Object.entries(core.schedule).find(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu") || [, {}])[1];
+          return html`<div class="grid g3 tight"><${TimeField} id="set-wake" label="Lever" value=${any.wake || ""} onChange=${v => setAll("wake", v)}/><${TimeField} id="set-bed" label="Coucher" value=${any.bed || ""} onChange=${v => setAll("bed", v)}/><${TimeField} id="set-tr" label="Séance" value=${tr.training || ""} onChange=${v => setAll("training", v)}/></div>`; })()}</div>
+      <div class="card"><h4>Séance</h4><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/></div>
       <h2>Paramètres</h2>
       <div class="grid g2">
         <div class="card"><h4>Sauvegarde de mes données</h4>
@@ -747,5 +766,5 @@
     </div>`;
   }
 
-  window.SC3 = { Sleep, Supplements, Progress, Settings, analyze };
+  window.SC3 = { Sleep, Supplements, Progress, Settings, analyze, Style, SKINS };
 })();

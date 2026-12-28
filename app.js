@@ -10,13 +10,11 @@
 
   const TABS = [
     ["dashboard", "Tableau de bord", "home"], ["training", "Musculation", "dumbbell"], ["nutrition", "Nutrition", "food"], ["calendar", "Calendrier", "cal"],
-    ["sleep", "Sommeil", "moon"], ["supplements", "Compléments", "pill"], ["progress", "Progression", "chart"], ["shopping", "Courses", "cart"], ["settings", "Paramètres", "gear"]
+    ["sleep", "Sommeil", "moon"], ["supplements", "Compléments", "pill"], ["progress", "Progression", "chart"], ["shopping", "Courses", "cart"], ["style", "Mon style", "brush"], ["settings", "Paramètres", "gear"]
   ];
   const MAIN = ["dashboard", "training", "nutrition", "progress"];
   const readHash = () => { const h = (location.hash || "").slice(1); return TABS.some(t => t[0] === h) ? h : "dashboard"; };
 
-  // Ancien accueil en stories : gardé seulement pour les tests (coriace_stories = 1)
-  const legacyHome = (() => { try { return localStorage.getItem("coriace_stories") === "1"; } catch (e) { return false; } })();
   let ver = 0; S.sub(() => { ver++; });
   function useStore() { return useSyncExternalStore(f => S.sub(f), () => ver); }
 
@@ -57,6 +55,8 @@
   function App() {
     useStore();
     const st = S.st, status = S.status;
+    const skin = (st.core.settings && st.core.settings.skin) || "ocean";
+    useEffect(() => { document.documentElement.dataset.skin = skin; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = (window.SC3.SKINS.find(x => x[0] === skin) || window.SC3.SKINS[0])[2][0]; }, [skin]);
     const [tab, setTab] = useState(readHash());
     const [subs, setSubs] = useState({});
     const [date, setDate] = useState(B.today());
@@ -80,9 +80,10 @@
     if (needOnb && (status.cloud === "pending")) return html`<div id="boot"><b>CORIACE</b><p>Chargement de ton profil…</p></div>`;
     if (needOnb || redo) return html`<${Onboarding} redo=${redo && !needOnb} onClose=${() => { if (needOnb) setWelcome("choose"); setRedo(false); setDate(B.today()); window.scrollTo(0, 0); }}/>`;
     const screen = {
-      dashboard: legacyHome ? html`<${Dashboard} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/>` : html`<div class="screen"><${window.SC5.Today} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/></div>`,
+      dashboard: html`<div class="screen"><${window.SC5.Today} st=${st} date=${date} go=${go} openWorkout=${openWorkout}/></div>`,
       training: html`<${Training} st=${st} date=${date} sub=${subs.training} setSub=${setSub("training")} openWorkout=${openWorkout}/>`,
       nutrition: html`<${Nutrition} st=${st} date=${date} sub=${subs.nutrition} setSub=${setSub("nutrition")} go=${go}/>`,
+      style: html`<${window.SC3.Style} st=${st}/>`,
       calendar: html`<${Calendar} st=${st} date=${date} setDate=${setDate} go=${go} sub=${subs.calendar} setSub=${setSub("calendar")}/>`,
       sleep: html`<${Sleep} st=${st} date=${date}/>`,
       supplements: html`<${Supplements} st=${st} date=${date}/>`,
@@ -114,7 +115,7 @@
         <button class=${!MAIN.includes(tab) ? "on" : ""} onClick=${() => setMore(!more)} aria-expanded=${more}><${Icon} n="more"/><span>Plus</span></button>
       </nav>
       ${more ? html`<div class="more-bg" onClick=${() => setMore(false)}><div class="more" onClick=${e => e.stopPropagation()}>
-        ${TABS.filter(t => !MAIN.includes(t[0])).map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i} s=${24}/><span>${l}</span></button>`)}
+        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar").map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i} s=${24}/><span>${l}</span></button>`)}
       </div></div>` : null}
       ${wo ? html`<${Workout} st=${st} date=${wo.date} type=${wo.type} onClose=${() => setWo(null)}/>` : null}
       ${welcome ? html`<${Welcome} mode=${welcome} setMode=${setWelcome}/>` : null}

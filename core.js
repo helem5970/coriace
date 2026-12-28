@@ -326,7 +326,21 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) { } }
   };
 
-  window.BP = {
+  // Série de jours actifs, avec un joker par semaine (lundi→dimanche) : un jour raté isolé ne casse pas la série
+  const isActive = (days, d) => { const x = days[d]; return !!x && ((x.food || []).some(i => i.validated) || (x.workouts || []).length > 0 || !!x.football || (x.checks && x.checks.sport === true)); };
+  const monday = d => { const dt = parse(d), k = (dt.getDay() + 6) % 7; return addDays(d, -k); };
+  const streakInfo = (days, date) => {
+    let n = 0, d = isActive(days, date) ? date : addDays(date, -1); const jokers = [];
+    for (let i = 0; i < 800; i++) {
+      if (isActive(days, d)) { n++; d = addDays(d, -1); continue; }
+      const prev = addDays(d, -1);
+      if (n > 0 && isActive(days, prev) && !jokers.some(j => monday(j) === monday(d))) { jokers.push(d); d = prev; continue; }
+      break;
+    }
+    const wk = monday(date), usedThisWeek = jokers.some(j => monday(j) === wk);
+    return { n, jokers, usedThisWeek };
+  };
+  window.BP = { streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
     pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,
