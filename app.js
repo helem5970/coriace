@@ -111,8 +111,11 @@
         <main>${screen}</main>
       </div>
       <nav class="bottom">
-        ${MAIN.map(k => { const t = TABS.find(x => x[0] === k); return html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${t[2]}/><span>${{ dashboard: "Aujourd'hui", training: "Muscu", nutrition: "Nutrition", progress: "Progrès" }[k] || t[1]}</span></button>`; })}
-        <button class=${!MAIN.includes(tab) ? "on" : ""} onClick=${() => setMore(!more)} aria-expanded=${more}><${Icon} n="more"/><span>Plus</span></button>
+        ${MAIN.map((k, i) => { const t = TABS.find(x => x[0] === k); const b = html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${t[2]}/><span>${{ dashboard: "Aujourd'hui", training: "Muscu", nutrition: "Nutrition", progress: "Progrès" }[k] || t[1]}</span></button>`;
+          if (i !== 2) return b;
+          const gt = B.dayType(B.today(), st.core), isM = B.DAY_TYPES[gt] && B.DAY_TYPES[gt].kind === "muscu";
+          return [html`<button key="go" class="go" aria-label=${isM ? "Lancer ma séance" : "Séance improvisée"} onClick=${() => { setMore(false); if (isM) setWo({ type: gt, date: B.today() }); else go("training"); }}><i><${Icon} n="play" s=${26}/></i><span>Go</span></button>`, b]; })}
+        <button class=${!MAIN.includes(tab) ? "on" : ""} onClick=${() => setMore(!more)} aria-expanded=${more}><${Icon} n="grid"/><span>Plus</span></button>
       </nav>
       ${more ? html`<div class="more-bg" onClick=${() => setMore(false)}><div class="more" onClick=${e => e.stopPropagation()}>
         ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar").map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i} s=${24}/><span>${l}</span></button>`)}
