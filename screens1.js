@@ -332,7 +332,7 @@
     const upd = fn => S.setDay(date, d => { if (d.active) fn(d.active); });
     const restLeft = a && a.restEnd ? Math.max(0, Math.round((a.restEnd - now) / 1000)) : 0;
     const beeped = useRef(null);
-    useEffect(() => { document.title = a && a.restEnd && restLeft > 0 ? "⏱ " + Math.floor(restLeft / 60) + ":" + String(restLeft % 60).padStart(2, "0") + " · Coriace" : "CORIACE — Lâche rien"; }, [restLeft, !!a]);
+    useEffect(() => { document.title = a && a.restEnd && restLeft > 0 ? "⏱ " + Math.floor(restLeft / 60) + ":" + String(restLeft % 60).padStart(2, "0") + " · Coriace" : (window.__T0 || (window.__T0 = document.title.startsWith("⏱") ? "CORIACE" : document.title)); }, [restLeft, !!a]);
     useEffect(() => { let lock = null; const get = () => { if (a && navigator.wakeLock && document.visibilityState === "visible") navigator.wakeLock.request("screen").then(l => { lock = l; }).catch(() => { }); };
       get(); document.addEventListener("visibilitychange", get); return () => { document.removeEventListener("visibilitychange", get); if (lock) lock.release().catch(() => { }); }; }, [!!a]);
     useEffect(() => { if (a && a.restEnd && restLeft === 0 && beeped.current !== a.restEnd) { beeped.current = a.restEnd; if (core.settings.beep) beep.play(); const end = a.restEnd; setTimeout(() => upd(x => { if (x.restEnd === end) { x.restEnd = null; x.pr = null; if (x.restNext) { x.idx++; x.restNext = false; } } }), 1500); } }, [restLeft]);

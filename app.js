@@ -94,12 +94,12 @@
 
     return html`<div class="app">
       <aside class="side">
-        <div class="brand"><b>CORIACE</b><span>LÂCHE RIEN</span></div>
+        <div class="brand"><b>CORIACE</b><span>TA PERCEPTION CRÉE TA RÉALITÉ</span></div>
         <nav>${TABS.map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i}/><span>${l}</span></button>`)}</nav>
       </aside>
       <div class="main">
         <header class="top">
-          <div class="brand-m"><b>CORIACE</b><span>LÂCHE RIEN</span></div>
+          <div class="brand-m"><b>CORIACE</b><span>TA PERCEPTION CRÉE TA RÉALITÉ</span></div>
           <div class="datebar">
             <button class="ib" aria-label="Jour précédent" onClick=${() => setDate(B.addDays(date, -1))}><${Icon} n="left"/></button>
             <button class="datebtn" onClick=${() => setDate(B.today())} title="Revenir à aujourd'hui"><b>${date === B.today() ? "Aujourd'hui" : B.fmtShort(date)}</b><small>${pd >= 1 && pd <= B.total() ? "J" + pd + " · S" + B.weekOf(date) : pd < 1 ? "J-" + (1 - pd) : "Terminé"}</small></button>
