@@ -372,9 +372,10 @@
       ${B.CATS.filter(c => byCat[c]).map(cat => html`<div key=${cat} class="sl-card"><small>${EM[cat] || ""} ${cat}</small>
         ${byCat[cat].sort((a, b) => a.f.name.localeCompare(b.f.name)).map(({ id, f, g }) => { const on = !!(sh[id] && sh[id].done); return html`<div key=${id} class=${"sh-row" + (on ? " ok" : "")}>
           <button class="td-ck" aria-label=${f.name + (on ? " : dans le panier" : " : à acheter")} onClick=${() => upd(id)}>${on ? html`<${Icon} n="check" s=${16} w=${3}/>` : null}</button>
-          <button class="td-t" onClick=${() => upd(id)}><b>${f.name.replace(/\s*\(.*\)/, "")}</b><small>${qty(f, g)}</small></button>
+          <button class="td-t" onClick=${() => upd(id)}><b>${f.name.replace(/\s*\(.*\)/, "")}</b><small>${qty(f, g)}</small>${B.quality(id, core) ? html`<em class="sh-q">✦ ${B.quality(id, core)}</em>` : null}</button>
           ${store ? html`<a class="shop-price" href=${"https://www.google.com/search?q=" + encodeURIComponent("prix " + f.name.replace(/\s*\(.*\)/, "") + " " + store)} target="_blank" rel="noopener" aria-label=${"Voir le prix de " + f.name + " chez " + store}>prix ↗</a>` : null}</div>`; })}
       </div>`)}
+      ${B.qualityTier(core) === 2 && all.some(x => x.id === "lait" || x.id === "fblanc") ? html`<p class="muted small sh-note">Lait cru : déconseillé aux femmes enceintes, aux enfants de moins de 5 ans et aux personnes fragiles. Dans ce cas, prends du lait bio pasteurisé.</p>` : null}
       ${done ? html`<button class="s-link" onClick=${() => S.setCore(c => { c.shopping[key] = {}; })}>Tout décocher</button>` : null}
       <button class="s-link" onClick=${() => setDetail(true)}>Plus de détails (prix en rayon, ticket de caisse…)</button>
     </div>`;
@@ -409,7 +410,7 @@
       ${B.CATS.filter(c => byCat[c]).map(cat => html`<div key=${cat} class="card"><h4>${cat}</h4>
         ${byCat[cat].sort((a, b) => a.f.name.localeCompare(b.f.name)).map(({ id, f, g }) => { const it = sh[id] || {}; return html`<div key=${id} class=${"shop" + (it.done ? " done" : "")}>
           <button class=${"vchk" + (it.done ? " on" : "")} aria-label=${"Acheté : " + f.name} onClick=${() => upd(id, "done", !it.done)}>${it.done ? html`<${Icon} n="check" s=${14} w=${3}/>` : null}</button>
-          <div class="grow"><b>${f.name}</b>${store ? html`<a class="shop-price" href=${"https://www.google.com/search?q=" + encodeURIComponent("prix " + f.name.replace(/\s*\(.*\)/, "") + " " + store)} target="_blank" rel="noopener">Prix chez ${store} ↗</a>` : null}<small>${fmtQ(f, g)}${est(id, g) != null ? " · ≈ " + eur(est(id, g)) + " (" + Math.ceil(g / ref[id].pack - 0.05) + " × " + (ref[id].store || "") + ")" : ""}</small>
+          <div class="grow"><b>${f.name}</b>${B.quality(id, core) ? html`<em class="sh-q">✦ ${B.quality(id, core)}</em>` : null}${store ? html`<a class="shop-price" href=${"https://www.google.com/search?q=" + encodeURIComponent("prix " + f.name.replace(/\s*\(.*\)/, "") + " " + store)} target="_blank" rel="noopener">Prix chez ${store} ↗</a>` : null}<small>${fmtQ(f, g)}${est(id, g) != null ? " · ≈ " + eur(est(id, g)) + " (" + Math.ceil(g / ref[id].pack - 0.05) + " × " + (ref[id].store || "") + ")" : ""}</small>
             <details class="pref"><summary>${ref[id] && ref[id].price ? "Prix " + (ref[id].store || "") + " : " + eur(ref[id].price) + " / " + ref[id].pack + (f.unit ? " " + f.unit[1] : " g") : "Ajouter le prix en rayon"}</summary>
               <div class="row gap wrap">
                 <div class="gin"><input inputmode="decimal" aria-label=${"Prix du paquet " + f.name} placeholder="prix" defaultValue=${ref[id] && ref[id].price != null ? ref[id].price : ""} onChange=${e => setRef(id, "price", B.num(e.target.value))}/><em>€</em></div>

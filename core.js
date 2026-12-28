@@ -340,6 +340,24 @@
     const wk = monday(date), usedThisWeek = jokers.some(j => monday(j) === wk);
     return { n, jokers, usedThisWeek };
   };
+  // Qualité conseillée selon le budget (0 = petit, 1 = moyen, 2 = confortable). Aucun prix : seulement le type de produit.
+  const QF = ["De saison", "Bio de saison", "Bio, local et de saison"], QX = ["", "Bio", "Bio et équitable"];
+  const QUALITY = {
+    poulet: ["Origine France", "Label Rouge", "Fermier Label Rouge ou bio"], dinde: ["Origine France", "Label Rouge", "Fermier Label Rouge ou bio"],
+    boeuf5: ["Origine France", "Race à viande, origine France", "Bio, race à viande (Charolaise, Limousine…)"],
+    oeuf: ["Plein air (code 1)", "Bio (code 0)", "Bio (code 0), petit élevage fermier"], blanc: ["Œufs plein air", "Bio", "Bio"],
+    saumon: ["Label Rouge", "Label Rouge ou bio", "Sauvage d'Alaska ou bio"], thon: ["Pêche durable (MSC)", "Pêché à la canne, MSC", "Germon ou albacore pêché à la canne"], cabillaud: ["Pêche durable (MSC)", "Pêché à la ligne, MSC", "Pêche à la ligne, de petit bateau"],
+    skyr: ["", "Bio", "Bio, lait de pâturage"], lait: ["", "Bio", "Lait cru bio, fermier"], fblanc: ["", "Bio", "Fermier au lait cru"], whey: ["", "Sans additifs", "Native, lait de vaches nourries à l'herbe"],
+    riz: ["", "Bio", "Basmati bio"], pates: ["", "Bio", "Bio, blé dur français"], patesc: ["", "Bio", "Bio, blé dur français"], pdt: ["Origine France", "Origine France", "Bio, origine France"], patate: ["", "Bio", "Bio"],
+    pain: ["", "De boulangerie", "Au levain, farine bio"], avoine: ["", "Bio", "Bio, origine France"], galette: ["", "Bio", "Bio, sans sel ajouté"], wrap: ["", "Bio", "Bio"],
+    poischiche: ["", "Bio", "Bio, origine France"], lentilles: ["", "Bio", "Bio, origine France"], tofu: ["", "Bio", "Bio, soja français"],
+    banane: QX, avocat: QX, orange: QF, kiwi: QF, pomme: QF, rouges: ["", "Bio", "Bio, origine France"], dattes: ["", "Bio", "Medjool bio"],
+    huile: ["Vierge extra", "Vierge extra bio", "Vierge extra bio, première pression à froid"], amandes: ["", "Bio", "Bio, non grillées"], noix: ["", "Bio", "Bio, noix de France"],
+    hverts: QF, epinards: QF, concombre: QF, tomate: QF, brocoli: QF, carotte: QF, poivron: QF, oignon: QF, citron: QF,
+    coulis: ["", "Bio", "Bio, tomates françaises"], miel: ["", "Origine France", "Miel d'apiculteur français"]
+  };
+  const qualityTier = core => ({ b30: 0, b50: 1, b80: 2, b80p: 2 })[core && core.profile && core.profile.budget] ?? 1;
+  const quality = (id, core) => { const q = QUALITY[id]; return q ? q[qualityTier(core)] || null : null; };
   // Prénom du coach selon le profil : homme → Adam, femme → Lina
   const COACH_M = ["Adam", "Noah", "Léo", "Liam", "Sami", "Yanis", "Enzo", "Malik", "Rayan", "Hugo", "Nathan", "Elias", "Lucas", "Théo", "Karim", "Marco", "Ilyes", "Tom"];
   const COACH_F = ["Lina", "Inès", "Sarah", "Léa", "Nora", "Maya", "Jade", "Yasmine", "Emma", "Lena", "Sofia", "Kenza", "Chloé", "Alicia", "Zoé", "Amira", "Mila", "Elsa"];
@@ -348,7 +366,7 @@
   const coachName = core => { const L = coachList(core); return core && L.includes(core.coach) ? core.coach : L[0]; };
   const coachPick = core => { const L = coachList(core); return L[Math.floor(Math.random() * L.length)]; };
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
-  window.BP = { coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
+  window.BP = { quality, qualityTier, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
     pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,

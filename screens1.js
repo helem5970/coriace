@@ -478,8 +478,55 @@
     </div>`;
   }
 
+  const LOGO_SRC = (document.querySelector("#splash img") || {}).src || "";
+  let LOGO_IMG = null;
+  const logoImg = () => { if (!LOGO_IMG && LOGO_SRC) { LOGO_IMG = new Image(); LOGO_IMG.src = LOGO_SRC; } return LOGO_IMG; };
+  // ---------- Carte de fin de séance à partager (format story 1080×1920) ----------
+  function shareCardCanvas({ title, date, durationMin, setsDone, volume, prs, streak }) {
+    const W = 1080, H = 1920, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"), T = s => (window.I18N ? window.I18N.t(s) : s);
+    let bg = g.createRadialGradient(W / 2, 520, 60, W / 2, 760, 1300); bg.addColorStop(0, "#1b1e25"); bg.addColorStop(.55, "#0b0c10"); bg.addColorStop(1, "#000"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y += 3) { g.fillStyle = "rgba(255,255,255," + (0.008 + ((y * 7919) % 13) / 1300) + ")"; g.fillRect(0, y, W, 1); }
+    const silver = (y0, y1) => { const s = g.createLinearGradient(0, y0, 0, y1); [["0", "#FFFFFF"], [".38", "#E9EDF3"], [".55", "#9AA3B2"], [".72", "#F4F6FA"], ["1", "#B9C1CD"]].forEach(([o, c]) => s.addColorStop(+o, c)); return s; };
+    const logo = logoImg();
+    if (logo && logo.complete && logo.naturalWidth) { g.save(); g.beginPath(); g.arc(W / 2, 360, 210, 0, Math.PI * 2); g.clip(); g.drawImage(logo, W / 2 - 290, 70, 580, 580); g.restore(); }
+    g.textAlign = "center"; g.shadowColor = "rgba(150,200,255,.35)"; g.shadowBlur = 30;
+    g.font = '400 132px "Bebas Neue", sans-serif'; g.fillStyle = silver(600, 720); g.fillText("CORIACE", W / 2, 720);
+    g.shadowBlur = 0; g.font = '600 30px Georgia, serif'; g.fillStyle = silver(745, 780);
+    try { g.letterSpacing = "8px"; } catch (e) {} g.fillText("TA PERCEPTION CRÉE TA RÉALITÉ", W / 2, 775); try { g.letterSpacing = "0px"; } catch (e) {}
+    g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 2; g.beginPath(); g.moveTo(140, 840); g.lineTo(W - 140, 840); g.stroke();
+    g.font = '400 64px "Bebas Neue", sans-serif'; g.fillStyle = "#F5C451"; g.fillText(T("Séance terminée").toUpperCase(), W / 2, 930);
+    g.font = '700 40px Manrope, sans-serif'; g.fillStyle = "#DDE2EA"; g.fillText(T(title), W / 2, 995);
+    g.font = '500 30px Manrope, sans-serif'; g.fillStyle = "#8B93A1"; g.fillText(date, W / 2, 1045);
+    const box = (x, y, v, u, k) => {
+      g.fillStyle = "rgba(255,255,255,.05)"; g.strokeStyle = "rgba(255,255,255,.16)"; g.lineWidth = 2;
+      g.beginPath(); g.roundRect ? g.roundRect(x, y, 400, 260, 36) : g.rect(x, y, 400, 260); g.fill(); g.stroke();
+      g.font = '400 128px "Bebas Neue", sans-serif'; g.fillStyle = silver(y + 40, y + 170); g.fillText(v, x + 200, y + 160);
+      if (u) { const w = g.measureText(v).width; g.font = '400 52px "Bebas Neue", sans-serif'; g.fillText(u, x + 200 + w / 2 + 30, y + 160); }
+      g.font = '600 30px Manrope, sans-serif'; g.fillStyle = "#8B93A1"; g.fillText(T(k), x + 200, y + 220);
+    };
+    box(120, 1110, String(durationMin), "MIN", "Durée");
+    box(560, 1110, String(setsDone), "", "Séries");
+    box(120, 1410, volume >= 1000 ? (Math.round(volume / 100) / 10).toLocaleString("fr-FR") : String(Math.round(volume)), volume >= 1000 ? "T" : "KG", "Volume soulevé");
+    box(560, 1410, String(prs), "", "Records");
+    if (streak > 1) { g.font = '700 44px Manrope, sans-serif'; g.fillStyle = "#F5C451"; g.fillText("🔥 " + streak + " " + T("jours d'affilée"), W / 2, 1780); }
+    g.font = '500 26px Manrope, sans-serif'; g.fillStyle = "rgba(255,255,255,.4)"; g.fillText("coriace", W / 2, 1860);
+    return cv;
+  }
+  async function shareWorkout(info) {
+    if (document.fonts && document.fonts.load) { try { await Promise.all([document.fonts.load('400 64px "Bebas Neue"'), document.fonts.load('700 40px Manrope')]); } catch (e) {} }
+    const L = logoImg(); if (L && !L.complete) await new Promise(r => { L.onload = L.onerror = r; setTimeout(r, 1500); });
+    const cv = shareCardCanvas(info);
+    const blob = await new Promise(r => cv.toBlob(r, "image/png"));
+    const file = new File([blob], "coriace-seance.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: "CORIACE" }); return "shared"; } catch (e) { if (e && e.name === "AbortError") return "cancel"; } }
+    const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = "coriace-seance.png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return "downloaded";
+  }
+
   function WorkoutEnd({ a, list, plan, days, date, core, st, onClose }) {
     const [fatigue, setFatigue] = useState(null);
+    const [shared, setShared] = useState(null);
     const end = a.endTs || Date.now();
     const durationMin = Math.max(1, Math.round((end - a.startTs) / 60000));
     let setsDone = 0, volume = 0, exDone = 0; const prs = [];
@@ -514,6 +561,8 @@
           <${Stat} k="Records personnels" v=${prs.length} sub=${prs.map(p => p.name + " " + B.r1(p.w) + " kg × " + p.reps).join(" · ") || "1RM estimé comparé à tes séances précédentes"}/>
         </div>
         <${Scale} label="Niveau de fatigue" value=${fatigue} onChange=${setFatigue} lowTxt="Frais" highTxt="Épuisé"/>
+        <button class="btn wide wo-share" onClick=${async () => { const r = await shareWorkout({ title: (B.DAY_TYPES[a.type] && B.DAY_TYPES[a.type].long) || "Séance", date: B.fmtLong(date), durationMin, setsDone, volume, prs: prs.length, streak: B.streakInfo(days, date).n }); setShared(r); }}><${Icon} n="share" s=${18}/> Partager ma séance (story)</button>
+        ${shared === "downloaded" ? html`<p class="muted small center">Image enregistrée : publie-la en story depuis ta galerie.</p>` : null}
         <div class="row gap end"><button class="btn ghost" onClick=${() => S.setDay(date, d => { delete d.active; }) || onClose()}>Abandonner sans enregistrer</button><button class="btn" onClick=${save}>Enregistrer la séance</button></div>
       </div></div>`;
   }
@@ -568,5 +617,5 @@
     </div>`;
   }
 
-  window.SC1 = { Dashboard, Training, Workout, FootCardio, WaterCard, latest, schedFor, autoChecks };
+  window.SC1 = { shareCardCanvas, logoImg, Dashboard, Training, Workout, FootCardio, WaterCard, latest, schedFor, autoChecks };
 })();

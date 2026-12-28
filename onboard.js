@@ -136,6 +136,7 @@
         body: () => html`<h5>Budget par semaine (pour 1 personne)</h5>
           <${Seg} value=${a.budget} onChange=${v => set("budget", v)} options=${[["b30", "< 30 €"], ["b50", "30–50 €"], ["b80", "50–80 €"], ["b80p", "80 € +"]]}/>
           <p class="muted small">Avec un petit budget, l'app évite les ingrédients les plus chers (saumon, bœuf, amandes…).</p>
+          <p class="muted small">Avec un budget plus large, elle te conseille des produits de meilleure qualité : bio, Label Rouge, lait cru…</p>
           <h5>Tu fais tes courses où ?</h5>
           <${Big} small value=${a.store} onPick=${v => set("store", v)} items=${STORES.map(([k, e]) => [k, e, k])}/>
           <p class="muted small">Tes horaires (lever, coucher, séance) se règlent plus tard, depuis l'appli.</p>` },
