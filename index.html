@@ -806,6 +806,40 @@ html[data-skin=aurore]{--ok:#FF7AD9!important;--ok1:#FFE6F7;--ok2:#FFB8EB;--okr:
 .vchk.on,.chk.on i{background:radial-gradient(circle at 40% 35%,var(--ok1),var(--ok) 70%)!important;border-color:var(--ok2)!important;color:var(--okt)!important;box-shadow:0 0 12px rgba(var(--okr),.8),0 0 24px rgba(var(--okr),.3)!important}
 .set.done{background:linear-gradient(90deg,rgba(var(--okr),.16),rgba(var(--okr),.04))!important;border-color:rgba(var(--okr),.4)!important}
 .pg-dots .on i,.sh-row.ok .td-ck{background:radial-gradient(circle at 40% 35%,var(--ok1),var(--ok) 70%)!important;border-color:var(--ok2)!important;color:var(--okt)!important;box-shadow:0 0 12px rgba(var(--okr),.8)!important}
+
+/* Menu Plus, style C : noir, argent, néon */
+.more-bg{background:rgba(0,0,0,.6)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.more{left:14px!important;right:14px!important;bottom:calc(92px + env(safe-area-inset-bottom,0px))!important;background:linear-gradient(180deg,#15171d,#0b0c10)!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:26px!important;padding:16px!important;gap:10px!important;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 24px 60px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.07)!important;animation:moreUp .22s ease-out}
+.more{display:flex!important;flex-wrap:wrap;justify-content:center}.more button{flex:0 0 calc((100% - 20px)/3)}
+@keyframes moreUp{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+.more button{background:rgba(255,255,255,.035)!important;border:1px solid rgba(255,255,255,.07)!important;border-radius:18px!important;min-height:92px!important;gap:9px!important;color:#AEB6C3!important;font:600 12.5px Manrope,sans-serif!important;transition:transform .12s,background .15s}
+.more button:active{transform:scale(.95);background:rgba(255,255,255,.07)!important}
+.more button svg{width:22px;height:22px;padding:11px;box-sizing:content-box;border-radius:16px;color:#0b0c10;background:linear-gradient(180deg,#F4F6FA,#8E97A6);box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.5)}
+.more button.on{color:#fff!important;border-color:rgba(var(--okr),.55)!important;background:rgba(var(--okr),.08)!important;box-shadow:0 0 16px rgba(var(--okr),.25)}
+.more button.on svg{background:radial-gradient(circle at 40% 35%,var(--ok1),var(--ok) 75%);box-shadow:0 0 14px rgba(var(--okr),.8)}
+
+/* Accueil : cadres et écriture façon CORIACE (noir brossé, argent, gravé) */
+.td-row{position:relative;padding:14px 14px 14px 12px!important;border-radius:20px!important;background:linear-gradient(180deg,#17191f,#0e0f13)!important;border:1px solid transparent!important;
+  background-clip:padding-box!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 6px 18px rgba(0,0,0,.45)}
+.td-row::before{content:"";position:absolute;inset:-1px;border-radius:21px;padding:1px;background:linear-gradient(135deg,rgba(255,255,255,.32),rgba(255,255,255,.04) 40%,rgba(255,255,255,.02) 60%,rgba(255,255,255,.18));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.td-row.ok::before{background:linear-gradient(135deg,rgba(var(--okr),.75),rgba(var(--okr),.12) 45%,rgba(var(--okr),.06) 60%,rgba(var(--okr),.45))}
+.td-t b{font-family:"Bebas Neue",sans-serif!important;font-weight:400!important;font-size:21px!important;letter-spacing:.07em;line-height:1.05;text-transform:uppercase;
+  background:linear-gradient(180deg,#FFFFFF 0%,#E9EDF3 40%,#9AA3B2 58%,#F1F3F7 100%);-webkit-background-clip:text;background-clip:text;color:transparent!important}
+.td-row.ok .td-t b{background:linear-gradient(180deg,var(--ok1),var(--ok) 70%);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 0 6px rgba(var(--okr),.35))}
+.td-t small{margin-top:3px;font:500 12.5px Manrope,sans-serif!important;color:#8B93A1!important;letter-spacing:.01em}
+.td-ck{border:2px solid #4a505b!important;box-shadow:inset 0 2px 4px rgba(0,0,0,.8),inset 0 -1px 0 rgba(255,255,255,.12),0 1px 0 rgba(255,255,255,.06)}
+.td-act{background:linear-gradient(180deg,#F4F6FA,#9AA3B2)!important;color:#0b0c10!important;font:800 12px Manrope,sans-serif!important;letter-spacing:.06em;text-transform:uppercase;padding:9px 15px!important;box-shadow:inset 0 1px 0 #fff,0 0 14px rgba(200,215,240,.18),0 3px 8px rgba(0,0,0,.5)}
+.td-act:active{transform:scale(.95)}
+.td-sh{padding:10px 4px 2px!important;align-items:center!important}
+.td-sh b{font-size:20px!important;letter-spacing:.22em!important;background:linear-gradient(180deg,#F4F6FA,#9AA3B2);-webkit-background-clip:text;background-clip:text;color:transparent}
+.td-sh::after{content:"";flex:1;height:1px;margin:0 12px;background:linear-gradient(90deg,rgba(255,255,255,.2),transparent);order:1}
+.td-sh small{order:2;font:700 12px Manrope,sans-serif!important;color:#8B93A1!important;letter-spacing:.08em}
+.td-tip{background:linear-gradient(180deg,#15171c,#0d0e12)!important;border:1px solid rgba(255,255,255,.09)!important;border-left:2px solid #C9D0DA!important;border-radius:16px!important}
+.td-tip b{font-family:Georgia,"Times New Roman",serif!important;font-weight:600!important;letter-spacing:.24em!important;font-size:11px!important;text-transform:uppercase;background:linear-gradient(180deg,#F4F6FA,#8E97A6);-webkit-background-clip:text;background-clip:text;color:transparent!important;filter:drop-shadow(0 -1px 0 #000)}
+.td-week{background:linear-gradient(180deg,#17191f,#0e0f13)!important;border:1px solid rgba(255,255,255,.14)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.td-week>b{font-family:"Bebas Neue",sans-serif;font-weight:400;font-size:26px!important;letter-spacing:.05em;background:linear-gradient(180deg,#fff,#AEB6C3);-webkit-background-clip:text;background-clip:text;color:transparent}
+.td-chips>*{background:linear-gradient(180deg,#1a1c22,#111216)!important;border:1px solid rgba(255,255,255,.1)!important;color:#D5DAE2!important}
+.td-pill{background:linear-gradient(180deg,#17191f,#0e0f13)!important;border:1px solid rgba(255,255,255,.16)!important;color:#D5DAE2!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 </style>
 </head>
 <body>
