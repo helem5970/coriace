@@ -947,6 +947,11 @@ html[dir=rtl] header.top{padding:calc(env(safe-area-inset-top,0px) + 12px) 18px 
 .sms-typing i{width:6px;height:6px;border-radius:50%;background:#AEB6C3;animation:smsDot 1s infinite}
 .sms-typing i:nth-child(2){animation-delay:.15s}.sms-typing i:nth-child(3){animation-delay:.3s}
 @keyframes smsDot{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+
+.sh-tips p{margin:0;padding:6px 0 6px 16px;position:relative;font-size:13.5px;line-height:1.4;color:#DDE2EA;border-top:1px solid rgba(255,255,255,.06)}
+.sh-tips p:first-of-type{border-top:0}
+.sh-tips p::before{content:"";position:absolute;left:2px;top:13px;width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+html[dir=rtl] .sh-tips p{padding:6px 16px 6px 0}html[dir=rtl] .sh-tips p::before{left:auto;right:2px}
 </style>
 </head>
 <body>

@@ -346,16 +346,18 @@
     poulet: ["Origine France", "Label Rouge", "Fermier Label Rouge ou bio"], dinde: ["Origine France", "Label Rouge", "Fermier Label Rouge ou bio"],
     boeuf5: ["Origine France", "Race à viande, origine France", "Bio, race à viande (Charolaise, Limousine…)"],
     oeuf: ["Plein air (code 1)", "Bio (code 0)", "Bio (code 0), petit élevage fermier"], blanc: ["Œufs plein air", "Bio", "Bio"],
-    saumon: ["Label Rouge", "Label Rouge ou bio", "Sauvage d'Alaska ou bio"], thon: ["Pêche durable (MSC)", "Pêché à la canne, MSC", "Germon ou albacore pêché à la canne"], cabillaud: ["Pêche durable (MSC)", "Pêché à la ligne, MSC", "Pêche à la ligne, de petit bateau"],
-    skyr: ["", "Bio", "Bio, lait de pâturage"], lait: ["", "Bio", "Lait cru bio, fermier"], fblanc: ["", "Bio", "Fermier au lait cru"], whey: ["", "Sans additifs", "Native, lait de vaches nourries à l'herbe"],
-    riz: ["", "Bio", "Basmati bio"], pates: ["", "Bio", "Bio, blé dur français"], patesc: ["", "Bio", "Bio, blé dur français"], pdt: ["Origine France", "Origine France", "Bio, origine France"], patate: ["", "Bio", "Bio"],
-    pain: ["", "De boulangerie", "Au levain, farine bio"], avoine: ["", "Bio", "Bio, origine France"], galette: ["", "Bio", "Bio, sans sel ajouté"], wrap: ["", "Bio", "Bio"],
+    saumon: ["Label Rouge", "Label Rouge ou bio", "Sauvage d'Alaska ou bio"], thon: ["Au naturel, pêche durable (MSC)", "Pêché à la canne, MSC", "Germon ou albacore pêché à la canne"], cabillaud: ["Pêche durable (MSC)", "Pêché à la ligne, MSC", "Pêche à la ligne, de petit bateau"],
+    skyr: ["Nature, sans sucre ajouté", "Bio, nature", "Bio, lait de pâturage"], lait: ["", "Bio, ou lait cru de ferme", "Lait cru bio, fermier"], fblanc: ["Nature, sans additif", "Bio, nature", "Fermier au lait cru"], whey: ["Sans édulcorant ni additif", "Sans édulcorant ni additif", "Native, lait de vaches nourries à l'herbe, sans additif"],
+    riz: ["", "Bio", "Basmati bio"], pates: ["", "Bio", "Bio, blé dur français"], patesc: ["", "Bio, complètes", "Bio, blé dur français"], pdt: ["Origine France", "Origine France", "Bio, origine France"], patate: ["", "Bio", "Bio"],
+    pain: ["Au levain, de boulangerie", "Au levain, farine bio", "Au levain bio, farine complète ou T80"], avoine: ["Flocons 100 % avoine", "Bio", "Bio, origine France"], galette: ["Riz complet, sans additif", "Bio, riz complet seul ingrédient", "Bio, riz complet seul ingrédient"], wrap: ["Sans additif, ingrédients courts", "Bio, sans additif", "Bio, au levain si possible"],
     poischiche: ["", "Bio", "Bio, origine France"], lentilles: ["", "Bio", "Bio, origine France"], tofu: ["", "Bio", "Bio, soja français"],
     banane: QX, avocat: QX, orange: QF, kiwi: QF, pomme: QF, rouges: ["", "Bio", "Bio, origine France"], dattes: ["", "Bio", "Medjool bio"],
     huile: ["Vierge extra", "Vierge extra bio", "Vierge extra bio, première pression à froid"], amandes: ["", "Bio", "Bio, non grillées"], noix: ["", "Bio", "Bio, noix de France"],
     hverts: QF, epinards: QF, concombre: QF, tomate: QF, brocoli: QF, carotte: QF, poivron: QF, oignon: QF, citron: QF,
-    coulis: ["", "Bio", "Bio, tomates françaises"], miel: ["", "Origine France", "Miel d'apiculteur français"]
+    coulis: ["100 % tomate, sans sucre ajouté", "Bio, 100 % tomate", "Bio, tomates françaises, 100 % tomate"], miel: ["Miel pur, pas de « préparation au miel »", "Origine France", "Miel d'apiculteur français"]
   };
+  // Fromage au lait cru : proposé seulement si la personne aime le fromage et n'a pas d'intolérance au lactose
+  const cheeseOk = core => { const p = (core && core.profile) || {}; if (isLegacy(core)) return false; const dis = ((p.dislikes || (p.answers && p.answers.dislikes) || "") + "").toLowerCase(); const al = p.allergies || (p.answers && p.answers.allergies) || []; return !/fromage/.test(dis) && !al.includes("lactose") && p.diet !== "vegan"; };
   const qualityTier = core => ({ b30: 0, b50: 1, b80: 2, b80p: 2 })[core && core.profile && core.profile.budget] ?? 1;
   const quality = (id, core) => { const q = QUALITY[id]; return q ? q[qualityTier(core)] || null : null; };
   // Prénom du coach selon le profil : homme → Adam, femme → Lina
@@ -366,7 +368,7 @@
   const coachName = core => { const L = coachList(core); return core && L.includes(core.coach) ? core.coach : L[0]; };
   const coachPick = core => { const L = coachList(core); return L[Math.floor(Math.random() * L.length)]; };
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
-  window.BP = { quality, qualityTier, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
+  window.BP = { quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
     pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,

@@ -369,6 +369,11 @@
       <p class="muted np-sub">${store ? "Chez " + store + " · " : ""}pour ${core.portions || 1} personne${(core.portions || 1) > 1 ? "s" : ""}${budget ? " · budget " + budget : ""}</p>
       <div class="np-days sh-w">${[[1, "Cette semaine"], [2, "Semaine suivante"]].map(([k, l]) => html`<button key=${k} class=${w === k ? "on" : ""} onClick=${() => setW(k)}><b>${l}</b></button>`)}</div>
       <div class="pg-rank sh-prog"><div class="grow"><small>Dans ton panier</small><b>${done} / ${all.length}</b><div class="bar"><i style=${{ width: (all.length ? done / all.length * 100 : 0) + "%" }}></i></div></div><span class="sh-cart">🛒</span></div>
+      ${(() => { const t = B.qualityTier(core); const L = ["Liste d'ingrédients courte, sans additifs (les fameux E…)", "Pain au levain plutôt que pain de mie industriel",
+        t === 0 ? "Bio en priorité pour les œufs et les fruits et légumes mangés avec la peau" : "Bio dès que possible, surtout les fruits, légumes, œufs et produits laitiers",
+        t === 2 ? "Laitages au lait cru, viande et poisson de petits producteurs" : "Viande et poisson : regarde l'origine et le label, pas seulement le prix"];
+        if (B.cheeseOk(core)) L.push("Fromage : choisis-le au lait cru (Comté, Beaufort, Tomme…), en petite quantité");
+        return html`<div class="sl-card sh-tips"><small>✦ Bien choisir</small>${L.map((x, i) => html`<p key=${i}>${x}</p>`)}</div>`; })()}
       ${B.CATS.filter(c => byCat[c]).map(cat => html`<div key=${cat} class="sl-card"><small>${EM[cat] || ""} ${cat}</small>
         ${byCat[cat].sort((a, b) => a.f.name.localeCompare(b.f.name)).map(({ id, f, g }) => { const on = !!(sh[id] && sh[id].done); return html`<div key=${id} class=${"sh-row" + (on ? " ok" : "")}>
           <button class="td-ck" aria-label=${f.name + (on ? " : dans le panier" : " : à acheter")} onClick=${() => upd(id)}>${on ? html`<${Icon} n="check" s=${16} w=${3}/>` : null}</button>
