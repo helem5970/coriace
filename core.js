@@ -230,8 +230,9 @@
     if (c0 && c0.deload && td >= c0.deload.from && td <= c0.deload.to) list.forEach(e => { sets[e.id] = Math.max(1, Math.round(sets[e.id] * 0.6)); });
     if (express) {
       let guard = 0;
-      while (estDuration(list, e => sets[e.id]) > expressCap() && guard++ < 30) {
-        const cand = list.filter(e => e.iso && sets[e.id] > 1).sort((a, b) => sets[b.id] - sets[a.id]);
+      while (estDuration(list, e => sets[e.id]) > expressCap() && guard++ < 60) {
+        let cand = list.filter(e => e.iso && sets[e.id] > 1).sort((a, b) => sets[b.id] - sets[a.id]);
+        if (!cand.length) cand = list.filter((e, i) => !e.iso && i > 0 && sets[e.id] > 2).sort((a, b) => sets[b.id] - sets[a.id]);
         if (!cand.length) break; sets[cand[0].id]--;
       }
     }

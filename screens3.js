@@ -148,13 +148,16 @@
     const save = v => { S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, v); }); setEd(null); };
     const week = rangeDays(date, 7).map(d => { const v = days[d] && B.sleepDur(days[d].sleep); return { d, v }; });
     const vals = week.filter(x => x.v != null).map(x => x.v), avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-    const FEEL = [[2, "😫", "Épuisé"], [5, "😐", "Moyen"], [7, "🙂", "Bien"], [9, "😃", "En forme"]];
+    // Icônes « batterie » : plus elle est pleine, plus tu es en forme
+    const Batt = ({ n }) => html`<svg class=${"batt b" + n} viewBox="0 0 40 24" width="40" height="24" aria-hidden="true"><rect x="1.5" y="3" width="33" height="18" rx="4.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="35.5" y="8.5" width="3.2" height="7" rx="1.4" fill="currentColor"/>
+      ${Array.from({ length: n }, (_, k) => html`<rect key=${k} x=${5 + k * 7.4} y="6.5" width="5.6" height="11" rx="1.6" fill="currentColor"/>`)}${n === 0 ? html`<path d="M15 8l6 8M21 8l-6 8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>` : null}</svg>`;
+    const FEEL = [[2, 0, "Épuisé"], [5, 2, "Moyen"], [7, 3, "Bien"], [9, 4, "En forme"]];
     return html`<div class="screen np">
       <h2 class="np-h">Ton sommeil</h2>
       <div class="sl-card">
         ${dur != null && !ed ? html`<small>Cette nuit</small><b class="sl-big">${B.hm(dur)}</b><p class="muted">${sl.bed || "—"} → ${sl.wake || "—"} · <button class="s-link" onClick=${() => setEd({ bed: sl.bed || usual.bed, wake: sl.wake || usual.wake })}>modifier</button></p>
             <p class="sl-q">Comment tu te sens ?</p>
-            <div class="sl-feel">${FEEL.map(([v, e, l]) => html`<button key=${v} class=${+sl.quality === v ? "on" : ""} onClick=${() => save({ quality: v, energy: v })} aria-label=${l}><span>${e}</span><small>${l}</small></button>`)}</div>`
+            <div class="sl-feel">${FEEL.map(([v, e, l]) => html`<button key=${v} class=${+sl.quality === v ? "on" : ""} onClick=${() => save({ quality: v, energy: v })} aria-label=${l}><span><${Batt} n=${e}/></span><small>${l}</small></button>`)}</div>`
         : html`<small>Cette nuit</small><p class="sl-q">Tu as dormi de</p>
             <div class="grid g2 tight"><${TimeField} id="sl-sb" label="Couché à" value=${(ed || usual).bed} onChange=${v => setEd(Object.assign({}, ed || usual, { bed: v }))}/><${TimeField} id="sl-sw" label="Levé à" value=${(ed || usual).wake} onChange=${v => setEd(Object.assign({}, ed || usual, { wake: v }))}/></div>
             <button class="btn wide" onClick=${() => save(ed || usual)}><${Icon} n="check" s=${18} w=${3}/> C'est ça</button>`}
@@ -800,5 +803,5 @@
     </div>`;
   }
 
-  window.SC3 = { Sleep, Supplements, Progress, Settings, analyze, Style, SKINS };
+  window.SC3 = { Sleep, Supplements, Progress, Settings, analyze, Style, SKINS, resize };
 })();

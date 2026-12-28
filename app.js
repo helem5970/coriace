@@ -121,7 +121,7 @@
       ${more ? html`<div class="drw-bg" onClick=${() => setMore(false)}><nav class="drw" aria-label="Menu" onClick=${e => e.stopPropagation()}
           onTouchStart=${e => { window.__drx = e.touches[0].clientX; }} onTouchEnd=${e => { if (window.__drx != null && window.__drx - e.changedTouches[0].clientX > 60) setMore(false); window.__drx = null; }}>
         <div class="drw-h"><b>CORIACE</b><button class="ib" aria-label="Fermer" onClick=${() => setMore(false)}><${Icon} n="x" s=${20}/></button></div>
-        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar" && t[0] !== "style").map(([k, l, i]) => html`<button key=${k} class=${"drw-i" + (tab === k ? " on" : "")} onClick=${() => go(k)}><${Icon} n=${i} s=${20}/><span>${l}</span></button>`)}
+        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar" && t[0] !== "style" && t[0] !== "sleep").map(([k, l, i]) => html`<button key=${k} class=${"drw-i" + (tab === k ? " on" : "")} onClick=${() => go(k)}><${Icon} n=${i} s=${20}/><span>${l}</span></button>`)}
       </nav></div>` : null}
       ${wo ? html`<${Workout} st=${st} date=${wo.date} type=${wo.type} onClose=${() => setWo(null)}/>` : null}
       ${welcome ? html`<${Welcome} mode=${welcome} setMode=${setWelcome}/>` : null}

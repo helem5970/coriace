@@ -244,7 +244,7 @@
         </div>
         ${groups.map(g => html`<div key=${g.name} class="card"><h4>${g.name}</h4>
           ${g.ex.map(e => { const h = B.history(days, e.id); const last = h[h.length - 1]; return html`<button key=${e.id} class="exrow" onClick=${() => setSheet(e.id)}>
-            <${window.BPMedia.ExThumb} id=${e.id}/>
+            <${window.BPMedia.ExThumb} id=${e.id} photo=${e.photo}/>
             <div class="grow"><b>${e.name}</b><span>${plan.sets[e.id]}${plan.sets[e.id] !== e.sets ? " (au lieu de " + e.sets + ")" : ""} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? " par bras" : ""} · repos ${e.restTxt || e.rest + " s"}${e.superset ? " · superset possible" : ""}</span>
               <small>${last ? "Dernière fois : " + last.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : "") + (s.reps || "?")).join(" · ") : "Aucune performance enregistrée"}</small></div>
             <${Icon} n="right" s=${18}/></button>`; })}
@@ -294,8 +294,8 @@
     const pts = h.map((x, i) => [i, B.bestOf(x.sets).v || null]);
     return html`<${Sheet} title=${ex.name} onClose=${onClose} wide>
       <div class="grid g2 tight">
-        <div class="animbox"><${window.BPMedia.ExMedia} id=${ex.id} name=${ex.name}/><small>Démo de l'exercice · tes propres vidéos restent uniquement sur cet appareil</small></div>
-        <div class="animbox"><${V.Anatomy} prim=${ex.prim} sec=${ex.sec}/><small>Bleu vif : muscles principaux · bleu pâle : secondaires</small></div>
+        <div class="animbox"><${window.BPMedia.ExMedia} id=${ex.id} name=${ex.name} photo=${ex.photo}/><small>Démo de l'exercice · tes propres vidéos restent uniquement sur cet appareil</small></div>
+        <div class="animbox"><${window.BPMuscle.MuscleMap} prim=${ex.prim} sec=${ex.sec}/></div>
       </div>
       <div class="grid g2 tight">
         <div><h5>Muscles principaux</h5><p>${ex.prim.map(k => V.MNAME[k]).join(", ")}</p></div>
@@ -414,7 +414,8 @@
       <div class="wo-bars">${list.map((x, i) => { const d = (a.ex[x.id] || []).filter(s => s.done).length, t = plan.sets[x.id] || 1; return html`<button key=${x.id} aria-label=${x.name} onClick=${() => upd(y => { y.idx = i; })}><i style=${{ width: (i === a.idx && !d ? 8 : Math.min(100, d / t * 100)) + "%" }}></i></button>`; })}</div>
       <p class="kick">Exercice ${a.idx + 1} / ${list.length} · ${e.group}</p>
       <h2 class="s-big wo-name">${e.name}</h2>
-      <div class="wo-anim wo-story"><${window.BPMedia.ExMedia} id=${e.id} name=${e.name} compact=${true}/></div>
+      <div class="wo-anim wo-story"><${window.BPMedia.ExMedia} id=${e.id} name=${e.name} compact=${true} photo=${e.photo}/></div>
+      <div class="wo-mm"><${window.BPMuscle.MuscleMap} prim=${B.EX[e.id].prim} sec=${B.EX[e.id].sec} small=${true}/><div class="wo-mmt"><b>${B.EX[e.id].prim.map(k => V.MNAME[k]).join(" · ")}</b>${B.EX[e.id].sec.length ? html`<small>+ ${B.EX[e.id].sec.map(k => V.MNAME[k]).join(", ")}</small>` : null}</div></div>
       <div class="row wrap gap chips">
         <span class="pill">${n} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? " par bras" : ""}</span>
         <span class="pill">Repos ${e.restTxt || e.rest + " s"}</span><span class="pill">${e.rir}</span>

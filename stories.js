@@ -38,9 +38,13 @@
 
   // ---------- Photo d'un plat ----------
   // La photo reste sur le téléphone. Elle n'est envoyée à Claude que si on touche « Analyser » (version Claude de l'app).
-  let samplerP = null;
-  const getSampler = () => samplerP || (samplerP = (window.claude && window.claude.use ? Promise.resolve(window.claude.use("sample")).catch(() => null) : Promise.resolve(null))
-    .then(async s => { if (!s) return null; try { const l = await s.limits(); return l && l.images ? s : null; } catch (e) { return null; } }));
+  // Claude : texte (coach) et images (photo de plat, ticket) sont deux choses séparées. Le coach n'a pas besoin des images.
+  let aiP = null, samplerP = null;
+  const getAI = () => aiP || (aiP = (window.claude && window.claude.use ? Promise.resolve(window.claude.use("sample")).catch(() => null) : Promise.resolve(null)));
+  const getSampler = () => samplerP || (samplerP = getAI().then(async s => { if (!s) return null; try { const l = await s.limits(); return l && l.images ? s : null; } catch (e) { return null; } }));
+  // Pourquoi une fonction Claude manque : message clair au lieu de la cacher
+  const AI_WHY = () => !(window.claude && window.claude.use) ? "Cette fonction marche dans la version Claude de l'app."
+    : "Claude n'est pas disponible dans cette fenêtre. Ouvre le lien de l'app dans Safari ou Chrome (pas depuis l'icône de l'écran d'accueil), connecté à ton compte claude.ai, puis réessaie.";
   // Réduit la photo sur le téléphone. Plusieurs méthodes, car tous les téléphones ne lisent pas les mêmes formats (HEIC…)
   const drawTo = (src, w, h, max, q) => new Promise((res, rej) => { const k = Math.min(1, max / Math.max(w, h)); const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
     c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); c.toBlob(b => b ? res(b) : rej(new Error("image")), "image/jpeg", q); });
@@ -149,7 +153,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${sampler ? html`<label class="s-desc">Précisions (facultatif)<textarea class="inp" rows="2" maxlength="500" value=${desc} onInput=${e => setDesc(e.target.value)} placeholder="Ex. : pâtes avec 100 g de fromage blanc protéiné, sauce maison sans crème…"></textarea></label>
           <button class="s-cta" disabled=${st === "busy"} onClick=${analyse}>${st === "busy" ? "Analyse en cours…" : "Analyser les calories"}</button>
           <p class="s-hint">La photo est envoyée à Claude seulement pour cette analyse. Le résultat est une estimation : tu pourras corriger les quantités.</p>` :
-          html`<p class="s-hint">L'analyse automatique de la photo marche dans la version Claude de l'app. Ici, note le plat à la main (calories de l'emballage, ou ton estimation).</p>`}
+          html`<p class="s-hint">Analyse automatique indisponible ici. ${AI_WHY()} En attendant, note le plat à la main (calories de l'emballage, ou ton estimation).</p>`}
         ${manual}` : null}
       ${st === "result" ? html`
         <h3 class="s-res-t">${res.plat}</h3>
@@ -638,16 +642,17 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [msgs, setMsgs] = useState([]); // {role, content}
     const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
     const end = useRef(null);
-    useEffect(() => { let live = true; getSampler().then(s => live && setSampler(() => s)); return () => { live = false; }; }, []);
+    const [aiDone, setAiDone] = useState(false);
+    useEffect(() => { let live = true; getAI().then(s => { if (!live) return; setSampler(() => s); setAiDone(true); }); return () => { live = false; }; }, []);
     useEffect(() => { if (end.current) end.current.scrollIntoView({ block: "end" }); }, [msgs, busy]);
-    if (!sampler) return null;
+    if (!window.claude || !window.claude.use || !aiDone) return null;
     const ctx = () => {
       const core = st.core, day = st.days[date] || {}, p = core.profile || {}, g = core.goals || {};
       const type = B.dayType(date, core), T = B.DAY_TYPES[type];
       const ex = T.kind === "muscu" ? B.exFor(type).map(e => e.name + " " + e.sets + "×" + e.rmin + "-" + e.rmax).join(", ") : "";
       const c = B.consumed(day);
       const last = Object.keys(st.days).filter(k => k <= date).sort().slice(-7).flatMap(k => (st.days[k].workouts || []).map(w => k + " " + B.DAY_TYPES[w.type].label + " " + w.setsDone + " séries")).join(" ; ");
-      return ["Profil : " + [p.sex, p.age && p.age + " ans", p.height && p.height + " cm", p.level, p.equip, (p.injuries || []).length ? "blessures : " + p.injuries.join(", ") : "", B.kneeCare(core) ? "genou fragile" : "", p.diet, p.dislikes ? "n'aime pas : " + p.dislikes : "", (p.dislikedFoods || []).length ? "ne mange pas : " + p.dislikedFoods.map(id => (B.FOODS[id] || {}).name || id).join(", ") : ""].filter(Boolean).join(", "),
+      return ["Profil : " + [p.sex, p.age && p.age + " ans", p.height && p.height + " cm", p.level, p.equip, (p.injuries || []).length ? "douleurs / blessures : " + p.injuries.map(z => z === "autre" ? "autre zone" : z).join(", ") + (p.answers && p.answers.injuryNote ? " (" + p.answers.injuryNote + ")" : "") : "", B.kneeCare(core) ? "genou fragile" : "", p.diet, p.dislikes ? "n'aime pas : " + p.dislikes : "", (p.dislikedFoods || []).length ? "ne mange pas : " + p.dislikedFoods.map(id => (B.FOODS[id] || {}).name || id).join(", ") : ""].filter(Boolean).join(", "),
         "Objectifs (validés par l'utilisateur, ne jamais les changer) : " + [g.kcal && g.kcal + " kcal", g.protein && g.protein + " g protéines", g.water && g.water + " ml d'eau"].filter(Boolean).join(", "),
         "Aujourd'hui (" + B.fmtLong(date) + ") : " + T.long + (ex ? " — " + ex : ""),
         "Mangé aujourd'hui : " + Math.round(c.kcal) + " kcal, " + Math.round(c.p) + " g protéines" + ((day.food || []).length ? " (" + day.food.filter(x => x.validated).map(x => x.name).slice(0, 8).join(", ") + ")" : ""),
@@ -677,14 +682,14 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     return html`<button class=${"coach-b" + (home ? " home" : "")} onClick=${() => setOpen(true)} aria-label=${"Poser une question à " + B.coachName(st.core)}><${Icon} n="chat" s=${20}/> ${B.coachName(st.core)}</button>
       ${open ? html`<div class="coach" role="dialog" aria-label=${B.coachName(st.core)}><div class="coach-box">
         <div class="coach-h"><b>${B.coachName(st.core)}<small> · ton coach</small></b><button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
-        <div class="coach-l">${!msgs.length ? html`<p class="muted small">Pose ta question : nutrition, séance, récup, utilisation de l'appli. Ta question et un résumé de ta journée (profil, menu, séances) sont envoyés à Claude pour répondre. Aucune photo n'est envoyée.</p>
+        <div class="coach-l">${!sampler ? html`<p class="err small">${AI_WHY()}</p>` : null}${sampler && !msgs.length ? html`<p class="muted small">Pose ta question : nutrition, séance, récup, utilisation de l'appli. Ta question et un résumé de ta journée (profil, menu, séances) sont envoyés à Claude pour répondre. Aucune photo n'est envoyée.</p>
           <div class="s-extra">${IDEAS.map(t => html`<button key=${t} class="btn ghost wide" onClick=${() => send(t)}>${t}</button>`)}</div>` : null}
           ${msgs.map((m, i) => html`<div key=${i} class=${"coach-m " + m.role}>${(m.content || "…").replace(/\*\*|__|^#+\s*|^[-*•]\s+/gm, "")}</div>`)}
           ${busy && msgs[msgs.length - 1].role === "user" ? html`<div class="coach-m assistant">…</div>` : null}
           ${err ? html`<p class="err small">${err}</p>` : null}<div ref=${end}></div></div>
-        <form class="coach-f" onSubmit=${e => { e.preventDefault(); send(); }}><input value=${q} onInput=${e => setQ(e.target.value)} placeholder="Ta question…" aria-label="Ta question"/><button class="btn" disabled=${busy || !q.trim()}>Envoyer</button></form>
+        ${sampler ? html`<form class="coach-f" onSubmit=${e => { e.preventDefault(); send(); }}><input value=${q} onInput=${e => setQ(e.target.value)} placeholder="Ta question…" aria-label="Ta question"/><button class="btn" disabled=${busy || !q.trim()}>Envoyer</button></form>` : null}
       </div></div>` : null}`;
   }
 
-  window.SC5 = { Stories, Today, Coach, getSampler, shrink };
+  window.SC5 = { Stories, Today, Coach, getSampler, getAI, AI_WHY, shrink };
 })();

@@ -308,8 +308,9 @@
   function Receipt({ items, onApply }) {
     const [sampler, setSampler] = useState(null), [stt, setStt] = useState("idle"), [res, setRes] = useState(null), [err, setErr] = useState(""), [off, setOff] = useState({});
     const inp = useRef(null);
-    useEffect(() => { let live = true; const g = window.SC5 && window.SC5.getSampler; if (g) g().then(s => live && setSampler(() => s)); return () => { live = false; }; }, []);
-    if (!sampler) return null;
+    const [aiDone, setAiDone] = useState(false);
+    useEffect(() => { let live = true; const g = window.SC5 && window.SC5.getSampler; if (g) g().then(s => { if (!live) return; setSampler(() => s); setAiDone(true); }); return () => { live = false; }; }, []);
+    if (!sampler) return aiDone && window.claude && window.claude.use ? html`<div class="card"><h4>Scanner mon ticket de caisse</h4><p class="muted small">${window.SC5.AI_WHY()}</p></div>` : null;
     const ids = new Set(items.map(x => x.id));
     const onFile = async ev => {
       const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;

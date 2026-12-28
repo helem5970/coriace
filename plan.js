@@ -12,10 +12,10 @@
     return tot.reduce((a, b) => a + b, 0) / tot.length;
   };
   const GOALS = {
-    reequilibrage: { label: "Rééquilibrage alimentaire", adj: -0.05, cap: -200, prot: 1.6 },
-    perte: { label: "Perdre du gras (sèche progressive)", adj: -0.2, cap: -600, prot: 2.0 },
-    seche: { label: "Sèche agressive", adj: -0.27, cap: -850, prot: 2.3 },
-    recompo: { label: "Perdre du gras et prendre du muscle", adj: -0.1, cap: -350, prot: 2.0 },
+    reequilibrage: { label: "Rééquilibrage alimentaire", adj: -0.12, cap: -400, prot: 1.8, wk: 14 },
+    perte: { label: "Perdre du gras (sèche progressive)", adj: -0.22, cap: -700, prot: 2.0, wk: 16 },
+    seche: { label: "Sèche agressive", adj: -0.27, cap: -850, prot: 2.3, wk: 8 },
+    recompo: { label: "Perdre du gras et prendre du muscle", adj: -0.15, cap: -450, prot: 2.0, wk: 16 },
     prise: { label: "Prendre du muscle", adj: 0.08, cap: 350, prot: 1.8 },
     forme: { label: "Bien manger et faire du sport", adj: 0, cap: 0, prot: 1.6 },
     perf: { label: "Performance sportive", adj: 0.03, cap: 200, prot: 1.8 }
@@ -41,10 +41,14 @@
     const fib = Math.max(25, Math.round(kcal / 1000 * 14));
     const water = Math.max(1500, Math.round(w * 35 / 250) * 250);
     let tMin, tMax;
-    if (p.goal === "seche") { tMin = Math.max(20.5 * h * h, w * 0.9); tMax = Math.max(tMin + 1, w * 0.93); }
-    else if (p.goal === "reequilibrage") { tMin = Math.max(20 * h * h, w * 0.96); tMax = Math.max(tMin + 1, w * 0.99); }
-    else if (p.goal === "perte") { tMin = Math.max(20 * h * h, w * 0.92); tMax = Math.max(tMin + 1, w * 0.95); }
-    else if (p.goal === "recompo") { tMin = w - 2; tMax = w; }
+    // Poids visé cohérent avec le déficit réel : ≈ 7 700 kcal par kg de gras, sur la durée du programme,
+    // avec 15 % de marge (le corps s'adapte un peu). Jamais sous un IMC de 20.
+    const realAdj = kcal - r5(tdee), kgWk = Math.max(0, -realAdj * 7 / 7700);
+    const lossGoal = ["seche", "reequilibrage", "perte", "recompo"].includes(p.goal);
+    if (lossGoal) {
+      const wkN = G.wk || 16, mid = Math.max(20 * h * h + 0.75, w - kgWk * wkN * 0.85);
+      tMin = r1(mid - 0.75); tMax = r1(Math.min(w - 0.5, mid + 0.75)); if (tMax <= tMin) tMax = tMin + 1;
+    }
     else if (p.goal === "prise") { tMin = w * 1.015; tMax = w * 1.04; }
     else { tMin = w - 1; tMax = w + 1; }
     if (+p.targetWeight > 0) { const t = +p.targetWeight; tMin = t - 1; tMax = t + 1; }
@@ -52,7 +56,7 @@
     return {
       sleepNeed, kcal, p: prot, g: glu, l: lip, f: fib, water, steps: p.job === "assis" || p.goal === "perte" ? 10000 : 8000,
       sleepMin: 7, sleepMax: 9, targetMin: r1(tMin), targetMax: r1(tMax),
-      _why: { bmr: Math.round(bmr), pal: r1(pal * 10) / 10, tdee: Math.round(tdee), adj: Math.round(adj), bmi: r1(bmi), refW: r1(refW) }
+      _why: { bmr: Math.round(bmr), pal: r1(pal * 10) / 10, tdee: Math.round(tdee), adj: Math.round(adj), bmi: r1(bmi), refW: r1(refW), kgWk: Math.round(kgWk * 100) / 100 }
     };
   }
 
@@ -66,7 +70,7 @@
     const heavy = bmi >= 30 || w >= 110;        // articulations à ménager : pas de sauts, appuis soutenus
     const veryHeavy = bmi >= 35 || w >= 130;
     const novice = p.level === "debutant";
-    const lowImpact = heavy || (p.injuries || []).includes("genou");
+    const lowImpact = heavy || (p.injuries || []).some(z => ["genou", "hanche", "mollet", "cheville", "pied"].includes(z));
     return { bmi: r1(bmi), cat, whtr: whtr ? Math.round(whtr * 100) / 100 : null, heavy, veryHeavy, novice, lowImpact, build: p.build || "" };
   }
   // Durée estimée du programme (semaines) selon l'objectif et l'écart avec le poids visé
@@ -75,9 +79,12 @@
     const cl = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
     let wk, why;
     if (p.goal === "seche") { wk = cl(gap / (w * 0.009), 6, 8); why = "sèche agressive limitée à 8 semaines maximum, puis retour au maintien"; }
-    else if (p.goal === "perte") { wk = cl(gap / (w * 0.006) + 2, 8, 24); why = "perte d'environ 0,5 à 0,7 % du poids par semaine jusqu'au poids visé"; }
-    else if (p.goal === "reequilibrage") { wk = cl(gap / (w * 0.004) + 2, 12, 24); why = "rythme doux (≈ 0,4 % du poids par semaine) pour installer les habitudes"; }
-    else if (p.goal === "recompo") { wk = p.level === "debutant" ? 16 : 12; why = "la recomposition demande du temps : changements visibles en 3 à 4 mois"; }
+    else if (["perte", "reequilibrage", "recompo"].includes(p.goal)) {
+      const k = nut && nut._why && nut._why.kgWk ? nut._why.kgWk * 0.85 : w * 0.004;
+      wk = cl(gap / k, 8, 24);
+      const pace = String(Math.round(k * 10) / 10).replace(".", ",");
+      why = p.goal === "recompo" ? "environ " + pace + " kg par semaine en moyenne, en gardant (et en gagnant) du muscle grâce à la muscu"
+        : "environ " + pace + " kg par semaine en moyenne : un rythme qui se tient, sans perdre de muscle"; }
     else if (p.goal === "prise") { wk = p.level === "avance" ? 12 : 16; why = "prise de muscle lente pour limiter le gras"; }
     else if (p.goal === "perf") { wk = 10; why = "cycle de force de 10 semaines, à refaire avant ta saison"; }
     else { wk = 12; why = "12 semaines pour installer les habitudes, puis on refait le point"; }
@@ -107,103 +114,148 @@
 
   // ---------- Programme ----------
   // Emplacements → exercices possibles, du préféré au moins préféré
+  // Emplacements : la 1re option autorisée (matériel, douleurs, niveau) est retenue
   const SLOTS = {
-    chest: ["incline_bb", "chest_press", "db_press", "incline_db", "pushup"],
-    chest2: ["cable_fly", "incline_db", "chest_press", "db_press", "pushup"],
-    press: ["ohp_db", "pike_pushup"],
+    chest: ["bench_bb", "chest_press", "db_press", "pushup"],
+    incline: ["incline_db", "incline_bb", "decline_pu", "chest_press", "pushup"],
+    chestiso: ["pec_deck", "cable_fly", "decline_pu", "pushup"],
+    press: ["ohp_db", "machine_ohp", "pike_pushup"],
     lateral: ["lat_bench", "lat_uni"],
-    rear: ["rear_fly", "face_pull", "superman"],
-    vpull: ["lat_pull", "pullup", "uni_pull", "db_row"],
-    hpull: ["tbar_row", "db_row", "uni_pull", "superman"],
-    triceps: ["rope_ext", "dips_machine", "oh_uni", "bench_dips"],
-    triceps2: ["oh_uni", "rope_ext", "bench_dips"],
+    rear: ["face_pull", "rear_fly", "superman"],
+    vpull: ["lat_pull", "pullup", "uni_pull", "inv_row"],
+    vpull2: ["uni_pull", "straight_pd", "pullup", "lat_pull", "inv_row"],
+    hpull: ["seated_row", "tbar_row", "db_row", "inv_row"],
+    hpull2: ["db_row", "tbar_row", "seated_row", "inv_row", "superman"],
+    triceps: ["rope_ext", "dips_machine", "diamond_pu", "bench_dips"],
+    triceps2: ["oh_uni", "rope_ext", "diamond_pu", "bench_dips"],
     biceps: ["alt_curl", "hammer_seated", "spider_curl"],
     biceps2: ["hammer_seated", "spider_curl", "alt_curl"],
     traps: ["shrug"],
-    squat: ["leg_press", "goblet_squat", "squat_bb", "bw_squat"],
-    squat2: ["goblet_squat", "lunges", "leg_press", "bw_squat"],
+    squat: ["squat_bb", "leg_press", "goblet_squat", "bw_squat"],
+    squat2: ["leg_press", "goblet_squat", "split_squat", "bw_squat"],
     hinge: ["rdl", "hip_thrust", "glute_bridge"],
     glute: ["hip_thrust", "glute_bridge"],
-    lunge: ["lunges", "goblet_squat", "bw_squat"],
+    lunge: ["split_squat", "lunges", "step_up", "bw_squat"],
+    quadiso: ["leg_ext", "step_up", "split_squat"],
     hamcurl: ["leg_curl", "rdl", "glute_bridge"],
     calves: ["calf", "calf_bw"],
-    abs: ["cable_crunch", "plank", "dead_bug"],
-    abs2: ["plank", "dead_bug"]
+    abs: ["cable_crunch", "leg_raise", "plank", "dead_bug"],
+    abs2: ["plank", "leg_raise", "dead_bug"]
   };
+  // Séances : emplacements par ordre de priorité (le temps disponible coupe la fin de liste)
   const TEMPLATES = {
-    full_a: ["squat", "chest", "hpull", "press", "biceps", "abs2", "calves"],
-    full_b: ["hinge", "vpull", "chest2", "lunge", "lateral", "triceps", "abs"],
-    full_c: ["squat2", "chest", "vpull", "glute", "rear", "biceps2", "triceps2"],
+    full_a: ["squat", "chest", "hpull", "press", "hamcurl", "lateral", "biceps", "abs2"],
+    full_b: ["hinge", "vpull", "incline", "lunge", "rear", "triceps", "abs"],
+    full_c: ["squat2", "chest", "hpull2", "glute", "lateral", "biceps2", "triceps2"],
     upper_a: ["chest", "hpull", "press", "vpull", "lateral", "triceps", "biceps"],
-    upper_b: ["vpull", "chest2", "hpull", "lateral", "rear", "biceps2", "triceps2"],
-    lower_a: ["squat", "hinge", "hamcurl", "calves", "abs", "glute"],
-    lower_b: ["glute", "squat2", "hamcurl", "calves", "abs2", "lunge"],
-    push: ["chest", "chest2", "press", "lateral", "triceps", "triceps2"],
-    pull: ["vpull", "hpull", "rear", "traps", "biceps", "biceps2"],
-    legs: ["squat", "hinge", "glute", "hamcurl", "calves", "abs", "abs2"]
+    upper_b: ["vpull", "incline", "hpull2", "chestiso", "lateral", "rear", "biceps2", "triceps2"],
+    lower_a: ["squat", "hinge", "lunge", "hamcurl", "calves", "abs"],
+    lower_b: ["glute", "squat2", "quadiso", "hamcurl", "calves", "abs2"],
+    push: ["chest", "incline", "press", "lateral", "chestiso", "triceps", "triceps2"],
+    pull: ["vpull", "hpull", "hpull2", "rear", "biceps", "biceps2", "traps"],
+    legs: ["squat", "hinge", "lunge", "hamcurl", "quadiso", "calves", "abs"],
+    push_b: ["incline", "press", "chest", "chestiso", "lateral", "triceps2", "triceps"],
+    pull_b: ["hpull", "vpull2", "vpull", "rear", "biceps2", "biceps", "traps"],
+    legs_b: ["hinge", "squat2", "glute", "quadiso", "hamcurl", "calves", "abs2"]
   };
   const SPLITS = (n, level) => n <= 1 ? ["full_a"] : n === 2 ? ["full_a", "full_b"] : n === 3 ? (level === "debutant" ? ["full_a", "full_b", "full_c"] : ["push", "pull", "legs"])
-    : n === 4 ? ["upper_a", "lower_a", "upper_b", "lower_b"] : n === 5 ? ["push", "pull", "legs", "upper_a", "lower_a"] : ["push", "pull", "legs", "push", "pull", "legs"];
-  const MAXEX = { 30: 4, 45: 5, 60: 6, 75: 7, 90: 7 };
+    : n === 4 ? ["upper_a", "lower_a", "upper_b", "lower_b"] : n === 5 ? ["push", "pull", "legs", "upper_a", "lower_b"] : ["push", "pull", "legs", "push_b", "pull_b", "legs_b"];
+  // Durée d'une série ≈ 45 s d'effort (ou la durée du gainage) + le repos ; 8 min d'échauffement
+  // Même calcul de durée que l'écran de séance (échauffement, séries, repos, transitions)
+  const estMin = list => B.estDuration(list.map(x => Object.assign({}, EX[x.id], x)), e => e.sets);
 
   function allowed(e, p) {
     if (!e || !e.equip.includes(p.equip)) return false;
     const inj = p.injuries || [];
-    if (inj.includes("genou") && ["squat_bb", "lunges"].includes(e.id)) return false;
+    if (inj.includes("genou") && ["squat_bb", "lunges", "split_squat", "step_up", "leg_ext"].includes(e.id)) return false;
     if (inj.includes("epaule") && e.shoulder) return false;
-    if (inj.includes("dos") && (e.back || e.id === "squat_bb")) return false;
+    if (inj.includes("dos") && (e.back || ["squat_bb", "bench_bb", "leg_raise"].includes(e.id))) return false;
     if (inj.includes("coude") && ["bench_dips", "dips_machine", "oh_uni", "spider_curl"].includes(e.id)) return false;
+    // Autres zones : on retire les exercices qui chargent directement la zone douloureuse
+    const NO = { nuque: ["shrug", "ohp_db", "machine_ohp", "pike_pushup", "oh_uni"], hautdos: ["shrug", "tbar_row", "pullup", "inv_row"], poignet: ["bench_dips", "pushup", "diamond_pu", "pike_pushup", "spider_curl", "plank", "bench_bb"],
+      main: ["bench_dips", "pushup", "diamond_pu", "pike_pushup", "pullup", "inv_row"], hanche: ["squat_bb", "lunges", "split_squat", "step_up", "hip_thrust", "goblet_squat"], cuisse: ["rdl", "leg_curl", "lunges", "split_squat"],
+      mollet: ["calf", "calf_bw", "lunges", "split_squat", "step_up"], cheville: ["calf", "calf_bw", "lunges", "split_squat", "step_up", "squat_bb"], pied: ["calf", "calf_bw", "lunges", "split_squat", "step_up"] };
+    if (inj.some(z => (NO[z] || []).includes(e.id))) return false;
     const A = p._A || {};
-    if (A.novice && e.id === "squat_bb") return false;                       // squat barre : après la phase d'apprentissage
-    if (A.heavy && ["bench_dips", "pike_pushup", "lunges"].includes(e.id)) return false; // trop de charge sur poignets / épaules / genoux
-    if (A.veryHeavy && e.id === "pullup") return false;
+    if (A.novice && ["squat_bb", "bench_bb"].includes(e.id)) return false;                       // squat barre : après la phase d'apprentissage
+    if (A.heavy && ["bench_dips", "pike_pushup", "lunges", "split_squat", "decline_pu"].includes(e.id)) return false; // trop de charge sur poignets / épaules / genoux
+    if (A.veryHeavy && ["pullup", "step_up", "leg_raise"].includes(e.id)) return false;
     return true;
   }
   function pick(slot, p, used) {
-    const hard = p._A && p._A.novice ? ["incline_bb", "tbar_row"] : []; // débutant : machine / haltères avant la barre
+    const hard = p._A && p._A.novice ? ["incline_bb", "tbar_row", "pullup"] : []; // débutant : machine / haltères avant la barre
     const c = (SLOTS[slot] || []).map(id => EX[id]).filter(e => allowed(e, p)).sort((x, y) => hard.includes(x.id) - hard.includes(y.id));
     return c.find(e => !used.has(e.id)) || null;
   }
-  function params(e, p) {
-    const comp = !e.iso, lvl = p.level || "intermediaire", goal = p.goal || "forme";
-    let sets = lvl === "debutant" ? (comp ? 3 : 2) : lvl === "avance" ? (comp ? 4 : 3) : 3;
-    if (!comp && lvl === "intermediaire") sets = 2;
+  // Séries, répétitions et repos selon le niveau, l'objectif et la place dans la séance (rank 0–1 = exercices principaux)
+  function params(e, p, rank) {
+    const comp = !e.iso, lvl = p.level || "intermediaire", goal = p.goal || "forme", main = comp && rank < 2;
+    let sets = lvl === "debutant" ? (comp ? 3 : 2) : lvl === "avance" ? (comp ? 4 : 3) : (main ? 4 : 3);
+    if (lvl === "intermediaire" && !comp) sets = 3;
     let rmin, rmax, rest;
-    if (e.unit === "sec") { rmin = rmax = lvl === "debutant" ? 30 : 45; rest = 30; }
-    else if (goal === "perf" && comp) { rmin = 5; rmax = 8; rest = 150; }
-    else if (goal === "forme") { rmin = comp ? 10 : 12; rmax = 15; rest = comp ? 75 : 45; }
-    else if (goal === "perte" || goal === "seche") { rmin = comp ? 8 : 12; rmax = comp ? 12 : 15; rest = comp ? 75 : 45; }
-    else { rmin = comp ? 8 : 10; rmax = comp ? 12 : 15; rest = comp ? 90 : 60; }
-    if (p.equip === "pdc" && e.unit !== "sec" && !e.equip.includes("hal")) { rmin = e.rmin; rmax = e.rmax; rest = Math.min(Math.max(rest, e.rest), 120); }
-    const rir = lvl === "debutant" || (e.knee && (p.injuries || []).includes("genou")) ? "RIR 2–3" : "RIR 1–2";
-    const o = { id: e.id, sets, rmin, rmax, rest, rir, restTxt: rest >= 120 ? "2 à 3 min" : undefined };
+    if (e.unit === "sec") { rmin = rmax = lvl === "debutant" ? 30 : lvl === "avance" ? 60 : 45; rest = 45; sets = Math.min(sets, 3); }
+    else if (goal === "perf" && comp) { rmin = main ? 4 : 6; rmax = main ? 6 : 8; rest = main ? 180 : 120; }
+    else if (goal === "prise" || goal === "recompo") { rmin = main ? 6 : comp ? 8 : 10; rmax = main ? 10 : comp ? 12 : 15; rest = main ? 120 : comp ? 90 : 60; }
+    else if (goal === "perte" || goal === "seche") { rmin = main ? 6 : comp ? 8 : 12; rmax = main ? 10 : comp ? 12 : 15; rest = main ? 120 : comp ? 75 : 45; }
+    else { rmin = main ? 8 : comp ? 10 : 12; rmax = main ? 12 : 15; rest = main ? 90 : comp ? 75 : 45; }
+    if (lvl === "debutant" && e.unit !== "sec") { rmin = Math.max(rmin, 10); rmax = Math.max(rmax, 15); rest = Math.min(rest, 90); }
+    if (p.equip === "pdc" && e.unit !== "sec" && !e.equip.includes("hal")) { rmin = Math.max(rmin, e.rmin); rmax = Math.max(rmax, e.rmax, rmin + 2); rest = Math.min(Math.max(rest, 60), 120); }
+    else if (p.equip !== "salle" && e.unit !== "sec" && e.equip.includes("pdc") && !e.equip.includes("salle")) { rmin = Math.max(rmin, e.rmin); rmax = Math.max(rmax, e.rmax); }
+    const rir = lvl === "debutant" || (e.knee && (p.injuries || []).includes("genou")) ? "RIR 2–3" : main ? "RIR 1–2" : "RIR 1";
+    if ((+p.sessionMin || 60) <= 45) { sets = Math.min(sets, 3); rest = Math.min(rest, 90); }
+    const o = { id: e.id, sets, rmin, rmax, rest, rir, restTxt: rest >= 180 ? "3 min" : rest >= 120 ? "2 min" : undefined };
+    if (main && rank === 0 && lvl !== "debutant") o.warm = "2 séries d'échauffement légères avant (10 puis 5 répétitions)";
     return Object.assign(o, variant(e, p, o));
+  }
+  // Remplit une séance dans le temps disponible : exercices par priorité, puis séries en plus si la séance est courte
+  function buildSession(t, p) {
+    const used = new Set(), list = [], budget = (+p.sessionMin || 60) * 1.05;
+    const sm = +p.sessionMin || 60, min = sm <= 30 ? 3 : sm <= 45 ? 4 : p.level === "debutant" ? 4 : 5;
+    for (const slot of TEMPLATES[t]) {
+      const e = pick(slot, p, used); if (!e) continue;
+      const x = params(e, p, list.filter(y => !EX[y.id].iso).length);
+      if (list.length >= min - 1 && estMin(list.concat([x])) > budget) { if (list.length >= 4) break; else continue; }
+      used.add(e.id); list.push(x);
+    }
+    // Séance trop courte (peu de matériel) : une série de plus sur les exercices de base, sans dépasser 5
+    const cap = p.level === "avance" ? 5 : 4, goalMin = Math.min(budget, 72) * 0.8;
+    for (let k = 0; k < 6 && estMin(list) < goalMin; k++) { const base = list.filter(y => !EX[y.id].iso && EX[y.id].unit !== "sec"), c = base.find(x => x.sets < cap && x.sets <= Math.min(...base.map(y => y.sets))); if (!c) break; c.sets++; }
+    return list;
   }
   // Variante adaptée au niveau et au poids (remplace le nom et la consigne de charge pour cette personne)
   function variant(e, p, o) {
     const A = p._A || {}, easy = A.novice || A.heavy;
     switch (e.id) {
       case "pushup":
-        if (A.veryHeavy) return { name: "Pompes contre un mur", rmin: 10, rmax: 15, load: "Debout face au mur, mains à hauteur d'épaules. Recule les pieds pour durcir." };
-        if (easy) return { name: "Pompes inclinées (mains sur une table ou un banc)", rmin: 8, rmax: 12, load: "Plus l'appui est haut, plus c'est facile. Baisse l'appui quand tu fais 12 répétitions propres." };
-        if (p.level === "avance") return { name: "Pompes pieds surélevés", load: "Pieds sur un banc ou une chaise, gainage serré." };
+        if (A.veryHeavy) return { name: "Pompes contre un mur", photo: "none", rmin: 10, rmax: 15, load: "Debout face au mur, mains à hauteur d'épaules. Recule les pieds pour durcir." };
+        if (easy) return { name: "Pompes inclinées (mains sur une table ou un banc)", photo: "pushup_incline", rmin: 8, rmax: 12, load: "Plus l'appui est haut, plus c'est facile. Baisse l'appui quand tu fais 12 répétitions propres." };
+        if (p.level === "avance") return { name: "Pompes lestées (sac à dos chargé)", load: "Sac à dos avec des livres ou des bouteilles, gainage serré." };
+        return {};
+      case "diamond_pu":
+        if (A.heavy) return { name: "Pompes serrées inclinées (mains sur un banc)", photo: "pushup_incline", rmin: 8, rmax: 12, load: "Mains rapprochées sur un banc ou une table stable, coudes le long du corps." };
+        return {};
+      case "inv_row":
+        if (A.heavy) return { name: "Rowing inversé corps presque vertical", rmin: 8, rmax: 12, load: "Barre haute ou table haute et solide, pieds proches : plus tu es vertical, plus c'est facile." };
+        return {};
+      case "lat_bench": case "lat_uni": case "rear_fly": case "alt_curl":
+        if (p.equip === "pdc") return { name: { lat_bench: "Élévations latérales", lat_uni: "Élévations latérales", rear_fly: "Oiseau penché", alt_curl: "Curl biceps" }[e.id] + " (bouteilles d'eau ou sac chargé)", rmin: 12, rmax: 20, load: "Sans haltères : deux bouteilles d'eau de 1,5 L ou un sac à dos chargé. Mouvement lent et contrôlé." };
         return {};
       case "pullup":
-        if (easy) return { name: "Tractions assistées ou négatives", rmin: 3, rmax: 6, rest: 120, load: "Élastique d'assistance, ou saute en haut et redescends lentement en 3 à 5 s." };
+        if (easy) return { name: "Tractions assistées ou négatives", photo: "pullup_band", rmin: 3, rmax: 6, rest: 120, load: "Élastique d'assistance, ou saute en haut et redescends lentement en 3 à 5 s." };
         return {};
       case "bw_squat":
-        if (A.veryHeavy) return { name: "Assis-debout sur une chaise", rmin: 8, rmax: 12, load: "Assieds-toi lentement sur une chaise stable puis relève-toi sans t'aider des mains (avec les mains au début si besoin)." };
+        if (A.veryHeavy) return { name: "Assis-debout sur une chaise", photo: "none", rmin: 8, rmax: 12, load: "Assieds-toi lentement sur une chaise stable puis relève-toi sans t'aider des mains (avec les mains au début si besoin)." };
         if (easy) return { name: "Squat sur une chaise (s'asseoir sans s'écraser)", load: "Touche la chaise avec les fesses puis remonte : amplitude sûre pour apprendre." };
         return {};
       case "goblet_squat":
-        if (A.heavy) return { name: "Squat gobelet jusqu'au banc", load: "Haltère léger contre la poitrine, descends jusqu'à effleurer un banc." };
+        if (A.heavy) return { name: "Squat gobelet jusqu'au banc", photo: "goblet_bench", load: "Haltère léger contre la poitrine, descends jusqu'à effleurer un banc." };
         return {};
       case "plank":
-        if (easy) return { name: "Gainage sur les genoux", rmin: 20, rmax: 20, load: "Avant-bras et genoux au sol, corps aligné des épaules aux genoux. Passe sur les pieds quand 30 s deviennent faciles." };
+        if (easy) return { name: "Gainage sur les genoux", photo: "none", rmin: 20, rmax: 20, load: "Avant-bras et genoux au sol, corps aligné des épaules aux genoux. Passe sur les pieds quand 30 s deviennent faciles." };
         if (p.level === "avance") return { rmin: 60, rmax: 60 };
         return {};
       case "glute_bridge":
-        if (p.level === "avance" && p.equip === "pdc") return { name: "Pont fessier sur une jambe", load: "Une jambe tendue en l'air, pousse sur le talon au sol." };
+        if (p.level === "avance" && p.equip === "pdc") return { name: "Pont fessier sur une jambe", photo: "bridge_single", load: "Une jambe tendue en l'air, pousse sur le talon au sol." };
         return {};
       case "leg_press":
         if (A.heavy) return { load: "Charge modérée, pieds hauts sur la plateforme, descends jusqu'à 90° sans décoller le bas du dos." };
@@ -226,13 +278,21 @@
     const days = WD_ORDER.filter(d => (p.days || []).includes(d));
     const split = days.length ? SPLITS(days.length, p.level) : [];
     const week = {}, sessions = {};
-    const max = MAXEX[p.sessionMin] || 6;
     days.forEach((d, i) => { week[d] = split[i]; });
-    Array.from(new Set(split)).forEach(t => {
-      const used = new Set(), list = [];
-      TEMPLATES[t].forEach(slot => { if (list.length >= max) return; const e = pick(slot, p, used); if (e) { used.add(e.id); list.push(params(e, p)); } });
-      sessions[t] = list;
-    });
+    Array.from(new Set(split)).forEach(t => { sessions[t] = buildSession(t, p); });
+    // Volume par muscle et par semaine : au-delà du plafond, on retire des séries (isolation d'abord, jamais sous 2)
+    { const MG = { pecs: ["pecs", "pecs_up"], dos: ["lats", "rhomb"], epaules: ["fdelts", "ldelts", "rdelts"], quads: ["quads"], ischios: ["hams"], fessiers: ["glutes"] };
+      const capW = { debutant: 16, intermediaire: 20, avance: 24 }[p.level] || 20;
+      const times = t => split.filter(x => x === t).length;
+      Object.entries(MG).forEach(([g, ms]) => {
+        const hit = x => EX[x.id].prim.some(m => ms.includes(m));
+        const vol = () => Object.entries(sessions).reduce((a, [t, l]) => a + l.filter(hit).reduce((b, x) => b + x.sets * times(t), 0), 0);
+        for (let k = 0; k < 40 && vol() > capW + (g === "ischios" ? -4 : g === "fessiers" ? 6 : 0); k++) {
+          const all = []; Object.entries(sessions).forEach(([t, l]) => l.forEach((x, i) => { if (hit(x) && x.sets > 2 && !x.warm) all.push({ x, w: (EX[x.id].iso ? 0 : 10) + i * -1 }); }));
+          if (!all.length) break; all.sort((a, b) => a.w - b.w); all[0].x.sets--;
+        }
+      });
+    }
     const sportType = p.sport === "football" ? "foot" : "sport";
     WD_ORDER.forEach(d => {
       if (week[d]) return;
@@ -246,7 +306,7 @@
     const adapt = [];
     if (A.novice) adapt.push("Niveau débutant : exercices guidés (machines, haltères), 2–3 répétitions en réserve, pas de squat à la barre au début.");
     if (A.heavy) adapt.push("IMC " + String(A.bmi).replace(".", ",") + " : variantes qui ménagent poignets, épaules et genoux (pompes inclinées, squat sur chaise, pas de dips ni de fentes), cardio sans impact.");
-    else if (A.lowImpact) adapt.push("Genou : cardio sans impact et exercices de jambes à amplitude contrôlée.");
+    else if (A.lowImpact) adapt.push("Douleur aux jambes : cardio sans impact (vélo, elliptique, marche) et exercices de jambes à amplitude contrôlée.");
     if (p.level === "avance") adapt.push("Niveau avancé : 4 séries sur les exercices de base, 3 sur l'isolation" + (p.equip === "salle" ? "." : ", variantes plus difficiles au poids du corps."));
     if (p.level === "intermediaire") adapt.push("Niveau intermédiaire : 3 séries sur les exercices de base, 2 sur l'isolation, 1–2 répétitions en réserve.");
     if (A.cat === "maigreur") adapt.push("IMC bas : pas de déficit calorique, priorité à la prise de force.");
@@ -279,5 +339,5 @@
       if (!c.length) return mid;
       const k = mealKcal(mid); c.sort((a, b) => Math.abs(mealKcal(a) - k) - Math.abs(mealKcal(b) - k));
       return c[(turn++) % Math.min(3, c.length)]; })); };
-  window.BPPlan = { mealOk, adaptMenu, nutrition, program, analyze, duration, menuKcalAvg, GOALS, nextMonday, TEMPLATES, SLOTS };
+  window.BPPlan = { mealOk, adaptMenu, nutrition, program, analyze, duration, menuKcalAvg, GOALS, nextMonday, TEMPLATES, SLOTS, estMin };
 })();

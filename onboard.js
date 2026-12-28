@@ -1,7 +1,7 @@
 /* Questionnaire d'inscription : profil, objectif, séances, santé, mode de vie, alimentation, sommeil.
    À la fin : programme et objectifs nutritionnels proposés, que la personne valide (ou modifie) avant de commencer. */
 (function () {
-  const { useState, useMemo, useRef, useLayoutEffect } = React;
+  const { useState, useMemo, useRef, useLayoutEffect, useEffect } = React;
   const { html, Icon, NumField, TextField, TimeField, Select, Seg, Check, Stat, Note } = window.UI;
   const B = window.BP, S = window.BPStore, P = window.BPPlan;
 
@@ -10,7 +10,9 @@
   const EQ = { salle: "Salle de sport", hal: "Haltères à la maison", pdc: "Poids du corps" };
   const LV = { debutant: "Débutant", intermediaire: "Intermédiaire", avance: "Avancé" };
   const SPORTS = [["", "Aucun"], ["football", "Football"], ["course", "Course à pied"], ["combat", "Sport de combat"], ["natation", "Natation"], ["collectif", "Basket / hand / volley"], ["velo", "Vélo"], ["autre", "Autre"]];
-  const INJ = [["genou", "Genou"], ["epaule", "Épaule"], ["dos", "Bas du dos"], ["coude", "Coude / poignet"]];
+  // Zones de douleur : du haut vers le bas. « Ailleurs » ouvre une case pour écrire où.
+  const INJ = [["nuque", "Nuque / cou"], ["epaule", "Épaule"], ["hautdos", "Haut du dos"], ["dos", "Bas du dos"], ["coude", "Coude"], ["poignet", "Poignet"], ["main", "Main / doigts"],
+    ["hanche", "Hanche"], ["cuisse", "Cuisse / ischios"], ["genou", "Genou"], ["mollet", "Mollet / tendon d'Achille"], ["cheville", "Cheville"], ["pied", "Pied / voûte plantaire"], ["autre", "Ailleurs"]];
   const ALL = [["lactose", "Lactose"], ["gluten", "Gluten"], ["noix", "Fruits à coque"], ["arachide", "Arachide"], ["oeuf", "Œufs"], ["poisson", "Poisson / fruits de mer"]];
   const STORES = [["Lidl", "🛒"], ["Aldi", "🛒"], ["Leclerc", "🛒"], ["Carrefour", "🛒"], ["Auchan", "🛒"], ["Super U", "🛒"], ["Intermarché", "🛒"], ["Biocoop", "🌿"], ["Autre", "🏪"]];
   const PARQ = [["coeur", "Un médecin t'a déjà parlé d'un problème cardiaque ou d'hypertension"], ["poitrine", "Tu as déjà eu une douleur dans la poitrine pendant un effort"], ["malaise", "Tu as déjà fait un malaise ou eu des vertiges importants"], ["traitement", "Tu prends un traitement médical régulier"], ["grossesse", "Tu es enceinte ou tu as accouché il y a moins de 6 mois"]];
@@ -57,6 +59,36 @@
       <p class="muted small ob-c">← fais glisser →</p></div>`;
   }
 
+  // Bilan visuel de départ : uniquement si la personne l'accepte, sans chiffres ni avis sur le potentiel
+  function PhotoBilan({ pics, goal, ai, setAi }) {
+    const [sampler, setSampler] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+    useEffect(() => { let live = true; const g = window.SC5 && window.SC5.getSampler; if (g) g().then(x => live && setSampler(() => x)); return () => { live = false; }; }, []);
+    const POS = [["front", "Face"], ["side", "Profil"], ["back", "Dos"]].filter(([p]) => pics[p]);
+    const go = async () => {
+      setBusy(true); setErr("");
+      try {
+        const imgs = []; for (const [p] of POS) imgs.push(await window.SC5.shrink(await (await fetch(pics[p])).blob(), 900, 0.8));
+        const g = (P.GOALS || {})[goal];
+        const v = await sampler.json("Tu es un coach sportif bienveillant. Voici les photos de départ d'une personne qui commence un programme (" + POS.map(([, l], k) => "image " + (k + 1) + " : " + l).join(", ") + "). Objectif : " + ((g && g.label) || "progresser") + ".\n" +
+          "Réponds uniquement avec un objet JSON : {\"resume\": \"une phrase\", \"points\": [\"2 à 3 observations courtes\"], \"posture\": \"une phrase ou vide\", \"conseil\": \"une priorité concrète pour le premier mois\"}.\n" +
+          "Règles strictes : décris seulement ce qui est visible (silhouette, posture, équilibre haut/bas du corps). Aucun chiffre (ni masse grasse, ni poids, ni âge), aucun avis sur le potentiel génétique, aucun diagnostic médical, aucun jugement sur l'apparence. Tutoie, en français, ton encourageant et honnête.", { images: imgs, modelTier: "default" });
+        const txt = x => String(x || "").slice(0, 240);
+        const r = { resume: txt(v && v.resume), points: (v && Array.isArray(v.points) ? v.points : []).slice(0, 3).map(txt), posture: txt(v && v.posture), conseil: txt(v && v.conseil) };
+        if (!r.resume) throw new Error("Pas de réponse exploitable, réessaie.");
+        setAi(r);
+      } catch (e) { setErr(e && e.code === "not_granted" ? "Analyse refusée." : e && e.code === "rate_limited" ? "Trop de demandes pour l'instant : réessaie dans un moment." : (e && e.message) || "L'analyse n'a pas marché."); }
+      setBusy(false);
+    };
+    return html`<div class="card inset"><h4>Ton bilan photo</h4>
+      <div class="ob-ph">${POS.map(([p, l]) => html`<label key=${p} class="on"><img src=${pics[p]} alt=${"Photo " + l}/><small>${l}</small></label>`)}</div>
+      ${ai ? html`<div class="bc-ai"><b>${ai.resume}</b><ul>${ai.points.map((x, k) => html`<li key=${k}>${x}</li>`)}${ai.posture ? html`<li>${ai.posture}</li>` : null}</ul>${ai.conseil ? html`<p><b>👉 </b>${ai.conseil}</p>` : null}</div>`
+        : sampler ? html`<p class="muted small">Tu veux un avis du coach sur ta posture et ta silhouette ? Tes photos sont envoyées à Claude seulement pour cette réponse. Pas de chiffres, pas d'avis sur ton potentiel, pas de diagnostic.</p>
+          <button class="btn ghost wide" disabled=${busy} onClick=${go}>${busy ? "Le coach regarde tes photos…" : "✨ Oui, avoir l'avis du coach"}</button>`
+        : html`<p class="muted small">Tes photos sont gardées comme point de départ dans Progrès.</p>`}
+      <p class="muted small">Tes calories et ton programme sont calculés avec ta taille, ton poids, ton activité et ton objectif, pas avec les photos.</p>
+      ${err ? html`<p class="err">${err}</p>` : null}</div>`;
+  }
+
   // Analyse du profil et adaptations (récapitulatif + Paramètres)
   function PlanInsight({ plan }) {
     if (!plan || !plan.analysis) return null;
@@ -79,6 +111,8 @@
     const [edit, setEdit] = useState(null);
     const [ok, setOk] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [pics, setPics] = useState({}), [picErr, setPicErr] = useState(""), [picAi, setPicAi] = useState(null);
+    const addPic = async (p, f) => { setPicErr(""); try { const url = await window.SC3.resize(f); setPics(o => Object.assign({}, o, { [p]: url })); setPicAi(null); } catch (e) { setPicErr(e.message || String(e)); } };
     const set = (k, v) => setA(o => Object.assign({}, o, { [k]: v }));
 
     const nutri = a.nutriOnly;
@@ -101,6 +135,13 @@
         body: () => html`<${Wheel} id="ob-h" value=${a.height} def=${a.sex === "F" ? 163 : 175} min=${120} max=${230} step=${1} unit="cm" onChange=${v => set("height", v)}/>
           <${Wheel} id="ob-w" value=${a.weight} def=${a.sex === "F" ? 62 : 75} min=${35} max=${250} step=${0.1} major=${10} unit="kg" onChange=${v => set("weight", v)}/>
           <p class="muted small ob-c">Pas de stress : c'est juste ton point de départ.</p>` },
+      { k: "photos", t: "Tes photos de départ", btn: Object.keys(pics).length ? "Continuer" : "Passer pour l'instant", need: () => null,
+        body: () => html`<p class="muted ob-c">Face, profil, dos : dans 4 semaines tu verras la différence. Facultatif.</p>
+          <div class="ob-ph">${[["front", "Face"], ["side", "Profil"], ["back", "Dos"]].map(([p, l]) => html`<label key=${p} class=${pics[p] ? "on" : ""}>
+            ${pics[p] ? html`<img src=${pics[p]} alt=${"Photo " + l}/>` : html`<span>＋</span>`}<small>${l}</small>
+            <input type="file" accept="image/*" hidden onChange=${e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) addPic(p, f); }}/></label>`)}</div>
+          ${picErr ? html`<p class="err">${picErr}</p>` : null}
+          <p class="muted small ob-c">🔒 Elles restent sur ton téléphone. Rien n'est envoyé sans ton accord. Astuce : même lumière, même endroit, à jeun le matin.</p>` },
       { k: "goal", t: "Ton objectif ?", auto: a.goal !== "seche",
         need: () => !a.goal ? "Choisis un objectif." : a.goal === "seche" && bmi && bmi < 21 ? "Sèche agressive déconseillée à ton poids actuel : choisis une sèche progressive." : a.goal === "seche" && !a.secheOk ? "Confirme la case de sécurité, ou choisis une sèche progressive." : null,
         body: () => html`<${Big} value=${a.goal} onPick=${v => v === "seche" ? set("goal", v) : pick("goal", v)} items=${[["perte", "🔥", "Perdre du gras", "À rythme modéré, en gardant le muscle"], ["prise", "💪", "Prendre du muscle", "Léger surplus calorique"], ["recompo", "⚡", "Les deux", "Perdre du gras et prendre du muscle"], ["forme", "🙂", "Être en forme", "Manger mieux, bouger, poids stable"], ["reequilibrage", "🥗", "Manger mieux", "Perte de poids douce"], ["perf", "🏆", "Performance", "Force et puissance pour ton sport"], ["seche", "⏱️", "Sèche rapide", "Déficit fort, 6 à 8 semaines max"]]}/>
@@ -127,7 +168,7 @@
           ${a.parq.length ? html`<${Note} kind="warn">Demande l'avis de ton médecin avant de commencer un programme sportif.<//>` : null}
           <h5>Une douleur ou une blessure ?</h5>
           <${Chips} items=${INJ} value=${a.injuries} onChange=${v => set("injuries", v)}/>
-          ${a.injuries.length ? html`<${TextField} id="ob-inj" label="Précise (côté, consignes du kiné…)" value=${a.injuryNote} onChange=${v => set("injuryNote", v)}/>` : null}` },
+          ${a.injuries.length ? html`<${TextField} id="ob-inj" label=${a.injuries.includes("autre") ? "Où as-tu mal ? (ex. : poignet gauche, hernie, épaule droite…)" : "Précise (côté, consignes du kiné…)"} value=${a.injuryNote} onChange=${v => set("injuryNote", v)}/>` : null}` },
       { k: "diet", t: "Ton alimentation", btn: "Continuer", need: () => null,
         body: () => html`<${Big} small value=${a.diet} onPick=${v => set("diet", v)} items=${[["halal", "🌙", "Halal"], ["sanporc", "🚫", "Sans porc"], ["aucun", "🍖", "De tout"], ["vege", "🥦", "Végétarien"]]}/>
           <h5>Allergies ou aliments à éviter ?</h5><${Chips} items=${ALL} value=${a.allergies} onChange=${v => set("allergies", v)}/>
@@ -172,6 +213,8 @@
       });
       if (!redo) S.setMeasures(() => ({ list: [{ id: B.uid(), date: today, weight: a.weight, fat: a.fat, waist: a.waist, muscle: null, water: null, bmi: Math.round(a.weight / Math.pow(a.height / 100, 2) * 10) / 10, note: "Mesure de départ (questionnaire d'inscription)", photos: {} }] }));
       else if (a.weight) S.setMeasures(m => { if (!m.list.some(x => x.date === today)) m.list.push({ id: B.uid(), date: today, weight: a.weight, fat: a.fat, waist: a.waist, note: "Questionnaire mis à jour", photos: {} }); });
+      const refs = {}; Object.entries(pics).forEach(([p, url]) => { const id = "ph" + B.uid(); if (S.savePhoto(id, url)) refs[p] = id; });
+      if (Object.keys(refs).length) S.setMeasures(m => { let x = m.list.find(y => y.date === today); if (!x) { x = { id: B.uid(), date: today, photos: {} }; m.list.push(x); } x.photos = Object.assign({}, x.photos, refs); if (picAi) x.ai = Object.assign({ date: today, compare: null }, picAi); });
       await S.flush(); setBusy(false); onClose && onClose();
     };
 
@@ -184,6 +227,7 @@
           ${Object.entries(prog.sessions).map(([t, list]) => html`<details key=${t} class="hist"><summary><b>${B.DAY_TYPES[t].long}</b> · ${list.length} exercices</summary>
             <ul class="bul">${list.map(x => html`<li key=${x.id}>${x.name || B.EX[x.id].name} — ${x.sets} × ${x.rmin === x.rmax ? x.rmin : x.rmin + "–" + x.rmax}${B.EX[x.id].unit === "sec" ? " s" : ""}${B.EX[x.id].perArm ? " /côté" : ""}, repos ${x.rest} s</li>`)}</ul></details>`)}
         </div>` : null}
+        ${Object.keys(pics).length ? html`<${PhotoBilan} pics=${pics} goal=${a.goal} ai=${picAi} setAi=${setPicAi}/>` : null}
         <div class="card inset"><h4>Tes objectifs nutritionnels proposés</h4>
           <p class="muted small">Métabolisme de base ${nut._why.bmr} kcal × activité ${String(nut._why.pal).replace(".", ",")} = dépense estimée ${nut._why.tdee} kcal/jour, ${nut._why.adj >= 0 ? "+" : ""}${nut._why.adj} kcal pour ton objectif. Protéines calculées sur ${String(nut._why.refW).replace(".", ",")} kg.</p>
           ${edit ? html`<div class="grid g3 tight">

@@ -706,3 +706,59 @@
 
   window.BPV = { _META: META, _C: C, ExerciseAnim, Anatomy, Plate, MNAME, ANIMS };
 })();
+// Bonhomme musculaire (face + dos), style schéma de machine de salle — un muscle = un ou plusieurs tracés (moitié droite, recopiée en miroir)
+(function () {
+  const h = React.createElement;
+  // Silhouette (moitié droite, x = 0 au centre du corps)
+  const SIL = "M0,24 L5,24 C9,27 15,28 21,29 C27,30 30,35 30,42 L31,58 C32,70 32,84 31,98 L29,110 L26,110 L25,98 C24,86 23,76 23,66 L22,56 C21,64 19,72 18,80 C18,86 19,92 19,98 C20,114 20,130 18,148 C17,162 17,176 16,190 L17,198 L9,198 L9,190 C8,176 7,160 5,146 C4,134 3,120 1,108 L0,108 Z";
+  const F = { // face
+    traps: ["M2,25 C7,26 11,28 15,30 C10,31 6,31 3,31 Z"],
+    fdelts: ["M16,31 C22,29 27,32 28,39 C28,45 26,49 24,51 C22,45 19,39 16,35 Z"],
+    ldelts: ["M24,32 C28,35 30,40 29,47 L27,50 C27,43 26,37 24,32 Z"],
+    pecs: ["M2,38 C8,40 15,40 21,39 C23,42 22,47 18,50 C12,53 6,52 2,50 Z"],
+    pecs_up: ["M2,32 C8,31 14,32 19,35 C20,37 20,38 21,39 C15,40 8,40 2,38 Z"],
+    biceps: ["M23,52 C27,54 29,61 28,68 C26,71 23,71 22,69 C21,62 21,56 23,52 Z"],
+    brachialis: ["M28,55 C30,59 30,64 29,69 L28,68 C29,64 29,59 28,55 Z"],
+    forearms: ["M22,73 C27,73 30,82 30,94 C28,98 25,98 24,96 C22,88 21,80 22,73 Z"],
+    abs: ["M1,55 h6 c1,0 1,1 1,2 v7 h-7 Z", "M1,66 h7 v8 h-7 Z", "M1,76 h7 v8 h-7 Z", "M1,86 h6 c1,3 0,8 -1,12 h-5 Z"],
+    obliques: ["M10,55 C14,58 17,66 17,76 C17,84 16,90 14,95 C12,92 10,86 10,80 Z"],
+    quads: ["M3,108 C9,104 16,104 19,110 C20,124 18,136 15,146 C12,149 8,149 6,146 C3,134 2,120 3,108 Z"],
+    calves: ["M10,160 C14,160 16,166 16,174 C15,182 13,188 11,188 C10,180 9,170 10,160 Z"]
+  };
+  const B = { // dos
+    traps: ["M0,24 C6,26 12,28 17,31 C11,36 6,44 0,58 Z"],
+    rdelts: ["M17,31 C23,30 27,34 28,41 C26,45 23,47 21,47 C20,41 19,36 17,31 Z"],
+    ldelts: ["M24,32 C28,35 30,40 29,47 L28,49 C28,43 26,37 24,32 Z"],
+    rhomb: ["M2,40 C6,38 11,37 15,36 C14,42 10,48 3,54 Z"],
+    lats: ["M14,42 C18,44 21,50 21,58 C19,68 15,78 9,86 C6,80 5,70 7,60 C9,54 12,48 14,42 Z"],
+    triceps: ["M22,47 C27,49 29,58 28,66 C26,69 23,69 22,67 C21,59 21,53 22,47 Z"],
+    forearms: ["M22,71 C27,71 30,80 30,92 C28,96 25,96 24,94 C22,86 21,78 22,71 Z"],
+    lowback: ["M1,74 C5,74 8,76 9,80 C8,88 5,94 1,98 Z"],
+    glutes: ["M1,100 C8,96 17,98 19,108 C20,118 14,124 7,124 C3,124 1,120 1,114 Z"],
+    hams: ["M4,128 C10,126 16,128 18,134 C18,144 16,152 14,156 C11,158 7,158 6,154 C3,146 3,136 4,128 Z"],
+    calves: ["M6,160 C11,157 16,160 16,170 C16,180 13,188 11,188 C8,188 6,182 6,172 Z"]
+  };
+  const COL = { p: "#e5232e", s: "#f6a3a3", n: "#c3c9d2" };
+  function fig(cx, map, prim, sec, key) {
+    const els = [];
+    const side = (d, i, flip, fill) => h("path", { key: key + i + flip, d, fill, stroke: "#fff", strokeWidth: 0.7, strokeLinejoin: "round", transform: `translate(${cx},0)` + (flip ? " scale(-1,1)" : "") });
+    els.push(h("circle", { key: key + "head", cx, cy: 13, r: 9.5, fill: "#e6e9ee" }));
+    els.push(h("path", { key: key + "neck", d: `M${cx - 4.5},20 h9 v6 h-9 Z`, fill: "#e6e9ee" }));
+    els.push(side(SIL, "s", false, "#e6e9ee"), side(SIL, "s", true, "#e6e9ee"));
+    Object.keys(map).forEach(m => {
+      const fill = prim.includes(m) ? COL.p : sec.includes(m) ? COL.s : COL.n;
+      map[m].forEach((d, i) => { els.push(side(d, m + i, false, fill)); els.push(side(d, m + i, true, fill)); });
+    });
+    return els;
+  }
+  function MuscleMap({ prim = [], sec = [], small }) {
+    const P = prim.slice(), S = sec.slice();
+    return h("div", { className: "mmap" + (small ? " sm" : "") },
+      h("svg", { viewBox: "0 0 160 212", role: "img", "aria-label": "Muscles travaillés : en rouge les principaux, en rose les secondaires" },
+        fig(40, F, P, S, "f"), fig(120, B, P, S, "b"),
+        h("text", { x: 40, y: 210, textAnchor: "middle", fill: "currentColor", opacity: .55, fontSize: 8 }, "Face"),
+        h("text", { x: 120, y: 210, textAnchor: "middle", fill: "currentColor", opacity: .55, fontSize: 8 }, "Dos")),
+      small ? null : h("div", { className: "mmap-l" }, h("span", null, h("i", { style: { background: COL.p } }), "Principal"), h("span", null, h("i", { style: { background: COL.s } }), "Secondaire")));
+  }
+  window.BPMuscle = { MuscleMap };
+})();
