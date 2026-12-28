@@ -6,6 +6,8 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("délai dépassé")), ms))]);
 
+  // Réglages « vides » (jamais remplis) : pas d'horaires, pas de questionnaire, pas d'historique d'objectifs
+  const blankCore = c => !c || ((!c.schedule || !Object.keys(c.schedule).length) && !(c.profile && c.profile.onboarded) && !(c.goalsHistory || []).length && !Object.keys(c.typeOverride || {}).length && !Object.keys(c.reviews || {}).length);
   const mergeCore = c => {
     const d = B.defaultCore();
     const out = Object.assign(d, c || {});
@@ -98,9 +100,12 @@
         snap.docs.forEach(d => {
           if (!d.exists || d.id.startsWith("bk")) return;
           const body = d.data(); const key = d.id; seen[key] = body.updatedAt || 0;
-          if (!this.meta[key] || (body.updatedAt || 0) > this.meta[key]) {
+          // Appareil sans données locales : le cloud fait toujours foi (on n'écrase jamais tes données avec des réglages vides)
+          if (this.fresh || !this.meta[key] || (body.updatedAt || 0) > this.meta[key]) {
             try {
               const v = JSON.parse(body.json);
+              if (key === "core" && !this.fresh && blankCore(v) && !blankCore(this.st.core)) { this.dirty.add("core"); this.meta.core = Date.now(); return; }
+              if (this.fresh) this.dirty.delete(key);
               if (key === "core") this.st.core = mergeCore(v);
               else if (key === "measures") this.st.measures = v;
               else if (key.startsWith("d-")) this.st.days[key.slice(2)] = v;
