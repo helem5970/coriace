@@ -161,7 +161,7 @@
       </div>
       ${adv.level !== "na" ? html`<p class="td-tip"><b>Le mot du coach</b>${adv.text}</p>` : null}
       <div class="sl-card"><small>Ta semaine · moyenne ${avg != null ? B.hm(avg) : "—"} · objectif ${g.sleepMin}–${g.sleepMax} h</small>
-        <div class="sl-bars">${week.map(x => html`<div key=${x.d}><i style=${{ height: x.v != null ? Math.min(100, x.v / 60 / 10 * 100) + "%" : "4%", background: x.v == null ? "rgba(255,255,255,.15)" : x.v < g.sleepMin * 60 ? "#FFB020" : "var(--grad)" }}></i><small>${B.fmtLong(x.d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div></div>
+        <div class="sl-bars">${week.map(x => html`<div key=${x.d}><i style=${{ height: x.v != null ? Math.min(100, x.v / 60 / 10 * 100) + "%" : "4%", background: x.v == null ? "rgba(255,255,255,.15)" : x.v < g.sleepMin * 60 ? "#FFB020" : "var(--grad)" }}></i><small data-wd=${x.d}>${B.fmtLong(x.d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div></div>
       <button class="s-link" onClick=${() => setDetail(true)}>Plus de détails (réveils, fatigue, courbatures…)</button>
     </div>`;
   }
@@ -337,7 +337,7 @@
         <small>${nx ? (nx[0] - nAct) + " jour" + (nx[0] - nAct > 1 ? "s" : "") + " actif" + (nx[0] - nAct > 1 ? "s" : "") + " avant « " + nx[1] + " »" : "Rang maximum. Respect."}</small></div></div>
       <div class="pg-3"><div><b>🔥 ${streak}</b><small>jours d'affilée${sk.usedThisWeek ? " · 🛡️" : ""}</small></div><div><b>${nAct}</b><small>jours actifs</small></div><div><b>${nWo}</b><small>séances</small></div></div>
       <div class="sl-card"><small>Ta semaine</small>
-        <div class="pg-dots">${week.map(d => html`<div key=${d} class=${active(d) ? "on" : ""}><i>${active(d) ? "✓" : ""}</i><small>${B.fmtLong(d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div>
+        <div class="pg-dots">${week.map(d => html`<div key=${d} class=${active(d) ? "on" : ""}><i>${active(d) ? "✓" : ""}</i><small data-wd=${d}>${B.fmtLong(d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div>
         <p class="muted small">${wAct}/7 jours actifs · ${wWo} séance${wWo > 1 ? "s" : ""}${avgK != null ? " · " + avgK.toLocaleString("fr-FR") + " kcal/jour en moyenne (objectif " + Math.round(core.goals.kcal).toLocaleString("fr-FR") + ")" : ""}</p></div>
       <div class="sl-card"><small>Ton poids</small>
         ${weigh ? html`<${Wheel} id="pg-w" value=${kg} def=${w1 ? w1.weight : 75} min=${30} max=${250} step=${0.1} major=${10} unit="kg" onChange=${setKg}/>

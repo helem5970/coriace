@@ -771,6 +771,16 @@ html[data-skin] .rt-ring line.on{filter:drop-shadow(0 0 3px var(--hi))}
   filter:drop-shadow(0 -1px 0 rgba(0,0,0,.95)) drop-shadow(0 1px 0 rgba(255,255,255,.22))!important;font-family:Georgia,"Times New Roman",serif!important;text-transform:uppercase}
 #splash span{padding:0 12px!important;margin-top:8px;font-size:12.5px!important;font-weight:600!important;letter-spacing:.24em!important;white-space:nowrap}
 .brand span,.brand-m span{font-weight:600!important}
+
+/* Langue */
+#lang-btn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;z-index:60;height:30px;min-width:38px;padding:0 9px;border-radius:15px;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#E6EAF0;font:700 12px Manrope,sans-serif;letter-spacing:.06em;cursor:pointer}
+#lang-menu{position:fixed;top:calc(env(safe-area-inset-top,0px) + 48px);right:12px;z-index:61;min-width:190px;padding:6px;border-radius:16px;background:rgba(18,20,26,.96);border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 40px rgba(0,0,0,.6)}
+#lang-menu[hidden]{display:none}
+#lang-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:11px;background:none;color:#E6EAF0;font:600 15px Manrope,sans-serif;text-align:left;cursor:pointer}
+#lang-menu button i{font-style:normal;font-size:18px}#lang-menu button span{flex:1}#lang-menu button b{font-size:11px;opacity:.5}
+#lang-menu button.on{background:rgba(255,255,255,.1)}
+header.top{padding-right:58px!important}
+#splash~#lang-btn{}
 </style>
 </head>
 <body>
@@ -784,6 +794,8 @@ if(document.readyState==="complete")hide();else window.addEventListener("load",h
 <script src="vendor/react.production.min.js"></script>
 <script src="vendor/react-dom.production.min.js"></script>
 <script src="vendor/htm.umd.js"></script>
+<script src="i18n-dict.js"></script>
+<script src="i18n.js"></script>
 <script src="data.js"></script>
 <script src="core.js"></script>
 <script src="store.js"></script>
