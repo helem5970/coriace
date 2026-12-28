@@ -14,7 +14,7 @@
   const curCore = () => (window.BPStore && window.BPStore.st && window.BPStore.st.core) || null;
   const start = () => { const c = curCore(); return (c && c.profile && /^\d{4}-\d{2}-\d{2}$/.test(c.profile.start || "") && c.profile.start) || START0; };
   // Durée du programme : estimée pour chaque personne (semaines), 12 semaines pour le profil d'origine
-  const weeks = () => { const c = curCore(); const w = c && c.plan && +c.plan.weeks; return w >= 4 && w <= 52 ? w : 12; };
+  const weeks = () => { const c = curCore(); const w = c && ((c.plan && +c.plan.weeks) || +c.planWeeks); return w >= 4 && w <= 52 ? w : 12; };
   const total = () => weeks() * 7;
   const isLegacy = core => { core = core || curCore(); return !(core && core.plan); };
   const WD = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];

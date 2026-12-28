@@ -112,7 +112,7 @@
           <h4>Poids</h4>
           <div class="kpi"><b>${wM ? B.r1(wM.weight) : "—"}</b><small>kg</small></div>
           <p class="muted">${wM ? "Mesure du " + B.fmtShort(wM.date) : "Aucune mesure"} · objectif ${B.r1(g.targetMin)}–${B.r1(g.targetMax)} kg</p>
-          ${wM ? html`<${Bar} value=${Math.max(0, (core.profile.weight || wM.weight) - wM.weight)} max=${(core.profile.weight || wM.weight) - (g.targetMin + g.targetMax) / 2}/>` : null}
+          ${wM ? (() => { const w0 = (st.measures.list.filter(m => m.weight != null).sort((a, b) => a.date < b.date ? -1 : 1)[0] || wM).weight, tg = (g.targetMin + g.targetMax) / 2; return w0 > tg ? html`<${Bar} value=${Math.max(0, w0 - wM.weight)} max=${w0 - tg}/>` : null; })() : null}
           <div class="mini2"><${Stat} k="Masse grasse" v=${fM ? B.r1(fM.fat) : "—"} u=" %"/><${Stat} k="Masse musculaire" v=${mM ? B.r1(mM.muscle) : "—"} u=" kg"/></div>
           <button class="link" onClick=${() => go("progress")}>Ajouter une mesure</button>
         </div>

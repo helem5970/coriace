@@ -663,6 +663,58 @@
   }
 
   // ---------- Paramètres & données ----------
+
+  // Mon poids visé : aperçu de la date d'arrivée, choix du rythme, puis validation (rien ne change sans « Valider »)
+  function TargetWeight({ st }) {
+    const { core, measures, days } = st;
+    const g = core.goals, p = core.profile || {};
+    const w = B.weightAt(measures, B.today());
+    const cur = Math.round((g.targetMin + g.targetMax) / 2 * 2) / 2;
+    const [t, setT] = useState(cur);
+    const [pace, setPace] = useState("keep");
+    const [ask, setAsk] = useState(false);
+    const [done, setDone] = useState(null);
+    const fr = n => Math.round(n || 0).toLocaleString("fr-FR"), f1 = n => String(Math.round(n * 10) / 10).replace(".", ",");
+    // Dépense moyenne estimée sur 14 jours (même calcul que l'appli)
+    // Dépense estimée : même calcul que le questionnaire (sinon : métabolisme × facteur d'activité des réglages)
+    const maint = (() => { try { if (p.answers && window.BPPlan) { const n = window.BPPlan.nutrition(Object.assign({}, p.answers, { weight: w })); if (n && n._why && n._why.tdee) return n._why.tdee; } } catch (er) { }
+      const st2 = core.settings || {}; return B.bmr(w, core) * (st2.energyMethod === "factor" ? (+st2.pal || 1.55) : (+st2.baseFactor || 1.25) + 0.25); })();
+    const h = (+p.height || 175) / 100, minW = Math.ceil(18.5 * h * h * 2) / 2;
+    const floor = Math.max(p.sex === "F" ? 1400 : 1600, Math.round(B.bmr(w, core)));
+    const kcalFor = k => k === "keep" ? g.kcal : Math.round(Math.max(floor, Math.min(maint - 100, g.kcal + (k === "fast" ? -150 : 150))) / 5) * 5;
+    const kcal = kcalFor(pace);
+    const kgWk = Math.max(0, (maint - kcal) * 7 / 7700) * 0.85;
+    const gap = Math.round((w - t) * 10) / 10;
+    const weeks = gap > 0 && kgWk > 0.05 ? Math.ceil(gap / kgWk) : null;
+    const end = weeks ? B.addDays(B.today(), weeks * 7) : null;
+    const tooFast = gap > 0 && kgWk > w * 0.01;
+    const blocked = t < minW ? "En dessous de " + f1(minW) + " kg, tu passerais sous un poids de forme minimal (IMC 18,5) : je ne peux pas te le proposer." : gap <= 0 ? "Ce poids est au-dessus ou égal à ton poids actuel (" + f1(w) + " kg). Pour prendre du poids, refais le questionnaire avec l'objectif « Prendre du muscle »." : !weeks ? "Avec tes calories actuelles, tu es à peu près à l'équilibre : choisis « Un peu plus vite » pour avancer." : null;
+    const apply = () => {
+      const today = B.today(), dk = kcal - g.kcal;
+      S.setCore(c => {
+        const ng = Object.assign({}, c.goals, { targetMin: Math.round((t - 0.5) * 10) / 10, targetMax: Math.round((t + 0.5) * 10) / 10 });
+        if (dk) { ng.kcal = kcal; ng.g = Math.max(50, Math.round(c.goals.g + dk / 4)); }
+        c.goals = ng;
+        const wkTotal = Math.max(4, Math.min(52, Math.ceil((B.parse(end) - B.parse(B.start())) / (7 * 864e5))));
+        if (c.plan) c.plan.weeks = wkTotal; else c.planWeeks = wkTotal;
+        c.goalsHistory = (c.goalsHistory || []).concat([{ date: today, goals: Object.assign({}, ng), note: "Poids visé " + f1(t) + " kg validé dans Paramètres" + (dk ? " (" + (dk > 0 ? "+" : "") + dk + " kcal/jour)" : "") }]);
+      });
+      setAsk(false); setDone("C'est validé : objectif " + f1(t) + " kg, arrivée prévue vers le " + B.fmtLong(end) + (dk ? ", " + fr(kcal) + " kcal par jour" : "") + ". Ton programme et ta durée sont ajustés.");
+    };
+    return html`<${Fold} t="Mon poids visé">
+      <p class="muted small">Aujourd'hui : <b>${f1(w)} kg</b> · objectif actuel ${f1(g.targetMin)}–${f1(g.targetMax)} kg · ${fr(g.kcal)} kcal par jour.</p>
+      <${NumField} id="tw-t" label="Poids que je veux atteindre" unit="kg" value=${t} min=${40} max=${200} onChange=${v => { if (v) { setT(v); setDone(null); } }}/>
+      <${Seg} value=${pace} onChange=${v => { setPace(v); setDone(null); }} options=${[["soft", "Plus doux"], ["keep", "Mon rythme"], ["fast", "Un peu plus vite"]]}/>
+      ${blocked ? html`<p class="muted">${blocked}</p>` : html`<div class="card inset tw-prev">
+        <p><b>${f1(gap)} kg</b> à perdre · environ <b>${f1(kgWk)} kg par semaine</b> avec <b>${fr(kcal)} kcal</b> par jour${kcal !== g.kcal ? html` <small class="muted">(${kcal > g.kcal ? "+" : ""}${kcal - g.kcal} kcal)</small>` : null}.</p>
+        <p>Arrivée prévue vers le <b>${B.fmtLong(end)}</b> (${weeks} semaine${weeks > 1 ? "s" : ""}).</p>
+        ${tooFast ? html`<p class="muted small">C'est rapide : au-delà de 1 % du poids par semaine, on perd plus facilement du muscle. « Mon rythme » est plus sûr.</p>` : html`<p class="muted small">C'est une estimation : le poids bouge chaque jour avec l'eau et le sel. On regarde la moyenne de la semaine.</p>`}
+        <button class="btn wide" onClick=${() => setAsk(true)}>Valider et ajuster mon programme</button></div>`}
+      ${done ? html`<${Note} kind="ok">${done}<//>` : null}
+      ${ask ? html`<${Confirm} title="Ajuster mon programme ?" text=${"Nouvel objectif : " + f1(t) + " kg vers le " + B.fmtLong(end) + ". " + (kcal !== g.kcal ? "Calories : " + fr(g.kcal) + " → " + fr(kcal) + " kcal par jour (les glucides s'ajustent, protéines et lipides ne bougent pas). " : "Tes calories ne changent pas. ") + "Ton programme se termine maintenant vers le " + B.fmtLong(end) + ". Ton historique est conservé."} ok="Valider" onOk=${apply} onClose=${() => setAsk(false)}/>` : null}
+    <//>`;
+  }
+
   function Settings({ st, status }) {
     const { core } = st;
     const g = core.goals, s = core.settings, p = core.profile;
@@ -754,6 +806,7 @@
           <p class="muted small">Nouveau poids, nouvel objectif, plus ou moins de séances, autre matériel : le programme et les objectifs sont recalculés, puis tu les valides. Ton historique est conservé.</p>
         <//>
         <${window.BPRem.Reminders} core=${core} download=${download}/>
+        ${["prise", "perf", "forme"].includes(core.profile && core.profile.goal) ? null : html`<${TargetWeight} st=${st}/>`}
         <${Fold} t="Objectifs quotidiens">
           <div class="grid g3 tight">
             <${NumField} id="g-k" label="Calories" unit="kcal" value=${g.kcal} min=${1200} max=${5000} onChange=${v => setG("kcal", v)}/>
@@ -763,8 +816,6 @@
             <${NumField} id="g-f" label="Fibres" unit="g" value=${g.f} min=${10} max=${80} onChange=${v => setG("f", v)}/>
             <${NumField} id="g-w" label="Eau" unit="ml" value=${g.water} min=${1000} max=${6000} onChange=${v => setG("water", v)}/>
             <${NumField} id="g-s" label="Pas" value=${g.steps} min=${1000} max=${40000} onChange=${v => setG("steps", v)}/>
-            <${NumField} id="g-t1" label="Poids cible min" unit="kg" value=${g.targetMin} min=${50} max=${150} onChange=${v => setG("targetMin", v)}/>
-            <${NumField} id="g-t2" label="Poids cible max" unit="kg" value=${g.targetMax} min=${50} max=${150} onChange=${v => setG("targetMax", v)}/>
           </div>
           <p class="muted small">Macros actuelles = ${B.r0(g.p * 4 + g.g * 4 + g.l * 9)} kcal (P×4 + G×4 + L×9) pour un objectif de ${g.kcal} kcal : petite différence d'arrondi acceptée.</p>
           <h4>Profil</h4>
