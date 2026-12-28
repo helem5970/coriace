@@ -359,6 +359,12 @@
   // Fromage au lait cru : proposé seulement si la personne aime le fromage et n'a pas d'intolérance au lactose
   const cheeseOk = core => { const p = (core && core.profile) || {}; if (isLegacy(core)) return false; const dis = ((p.dislikes || (p.answers && p.answers.dislikes) || "") + "").toLowerCase(); const al = p.allergies || (p.answers && p.answers.allergies) || []; return !/fromage/.test(dis) && !al.includes("lactose") && p.diet !== "vegan"; };
   // Types de journée proposés à cette personne (ceux de son programme + foot/sport + repos)
+  // Horaires d'un type de journée ; une séance sans heure reprend celle des autres séances (ou du questionnaire)
+  const schedFor = (core, type) => { core = core || curCore(); const sc = (core && core.schedule) || {}, s = Object.assign({}, sc[type] || {});
+    const T = DAY_TYPES[type]; if (T && T.kind === "muscu" && !s.training) { const o = Object.keys(sc).map(k => sc[k]).find(x => x && x.training); const a = core.profile && core.profile.answers;
+      if (o) { s.training = o.training; if (!s.trainingEnd && o.trainingEnd) s.trainingEnd = o.trainingEnd; } else if (a && a.trainStart) { s.training = a.trainStart; if (a.trainEnd) s.trainingEnd = a.trainEnd; } }
+    ["wake", "bed", "breakfast", "lunch", "snack", "dinner"].forEach(k => { if (!s[k]) { const o = Object.keys(sc).map(x => sc[x]).find(x => x && x[k]); if (o) s[k] = o[k]; } });
+    return s; };
   const myDayTypes = core => { core = core || curCore(); const base = d => (core.plan && core.plan.week ? core.plan.week[d] : null) || TYPE_BY_WD[d];
     const types = []; [1, 2, 3, 4, 5, 6, 0].forEach(d => { const t = base(d); if (t && !types.includes(t)) types.push(t); });
     const kinds = types.map(t => DAY_TYPES[t] && DAY_TYPES[t].kind);
@@ -375,7 +381,7 @@
   const coachName = core => { const L = coachList(core); return core && L.includes(core.coach) ? core.coach : L[0]; };
   const coachPick = core => { const L = coachList(core); return L[Math.floor(Math.random() * L.length)]; };
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
-  window.BP = { myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
+  window.BP = { schedFor, myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
     pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,

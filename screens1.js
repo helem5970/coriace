@@ -9,7 +9,7 @@
     const l = measures.list.filter(m => m[field] != null && (!date || m.date <= date)).sort((a, b) => a.date < b.date ? -1 : 1);
     return l.length ? l[l.length - 1] : null;
   };
-  const schedFor = (core, type) => core.schedule[type] || {};
+  const schedFor = (core, type) => B.schedFor(core, type);
   const beep = (() => { let ctx = null; return { arm() { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { } }, play() { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { } try { if (!ctx) return; [0, 0.25, 0.5].forEach(t => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.3, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2); o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2); }); } catch (e) { } } }; })();
 
   const autoChecks = (day, core, date) => {

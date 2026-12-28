@@ -40,7 +40,7 @@
     };
     const week = {}; for (let d = 0; d < 7; d++) { const date = firstOn(start, d); week[d] = B.dayType(date, core); }
     if (r.workout.on) Object.keys(week).forEach(d => { const t = week[d], T = B.DAY_TYPES[t]; if (!T || T.kind !== "muscu") return;
-      const time = (core.schedule[t] && core.schedule[t].training) || r.workout.time;
+      const time = B.schedFor(core, t).training || r.workout.time;
       E({ date: firstOn(start, +d), time, dur: 60, title: "Séance " + T.label + " — CORIACE", desc: T.long + ". Ouvre l'app pour la séance guidée.", rule: "FREQ=WEEKLY;BYDAY=" + BYDAY[d] + ";UNTIL=" + until, alarm: +r.workout.before || 0 }); });
     if (r.water.on) waterTimes(core, r).filter(t => B.toMin(t) != null).forEach(t => E({ date: start, time: t, dur: 5, title: "Boire de l'eau — CORIACE", desc: "Objectif du jour : " + (core.goals.water / 1000).toLocaleString("fr-FR") + " L.", rule: "FREQ=DAILY;UNTIL=" + until }));
     if (r.supp.on && B.toMin(r.supp.time) != null) E({ date: start, time: r.supp.time, dur: 5, title: (r.supp.label || "Compléments") + " — CORIACE", rule: "FREQ=DAILY;UNTIL=" + until });

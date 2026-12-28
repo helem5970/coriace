@@ -163,7 +163,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const day = days[date] || B.emptyDay(date);
     const g = core.goals, c = B.consumed(day);
     const type = B.dayType(date, core), T = B.DAY_TYPES[type];
-    const sched = core.schedule[type] || {};
+    const sched = B.schedFor(core, type);
     const name = (core.profile && core.profile.name) || "";
     const pd = B.progDay(date);
     const menu = (core.menuPlan || [])[B.menuIndex(date)] || [];
@@ -430,18 +430,20 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   // Phrases du coach selon la journée : victoire, humour, série, fatigue, matin, retour après un raté
   const PH = {"win": ["Journée bouclée. Ton futur toi te dit merci.", "Tu n'as pas eu de la chance aujourd'hui. Tu as eu de la discipline.", "Un jour de plus où tu as tenu parole envers toi-même.", "Les résultats aiment les gens réguliers. Aujourd'hui, tu en fais partie.", "Personne ne t'a vu le faire. C'est justement ça qui compte.", "Petite victoire aujourd'hui, grosse différence dans trois mois.", "Le corps suit toujours ce que la tête a décidé.", "Tu viens de voter pour la personne que tu veux devenir.", "Rien d'extraordinaire aujourd'hui. Juste tout ce qu'il fallait. C'est ça, la force.", "La motivation t'a peut-être lâché. Toi, tu n'as pas lâché.", "Ce soir, tu peux dormir fier. C'est le meilleur oreiller.", "Ta perception crée ta réalité. Aujourd'hui, tu t'es vu gagnant, et tu as gagné.", "Pas besoin d'être parfait. Il fallait juste être là. Tu étais là.", "Chaque case cochée, c'est une brique. Tu construis quelque chose de solide.", "Aujourd'hui, l'excuse a perdu. Toi, tu as gagné.", "La version de toi qui abandonne n'a pas été invitée aujourd'hui.", "Le plus dur, ce n'est pas un jour parfait. C'est de le refaire demain.", "Tu ne t'entraînes pas pour aujourd'hui. Tu t'entraînes pour qui tu seras.", "Le confort a frappé à la porte. Tu n'as pas ouvert.", "Mission du jour : accomplie. Agent CORIACE, repos mérité."], "fun": ["Tes muscles viennent d'envoyer une demande d'ami à ta discipline. Acceptée.", "Le canapé a appelé. J'ai dit que tu étais occupé à devenir une légende.", "Même ton frigo est fier de toi. Bon, surtout le skyr.", "Alerte : niveau de flemme aujourd'hui = zéro. Un record.", "Si la régularité était un sport, tu serais déjà sélectionné.", "Ta gourde pense que vous êtes en couple. Je n'ai pas osé lui dire.", "Aujourd'hui, les excuses ont pris un jour de congé. Elles reviennent jamais, j'espère.", "Tu as fait tout ça et il n'est même pas minuit. Frimeur.", "Ton miroir va bientôt demander un autographe.", "J'ai vérifié : la flemme t'a cherché toute la journée. Elle ne t'a pas trouvé.", "Les protéines sont arrivées à destination. Les muscles signent le bon de livraison.", "À ce rythme, il va falloir racheter des t-shirts. Une taille au-dessus, aux épaules.", "Bonne nouvelle : tu es officiellement plus têtu que ta flemme.", "Tes objectifs ont été validés. Ils demandent s'ils peuvent être un peu plus durs demain.", "Je dirais bien « bravo », mais tu commences à avoir l'habitude."], "streak": ["Ta série grandit. Ne la casse pas pour un petit plaisir de cinq minutes.", "Une semaine complète. À ce stade, ce n'est plus de la motivation, c'est ton style de vie.", "Les habitudes, au début, on les porte. Ensuite, ce sont elles qui te portent.", "Ta série, c'est la preuve que tu es capable. Garde-la comme un trophée.", "Jour après jour, sans bruit. C'est comme ça qu'on devient coriace.", "Ton record de série te regarde. Il commence à avoir peur.", "Les gens appellent ça de la volonté. Toi, tu sais que c'est juste une habitude bien installée.", "Encore un jour coché. Ton calendrier commence à ressembler à une œuvre d'art."], "tired": ["Fatigué, mais tu l'as fait quand même. Ça vaut double.", "Ce soir, la meilleure séance, c'est ton lit. Couche-toi tôt.", "Le muscle grandit pendant que tu dors. Alors dors, champion.", "Les jours sans énergie, ce sont ceux qui construisent le mental.", "Petite forme, grande tête. Bravo d'avoir tenu.", "Aujourd'hui tu as tenu avec peu de sommeil. Demain, offre-toi une vraie nuit.", "Même ton café est impressionné.", "Fatigue d'un jour, fierté pour longtemps."], "morning": ["Pas besoin d'avoir envie. Il suffit de commencer.", "Une journée réussie, c'est juste une suite de petits choix réussis.", "Le premier rep de la journée, c'est te lever. Déjà fait.", "Aujourd'hui, fais au moins une chose dont ton toi de ce soir sera fier.", "Le café est prêt, le plan aussi. Il ne manque que toi.", "Vise propre, pas parfait.", "Aujourd'hui compte. Pas plus que les autres jours, mais pas moins non plus.", "Ta perception crée ta réalité : décide ce matin que ce sera une bonne journée.", "Debout, légende. Le canapé t'attendra, lui.", "Un verre d'eau maintenant. Ton cerveau te dira merci dans dix minutes."], "comeback": ["Un jour raté ne fait pas une semaine ratée. On repart.", "Ne rate jamais deux fois de suite. C'est la seule règle.", "Hier, c'est hier. Aujourd'hui, c'est une page blanche.", "Les champions tombent aussi. Ils se relèvent juste plus vite.", "Pas de culpabilité, pas de rattrapage. Juste le plan d'aujourd'hui.", "Le retour est toujours plus fort que la chute.", "Ta flemme a gagné une manche. Le match, c'est toi qui le gagnes."]};
   const pickPh = (k, seed) => { const L = PH[k] || PH.win; return L[((seed % L.length) + L.length) % L.length]; };
+  // Séance faite = séance guidée, foot, cardio, ou bouton « C'est fait »
+  const didTrain = d => !!d && ((d.workouts || []).length > 0 || !!d.football || !!(d.cardio && B.num(d.cardio.minutes)) || !!(d.checks && d.checks.sport === true));
   // Humeur du jour : fatigue (nuit courte), série longue, retour après un jour raté
   const dayMood = (st, date) => { const { core, days } = st, y = B.addDays(date, -1), yd = days[y];
     const dur = B.sleepDur(days[date] && days[date].sleep); if (dur != null && dur < 390) return "tired";
-    const Ty = B.DAY_TYPES[B.dayType(y, core)] || {}; const worked = yd && ((yd.workouts || []).length > 0 || !!yd.football);
-    if (Ty.kind === "muscu" && !worked) return "comeback"; if (yd && !(yd.food || []).some(x => x.validated)) return "comeback";
+    const Ty = B.DAY_TYPES[B.dayType(y, core)] || {};
+    if (yd && Ty.kind === "muscu" && !didTrain(yd)) return "comeback";
     if (B.streakInfo(days, date).n >= 7) return "streak"; return null; };
   function morningTip(st, date) {
     const { core, days } = st, y = B.addDays(date, -1), yd = days[y], g = core.goals || {};
     const T = B.DAY_TYPES[B.dayType(date, core)] || {}, Ty = B.DAY_TYPES[B.dayType(y, core)] || {};
     const today = T.kind === "muscu" ? "Aujourd'hui : " + (T.long || T.label) + ". Mange ton repas 1 h 30 à 2 h avant la séance." : T.kind === "rest" || /repos/i.test(T.label || "") ? "Jour de repos : marche 30 minutes, c'est aujourd'hui que tes muscles se construisent." : "Aujourd'hui, suis ton plan repas : un appui sur « Mangé » à chaque repas suffit.";
     if (!yd) return today;
-    const cy = B.consumed(yd), logged = (yd.food || []).some(x => x.validated), worked = (yd.workouts || []).length > 0 || !!yd.football;
+    const cy = B.consumed(yd), logged = (yd.food || []).some(x => x.validated), worked = didTrain(yd);
     const dur = B.sleepDur(days[date] && days[date].sleep);
     if (dur != null && dur < 390) return "Nuit courte (" + Math.floor(dur / 60) + " h " + String(dur % 60).padStart(2, "0") + ") : garde 3 répétitions en réserve aujourd'hui et couche-toi 30 min plus tôt ce soir.";
     if (Ty.kind === "muscu" && !worked) return "Hier, la séance est passée à la trappe. Pas grave : aujourd'hui on repart, sans chercher à tout rattraper.";
@@ -451,6 +453,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     if (worked) return "Belle séance hier 👊 " + today;
     return today;
   }
+  window.BPTip = { morningTip, dayMood: (st, d) => dayMood(st, d) };
   function CoachSms({ who, text, kind, extra, onClose }) {
     const [typing, setTyping] = useState(true);
     useEffect(() => { const a = setTimeout(() => setTyping(false), 1100), b = setTimeout(onClose, extra ? 14000 : 11000); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
@@ -466,7 +469,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const day = days[date] || B.emptyDay(date);
     const g = core.goals, c = B.consumed(day);
     const type = B.dayType(date, core), T = B.DAY_TYPES[type];
-    const sched = core.schedule[type] || {};
+    const sched = B.schedFor(core, type);
     const name = (core.profile && core.profile.name) || "";
     const menu = (core.menuPlan || [])[B.menuIndex(date)] || [];
     const [sheet, setSheet] = useState(null); // { mid, slot } | { alts, mid, slot }
