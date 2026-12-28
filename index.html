@@ -766,10 +766,11 @@ html[data-skin] .rt-ring line.on{filter:drop-shadow(0 0 3px var(--hi))}
 #splash b{font-size:52px;letter-spacing:.08em}
 #splash span{font:400 21px "Bebas Neue",sans-serif!important;letter-spacing:.2em!important}
 
-/* Slogan gravé dans le noir, sans plaque */
-#splash span{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;filter:none!important;box-shadow:none!important;padding:0 20px!important;margin-top:8px;
-  color:#A6AEBA!important;text-shadow:0 -1px 0 rgba(0,0,0,.95),0 1px 0 rgba(255,255,255,.38)!important;font:500 14px Georgia,"Times New Roman",serif!important;letter-spacing:.3em!important;text-transform:uppercase}
-.brand span,.brand-m span{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;filter:none!important;color:#A3AAB6!important;text-shadow:0 1px 0 rgba(255,255,255,.18),0 -1px 0 rgba(0,0,0,.9)!important;font-family:Georgia,"Times New Roman",serif!important;font-weight:600!important}
+/* Slogan gravé, couleur argent du logo, sans fond */
+#splash span,.brand span,.brand-m span{background:linear-gradient(180deg,#F4F6FA 0%,#C9D0DA 40%,#8E97A6 55%,#E6EAF0 75%,#AEB6C3 100%)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;text-shadow:none!important;box-shadow:none!important;
+  filter:drop-shadow(0 -1px 0 rgba(0,0,0,.95)) drop-shadow(0 1px 0 rgba(255,255,255,.22))!important;font-family:Georgia,"Times New Roman",serif!important;text-transform:uppercase}
+#splash span{padding:0 12px!important;margin-top:8px;font-size:12.5px!important;font-weight:600!important;letter-spacing:.24em!important;white-space:nowrap}
+.brand span,.brand-m span{font-weight:600!important}
 </style>
 </head>
 <body>
