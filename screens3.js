@@ -196,7 +196,8 @@
 
   // ---------- Progression ----------
   const FIELDS = [["weight", "Poids", "kg", 40, 200], ["fat", "Masse grasse", "%", 3, 60], ["muscle", "Masse musculaire", "kg", 10, 80], ["water", "Eau corporelle", "%", 30, 75], ["waist", "Tour de taille", "cm", 50, 160], ["chest", "Tour de poitrine", "cm", 60, 160], ["arm", "Tour de bras", "cm", 20, 60], ["thigh", "Tour de cuisse", "cm", 30, 90], ["hips", "Tour de hanches", "cm", 60, 160]];
-  const resize = file => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => { const img = new Image(); img.onload = () => { const k = Math.min(1, 720 / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.8)); }; img.onerror = rej; img.src = fr.result; }; fr.readAsDataURL(file); });
+  // Même lecture robuste que les photos de repas (HEIC, rotation…), puis en data URL
+  const resize = async file => { const b = await window.SC5.shrink(file, 720, 0.8); if (b === file && file.size > 1.5e6) throw new Error("Photo trop lourde pour ce téléphone : envoie une capture d'écran de la photo."); return await new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = () => rej(new Error("Ton téléphone n'a pas pu ouvrir cette photo (format HEIC ?). Choisis « Le plus compatible » dans les réglages de l'appareil photo, ou envoie une capture d'écran.")); fr.onload = () => res(fr.result); fr.readAsDataURL(b); }); };
   const photoSrc = ref => !ref ? null : ref.startsWith("asset:") ? "/_blob/" + ref.slice(6) : S.photos[ref] || null;
 
   function ProgressDetail({ st, date, sub, setSub }) {
@@ -689,9 +690,11 @@
       <h2 class="np-h">Paramètres</h2>
       <${Fold} t="Mon style"><p class="muted small">Choisis ton style : toute l'appli change tout de suite.</p><${StylePick} st=${st}/><//>
       <${Fold} t="Mes horaires"><p class="muted small">Servent à placer ta journée sur l'accueil.</p>
-        ${(() => { const any = Object.values(core.schedule)[0] || {}; const setAll = (k, v) => S.setCore(c => { Object.keys(c.schedule).forEach(t => { if (k !== "training" || (B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu")) c.schedule[t] = Object.assign({}, c.schedule[t], { [k]: v }); }); });
-          const tr = (Object.entries(core.schedule).find(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu") || [, {}])[1];
-          return html`<div class="picks"><${window.UI.TimeWheel} id="set-wake" label="Lever" value=${any.wake || ""} onChange=${v => setAll("wake", v)}/><${window.UI.TimeWheel} id="set-bed" label="Coucher" value=${any.bed || ""} onChange=${v => setAll("bed", v)}/><${window.UI.TimeWheel} id="set-tr" label="Séance" value=${tr.training || ""} onChange=${v => setAll("training", v)}/></div>`; })()}<//>
+        ${(() => { const any = B.schedFor(core, (B.myDayTypes(core).types.find(t => B.DAY_TYPES[t].kind === "muscu")) || "push"); const setAll = (k, v) => S.setCore(c => { c.schedule = Object.assign({}, c.schedule || {}); const all = Object.keys(c.schedule).concat(B.myDayTypes(c).types).concat(Object.values(c.weekSet || {})).filter((t, i, a) => B.DAY_TYPES[t] && a.indexOf(t) === i); all.forEach(t => { if (k !== "training" || (B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu")) c.schedule[t] = Object.assign({}, c.schedule[t], { [k]: v }); }); });
+          const tr = any;
+          return html`<div class="picks"><${window.UI.TimeWheel} id="set-wake" label="Lever" value=${any.wake || ""} onChange=${v => setAll("wake", v)}/><${window.UI.TimeWheel} id="set-bed" label="Coucher" dflt="23:00" value=${any.bed || ""} onChange=${v => setAll("bed", v)}/><${window.UI.TimeWheel} id="set-tr" label="Séance" value=${tr.training || ""} onChange=${v => setAll("training", v)}/></div>`; })()}<//>
+      <${Fold} t="Ce que je n'aime pas"><p class="muted small">Touche les fruits et légumes que tu ne manges pas. Tes menus et ta liste de courses les remplacent par un autre de la même famille.</p>
+        <${window.UI.FoodDislikes} value=${core.profile.dislikedFoods} onChange=${v => S.setCore(c => { c.profile = Object.assign({}, c.profile, { dislikedFoods: v }); })}/><//>
       <${Fold} t="Ma semaine">
           ${(() => { const base = d => (core.plan && core.plan.week ? core.plan.week[d] : null) || ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" })[d];
             const ws = core.weekSet || {}, cur = d => ws[d] || base(d);
@@ -705,7 +708,8 @@
               <div class="picks">${[1, 2, 3, 4, 5, 6, 0].map(d => html`<${window.UI.WheelPick} key=${d} label=${B.WD[d].charAt(0).toUpperCase() + B.WD[d].slice(1)} value=${cur(d)} opts=${opts} onPick=${t => set(d, t)}/>`)}</div>
               ${Object.keys(ws).length ? html`<button class="link small" onClick=${() => S.setCore(c => { delete c.weekSet; })}>Remettre ma semaine d'origine</button>` : null}</div>`; })()}
         <//>
-      <${Fold} t="Séance"><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/><//>
+      <${Fold} t="Séance"><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/>
+          <${Check} on=${s.beep} onClick=${() => setS("beep", !s.beep)} label="Signal sonore à la fin du repos"/><//>
       <div class="grid g2">
         <${Fold} t="Sauvegarde de mes données">
           <ul class="list">
@@ -788,8 +792,6 @@
             <li>Les applications web hébergées dans Claude ne peuvent pas fonctionner hors ligne (pas de service worker dans le cadre sécurisé).</li>
           </ol>
           <p class="muted small">Pour une version 100 % autonome : télécharge les fichiers de l'app (index.html et tous les fichiers .js) et dépose-les sur un hébergeur statique (GitHub Pages, Netlify). La sauvegarde utilisera alors le stockage local du navigateur ; transfère tes données avec Export/Import JSON.</p>
-          <h4>Divers</h4>
-          <${Check} on=${s.beep} onClick=${() => setS("beep", !s.beep)} label="Signal sonore à la fin du repos"/>
         <//>
       </div>
       ${confirm ? html`<${Confirm} title=${confirm.title} text=${confirm.text} typed=${confirm.typed} danger=${confirm.danger} onOk=${confirm.ok} onClose=${() => setConfirm(null)}/>` : null}

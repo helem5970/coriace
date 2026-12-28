@@ -465,8 +465,10 @@
   const PLAN_ITEMS = [["wake", "Réveil"], ["breakfast", "Petit-déjeuner"], ["lunch", "Déjeuner"], ["snack", "Collation"], ["pre", "Pré-workout (facultatif)"], ["training", "Musculation / cardio"], ["foot", "Football"], ["dinner", "Dîner"], ["creatine", "Créatine (facultatif)"], ["bed", "Coucher"]];
   function Planning({ st, date }) {
     const { core } = st;
-    const type = B.dayType(date, core); const s = core.schedule[type] || {};
-    const set = (k, v) => S.setCore(c => { c.schedule[type] = Object.assign({}, c.schedule[type], { [k]: v }); });
+    // Heures affichées : les tiennes, sinon calculées depuis ton lever, ta séance et ton coucher
+    const type = B.dayType(date, core), mt = B.mealTimes(core, type);
+    const s = Object.assign({ breakfast: B.fromMin(mt.pdj), lunch: B.fromMin(mt.dej), snack: B.fromMin(mt.col), dinner: B.fromMin(mt.din), wake: B.fromMin(mt.wake), bed: B.fromMin(mt.bed) }, B.schedFor(core, type));
+    const set = (k, v) => S.setCore(c => { c.schedule = Object.assign({}, c.schedule); c.schedule[type] = Object.assign({}, c.schedule[type], { [k]: v }); });
     const tips = [];
     const tr = B.toMin(s.training), ft = B.toMin(s.foot), fe = B.toMin(s.footEnd), bed = B.toMin(s.bed);
     if (ft != null) {

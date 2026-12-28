@@ -66,7 +66,7 @@
       ${r.workout.on ? html`<${Pick} label="Heure si aucune n'est notée" value=${r.workout.time} opts=${["07:00", "12:00", "18:00", "20:00"].map(t => [t, t])} onPick=${v => setR("workout", { time: v })}/>
         <${Pick} label="Me prévenir" value=${+r.workout.before} opts=${[[15, "15 min avant"], [30, "30 min avant"], [60, "1 h avant"], [120, "2 h avant"]]} onPick=${v => setR("workout", { before: v })}/>` : null}
       <${Check} on=${r.water.on} onClick=${() => setR("water", { on: !r.water.on })} label="Boire de l'eau" sub=${r.water.every ? waterTimes(core, r).length + " rappels par jour" : "3 rappels par jour"}/>
-      ${r.water.on ? html`<${Pick} label="Fréquence" value=${r.water.every || 0} opts=${[[1, "Toutes les heures"], [2, "Toutes les 2 h"], [3, "Toutes les 3 h"], [6, "Toutes les 6 h"], [12, "Toutes les 12 h"]]} onPick=${v => setR("water", { every: v })}/>` : null}
+      ${r.water.on ? html`<${Pick} label="Fréquence" value=${r.water.every || 0} opts=${[[0, "3 fois par jour"], [1, "Toutes les heures"], [2, "Toutes les 2 h"], [3, "Toutes les 3 h"], [6, "Toutes les 6 h"], [12, "Toutes les 12 h"]]} onPick=${v => setR("water", { every: v })}/>` : null}
       <${Check} on=${r.supp.on} onClick=${() => setR("supp", { on: !r.supp.on })} label="Créatine / compléments" sub="1 rappel par jour"/>
       ${r.supp.on ? html`<${Pick} label="Quand ?" value=${r.supp.time} opts=${[[add(wakeBed(core).wake, 15), "Au réveil"], ["12:30", "Le midi"], ["18:00", "Fin d'après-midi"], ["21:00", "Le soir"]]} onPick=${v => setR("supp", { time: v })}/>` : null}
       <${Check} on=${r.bed.on} onClick=${() => setR("bed", { on: !r.bed.on })} label="Préparer le coucher" sub=${(+r.bed.before || 30) + " min avant ton heure de coucher"}/>

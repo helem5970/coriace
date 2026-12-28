@@ -41,13 +41,22 @@
   let samplerP = null;
   const getSampler = () => samplerP || (samplerP = (window.claude && window.claude.use ? Promise.resolve(window.claude.use("sample")).catch(() => null) : Promise.resolve(null))
     .then(async s => { if (!s) return null; try { const l = await s.limits(); return l && l.images ? s : null; } catch (e) { return null; } }));
-  const shrink = (file, max, q) => new Promise((res, rej) => {
+  // Réduit la photo sur le téléphone. Plusieurs méthodes, car tous les téléphones ne lisent pas les mêmes formats (HEIC…)
+  const drawTo = (src, w, h, max, q) => new Promise((res, rej) => { const k = Math.min(1, max / Math.max(w, h)); const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); c.toBlob(b => b ? res(b) : rej(new Error("image")), "image/jpeg", q); });
+  const viaImg = (file, max, q) => new Promise((res, rej) => {
     const img = new Image(), u = URL.createObjectURL(file);
-    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(new Error("image")), "image/jpeg", q); };
+    img.onload = () => { URL.revokeObjectURL(u); drawTo(img, img.naturalWidth || img.width, img.naturalHeight || img.height, max, q).then(res, rej); };
     img.onerror = () => { URL.revokeObjectURL(u); rej(new Error("image")); };
     img.src = u;
   });
+  const shrink = async (file, max, q) => {
+    if (window.createImageBitmap) { try { const bm = await createImageBitmap(file, { imageOrientation: "from-image" }); try { return await drawTo(bm, bm.width, bm.height, max, q); } finally { bm.close && bm.close(); } } catch (e) { } }
+    try { return await viaImg(file, max, q); } catch (e) { }
+    // Dernier recours : la photo telle quelle si elle n'est pas trop lourde
+    if (file && /^image\/(jpeg|png|webp)/.test(file.type) && file.size < 4.5e6) return file;
+    throw new Error("image");
+  };
   const PROMPT = `Tu es diététicien. Regarde la ou les photos de ce repas et estime ce qu'il contient. S'il y a plusieurs photos, elles montrent le même repas (plusieurs assiettes, ou le même plat sous plusieurs angles) : additionne les aliments différents, mais ne compte jamais deux fois le même aliment vu sur deux photos.
 Réponds uniquement avec un objet JSON de cette forme :
 {"plat": "nom court du plat", "aliments": [{"nom": "aliment", "grammes": 150, "kcal": 200, "proteines": 20, "glucides": 10, "lipides": 8}], "confiance": "faible" | "moyenne" | "bonne", "remarque": "phrase courte"}
@@ -70,7 +79,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       const fs = Array.from(ev.target.files || []).slice(0, MAXP - imgs.length); ev.target.value = ""; if (!fs.length) return;
       try { const add = []; for (const f of fs) { const full = await shrink(f, 1024, 0.82), thumb = await shrink(f, 420, 0.75); add.push({ full, thumb, url: URL.createObjectURL(thumb) }); }
         setImgs(imgs.concat(add)); setErr(""); setRes(null); setSt("ready"); }
-      catch (e) { setErr("Impossible de lire cette photo. Essaie avec une autre."); setSt("error"); }
+      catch (e) { setErr("Ton téléphone n'a pas pu ouvrir cette photo (format HEIC ?). Dans Réglages › Appareil photo › Formats, choisis « Le plus compatible », ou fais une capture d'écran de la photo et envoie-la."); setSt(imgs.length ? "ready" : "pick"); }
     };
     const analyse = async () => {
       setSt("busy"); setErr("");
@@ -197,7 +206,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const morningTrain = T.kind !== "rest" && trainAt >= wakeM && trainAt - wakeM <= 4 * 60;
     // Séance du matin : le petit-déjeuner passe avant (au moins 30 min avant si possible)
     const pdjAt = sched.breakfast ? at(sched.breakfast, wakeM + 30) : morningTrain ? Math.max(wakeM, Math.min(wakeM + 30, trainAt - 30)) : wakeM + 30;
-    const mealAt = { pdj: pdjAt, col: at(sched.snack, 16 * 60 + 30), dej: at(sched.lunch, 12 * 60 + 30), din: at(sched.dinner, 20 * 60), col2: 21 * 60 + 30, perso: at(sched.snack, 16 * 60 + 30) };
+    const mealAt = B.mealTimes(core, type);
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
 
@@ -441,7 +450,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   function morningTip(st, date) {
     const { core, days } = st, y = B.addDays(date, -1), yd = days[y], g = core.goals || {};
     const T = B.DAY_TYPES[B.dayType(date, core)] || {}, Ty = B.DAY_TYPES[B.dayType(y, core)] || {};
-    const today = T.kind === "muscu" ? "Aujourd'hui : " + (T.long || T.label) + ". Mange ton repas 1 h 30 à 2 h avant la séance." : T.kind === "rest" || /repos/i.test(T.label || "") ? "Jour de repos : marche 30 minutes, c'est aujourd'hui que tes muscles se construisent." : "Aujourd'hui, suis ton plan repas : un appui sur « Mangé » à chaque repas suffit.";
+    const mt = B.mealTimes(core, B.dayType(date, core));
+    const today = T.kind === "muscu" ? (mt.morning ? "Séance " + (T.label || "") + " à " + B.fromMin(mt.train) + " : petit-déj léger vers " + B.fromMin(mt.pdj) + ", puis go." : "Aujourd'hui : " + (T.long || T.label) + ". Mange ton repas 1 h 30 à 2 h avant la séance.") : T.kind === "rest" || /repos/i.test(T.label || "") ? "Jour de repos : marche 30 minutes, c'est aujourd'hui que tes muscles se construisent." : "Aujourd'hui, suis ton plan repas : un appui sur « Mangé » à chaque repas suffit.";
     if (!yd) return today;
     const cy = B.consumed(yd), logged = (yd.food || []).some(x => x.validated), worked = didTrain(yd);
     const dur = B.sleepDur(days[date] && days[date].sleep);
@@ -480,7 +490,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const kcalOf = list => list.reduce((a, x) => a + B.logMacro(x).kcal, 0);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
     const at = (t, d) => { const m = B.toMin(t); return m != null ? m : d; };
-    const mealAt = { pdj: at(sched.breakfast, at(sched.wake, 420) + 30), dej: at(sched.lunch, 750), col: at(sched.snack, 990), din: at(sched.dinner, 1200), col2: 1290 };
+    const mealAt = B.mealTimes(core, type);
     const logMeal = (mid, forSlot) => S.setDay(date, d => {
       const m = B.getMeal(mid, core), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
       m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); });
@@ -526,15 +536,24 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
     // Le petit mot du coach : une phrase, selon ta journée (rien d'inventé : calculé sur ce que tu as noté)
     const TIPS = ["Une assiette simple : moitié légumes, un quart féculents, un quart protéines.", "Un verre d'eau avant chaque repas : facile, et ça cale.", "Envie de grignoter ? Attends 10 minutes avec un verre d'eau. Souvent, ça passe.",
-      "Le sommeil fait partie de l'entraînement : vise 7 à 9 h.", "Tu n'as pas besoin d'être parfait, juste régulier.", "Prépare ton déjeuner de demain ce soir : moins de tentations.", "Monte les escaliers aujourd'hui : chaque pas compte."];
+      "Le sommeil fait partie de l'entraînement : vise 7 à 9 h.", "Tu n'as pas besoin d'être parfait, juste régulier.", "Mange lentement : ton corps met 20 minutes à sentir qu'il est calé.", "Monte les escaliers aujourd'hui : chaque pas compte."];
     const doy = Math.floor((B.parse(date) - new Date(B.parse(date).getFullYear(), 0, 0)) / 864e5);
     const protLeft = Math.round((g.p || 0) - c.p), waterGoal = g.water || 2500;
     const sportRow = rows.find(r => r.k === "sport");
-    const tip = !isTodayFn(date) ? null : doneN === rows.length && rows.length ? "Journée bouclée. Demain, on remet ça 🔥"
-      : nowM < 600 && !rows.some(r => r.done) ? "Commence fort : ton petit-déj est prêt, un appui sur « Mangé » suffit."
-      : sportRow && !sportRow.done && sportRow.t - nowM > 0 && sportRow.t - nowM <= 120 ? "Séance dans moins de 2 h : prépare ton sac et bois un grand verre d'eau."
-      : nowM >= 960 && protLeft >= 40 ? "Il te manque " + protLeft + " g de protéines : un skyr ou 2 œufs ce soir et c'est bon."
+    // Journée déjà lancée : quelque chose de fait, ou plus de 3 h après le lever
+    const started = rows.some(r => r.done && r.k !== "nuit") || nowM > mealAt.wake + 180;
+    // Selon où tu en es : pas commencé, en route, en retard sur un repas, ou fini
+    const lateAll = rows.filter(r => !r.done && r.k !== "nuit" && r.k !== "pesee" && r.t <= nowM).sort((x, y) => y.t - x.t);
+    const lateRow = lateAll.find(r => ["pdj", "dej", "din", "sport", "foot"].includes(r.k)) || lateAll[0];
+    const firstTodo = rows.filter(r => !r.done && r.k !== "nuit").sort((x, y) => x.t - y.t)[0];
+    const nextRow = rows.filter(r => !r.done && r.t > nowM).sort((x, y) => x.t - y.t)[0];
+    const tip = !isTodayFn(date) ? null : doneN === rows.length && rows.length ? "Journée bouclée. Bravo 🔥"
+      : !rows.some(r => r.done && r.k !== "nuit") && nowM < mealAt.wake + 180 ? "On démarre : " + (firstTodo || rows[0]).title.toLowerCase() + " d'abord. Un appui suffit."
+      : sportRow && !sportRow.done && sportRow.t - nowM > 0 && sportRow.t - nowM <= 120 ? "Séance dans moins de 2 h : sac prêt et un grand verre d'eau."
+      : lateRow ? lateRow.title + " pas encore noté" + (lateRow.k === "sport" ? "e" : "") + ". " + (lateRow.k === "sport" ? "Même 20 min, ça compte." : "Tu l'as mangé ? Touche « Mangé ».")
+      : nowM >= 960 && protLeft >= 40 ? "Il te manque " + protLeft + " g de protéines : un skyr ou 2 œufs et c'est bon."
       : nowM >= 900 && water < waterGoal / 2 ? "Seulement " + String(Math.round(water / 100) / 10).replace(".", ",") + " L d'eau : un grand verre maintenant."
+      : doneN > 0 && nextRow ? doneN + "/" + rows.length + " déjà fait 👊 Prochain : " + nextRow.title.toLowerCase() + " vers " + B.fromMin(nextRow.t) + "."
       : TIPS[doy % TIPS.length];
     const Row = r => html`<div key=${r.k} class=${"td-row" + (r.done ? " ok" : "")}>
         <button class="td-ck" aria-label=${r.done ? r.title + " : fait" + (r.onUndo ? ", toucher pour annuler" : "") : r.title + " : marquer comme fait"} onClick=${() => r.done ? r.onUndo && r.onUndo() : r.onAct()}>${r.done ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
@@ -570,7 +589,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       let seen = {}; try { seen = JSON.parse(localStorage.getItem(smsKey("seen")) || "{}"); } catch (e) {}
       const mark = k => { seen[k] = date; try { localStorage.setItem(smsKey("seen"), JSON.stringify(seen)); } catch (e) {} };
       if (allDoneDay && seen.quote !== date) { mark("quote"); const t = setTimeout(() => setSms({ kind: "quote", text: (() => { const m = dayMood(st, date), seed = doy * 7 + streak; const k = m === "tired" ? "tired" : m === "streak" && seed % 2 ? "streak" : ["win", "fun", "win"][seed % 3]; return seed % 5 === 4 ? QUOTES[seed % QUOTES.length] : pickPh(k, seed); })() }), 1600); return () => clearTimeout(t); }
-      if (!allDoneDay && seen.tip !== date) { mark("tip"); const t = setTimeout(() => setSms({ kind: "tip", text: morningTip(st, date), extra: pickPh(dayMood(st, date) === "tired" ? "tired" : dayMood(st, date) === "comeback" ? "comeback" : "morning", doy) }), 1900); return () => clearTimeout(t); }
+      if (!allDoneDay && seen.tip !== date) { mark("tip"); const t = setTimeout(() => setSms({ kind: "tip", text: (started ? tip : morningTip(st, date)), extra: started ? null : pickPh(dayMood(st, date) === "tired" ? "tired" : dayMood(st, date) === "comeback" ? "comeback" : "morning", doy) }), 1900); return () => clearTimeout(t); }
     }, [date, !!allDoneDay]);
     return html`<section class="today">
       ${sms ? html`<${CoachSms} who=${B.coachName(core)} text=${sms.text} kind=${sms.kind} extra=${sms.extra} onClose=${() => setSms(null)}/>` : null}
@@ -628,13 +647,18 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       const ex = T.kind === "muscu" ? B.exFor(type).map(e => e.name + " " + e.sets + "×" + e.rmin + "-" + e.rmax).join(", ") : "";
       const c = B.consumed(day);
       const last = Object.keys(st.days).filter(k => k <= date).sort().slice(-7).flatMap(k => (st.days[k].workouts || []).map(w => k + " " + B.DAY_TYPES[w.type].label + " " + w.setsDone + " séries")).join(" ; ");
-      return ["Profil : " + [p.sex, p.age && p.age + " ans", p.height && p.height + " cm", p.level, p.equip, (p.injuries || []).length ? "blessures : " + p.injuries.join(", ") : "", B.kneeCare(core) ? "genou fragile" : "", p.diet, p.dislikes ? "n'aime pas : " + p.dislikes : ""].filter(Boolean).join(", "),
+      return ["Profil : " + [p.sex, p.age && p.age + " ans", p.height && p.height + " cm", p.level, p.equip, (p.injuries || []).length ? "blessures : " + p.injuries.join(", ") : "", B.kneeCare(core) ? "genou fragile" : "", p.diet, p.dislikes ? "n'aime pas : " + p.dislikes : "", (p.dislikedFoods || []).length ? "ne mange pas : " + p.dislikedFoods.map(id => (B.FOODS[id] || {}).name || id).join(", ") : ""].filter(Boolean).join(", "),
         "Objectifs (validés par l'utilisateur, ne jamais les changer) : " + [g.kcal && g.kcal + " kcal", g.protein && g.protein + " g protéines", g.water && g.water + " ml d'eau"].filter(Boolean).join(", "),
         "Aujourd'hui (" + B.fmtLong(date) + ") : " + T.long + (ex ? " — " + ex : ""),
         "Mangé aujourd'hui : " + Math.round(c.kcal) + " kcal, " + Math.round(c.p) + " g protéines" + ((day.food || []).length ? " (" + day.food.filter(x => x.validated).map(x => x.name).slice(0, 8).join(", ") + ")" : ""),
+        "Heure actuelle : " + B.fromMin(new Date().getHours() * 60 + new Date().getMinutes()) + (date === B.today() ? "" : " (on parle d'un autre jour)"),
+        (() => { const mt = B.mealTimes(core, type), sc = B.schedFor(core, type), K = { pdj: "petit-déj", dej: "déjeuner", col: "collation", din: "dîner" };
+          const eat = k => (day.food || []).some(x => x.validated && x.meal === k);
+          return "Journée prévue : lever " + B.fromMin(mt.wake) + (mt.train != null ? ", séance " + B.fromMin(mt.train) : "") + ", " + Object.keys(K).map(k => K[k] + " " + B.fromMin(mt[k]) + (eat(k) ? " (fait)" : " (pas encore)")).join(", ") + ", coucher " + B.fromMin(mt.bed)
+            + ". Séance du jour " + ((day.workouts || []).length || (day.checks && day.checks.sport) ? "faite" : "pas encore faite") + "."; })(),
         "Séances des 7 derniers jours : " + (last || "aucune notée")].join("\n");
     };
-    const RULES = "Tu es " + B.coachName(st.core) + ", le coach de l'appli Coriace. Si on te demande ton nom, c'est " + B.coachName(st.core) + ". Réponds en français, tutoiement, court et concret (5 lignes max sauf si on demande plus). " +
+    const RULES = "Tu es " + B.coachName(st.core) + ", le coach de l'appli Coriace. Si on te demande ton nom, c'est " + B.coachName(st.core) + ". Réponds en français, tutoiement, comme un SMS de pote : 2 ou 3 phrases courtes maximum (40 mots), simples, sans jargon, sans liste, sans titres, sans astérisques ni mise en forme. Une seule idée et une action concrète. Plus long seulement si on te le demande. " +
       "Base-toi sur le contexte ci-dessous. Ne modifie jamais les objectifs : si un changement semble utile, propose-le et dis que c'est à l'utilisateur de le valider dans l'appli. " +
       "N'invente pas de charges ni de chiffres que tu n'as pas : dis comment les trouver. Pour une douleur, une blessure ou un doute médical, conseille la prudence et un professionnel de santé. " +
       "Pour l'appli : séance improvisée sur l'écran Séance, « Machine prise ? Remplacer cet exo » pendant la séance, « + En-cas » sur l'accueil, bilan dans Progression › Semaine.\n\nContexte :\n";
@@ -655,7 +679,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <div class="coach-h"><b>${B.coachName(st.core)}<small> · ton coach</small></b><button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
         <div class="coach-l">${!msgs.length ? html`<p class="muted small">Pose ta question : nutrition, séance, récup, utilisation de l'appli. Ta question et un résumé de ta journée (profil, menu, séances) sont envoyés à Claude pour répondre. Aucune photo n'est envoyée.</p>
           <div class="s-extra">${IDEAS.map(t => html`<button key=${t} class="btn ghost wide" onClick=${() => send(t)}>${t}</button>`)}</div>` : null}
-          ${msgs.map((m, i) => html`<div key=${i} class=${"coach-m " + m.role}>${m.content || "…"}</div>`)}
+          ${msgs.map((m, i) => html`<div key=${i} class=${"coach-m " + m.role}>${(m.content || "…").replace(/\*\*|__|^#+\s*|^[-*•]\s+/gm, "")}</div>`)}
           ${busy && msgs[msgs.length - 1].role === "user" ? html`<div class="coach-m assistant">…</div>` : null}
           ${err ? html`<p class="err small">${err}</p>` : null}<div ref=${end}></div></div>
         <form class="coach-f" onSubmit=${e => { e.preventDefault(); send(); }}><input value=${q} onInput=${e => setQ(e.target.value)} placeholder="Ta question…" aria-label="Ta question"/><button class="btn" disabled=${busy || !q.trim()}>Envoyer</button></form>

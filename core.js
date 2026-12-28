@@ -79,7 +79,21 @@
   const scaleItems = (items, k) => items.map(([id, g]) => { if (!k || k === 1) return [id, g]; const f = FOODS[id]; let v = g * k;
     if (f && f.unit) v = Math.max(1, Math.round(v / f.unit[0])) * f.unit[0]; else v = Math.max(5, Math.round(v / 5) * 5); return [id, v]; });
   const mealMacro = (mid, core) => { const m = getMeal(mid, core); return m ? itemsMacro(m.items, core) : sumM([]); };
-  const getMeal = (mid, core) => MEALS[mid] ? (core && core.menuScale && core.menuScale !== 1 ? Object.assign({}, MEALS[mid], { items: scaleItems(MEALS[mid].items, core.menuScale) }) : MEALS[mid]) : (core && core.recipes[mid] && Object.assign({ kind: "perso", prep: null, steps: [], alt: "" }, core.recipes[mid]));
+  // Fruits et légumes que la personne n'aime pas : remplacés dans ses menus par un autre de la même famille
+  const DIS_FRUITS = ["pomme", "banane", "kiwi", "orange", "rouges", "dattes", "avocat", "citron"], DIS_VEG = ["brocoli", "hverts", "carotte", "poivron", "concombre", "tomate", "epinards", "oignon"];
+  const DROP = { oignon: 1, citron: 1 };
+  const disOf = core => (core && core.profile && core.profile.dislikedFoods) || [];
+  const subFor = (id, dis) => { if (id === "avocat") return dis.includes("amandes") ? null : "amandes"; if (DROP[id]) return null;
+    const L = DIS_FRUITS.includes(id) ? DIS_FRUITS.filter(x => !DROP[x] && x !== "avocat") : DIS_VEG.filter(x => !DROP[x]); return L.find(x => x !== id && !dis.includes(x) && FOODS[x]) || null; };
+  const swapMeal = (m, core) => { const dis = disOf(core); if (!m || !dis.length || !m.items || !m.items.some(([id]) => dis.includes(id))) return m;
+    const sw = []; let name = m.name; const items = [];
+    m.items.forEach(([id, g]) => { if (!dis.includes(id)) { items.push([id, g]); return; } const to = subFor(id, dis); sw.push([id, to]);
+      if (!to) return; const f1 = FOODS[id], f2 = FOODS[to]; const g2 = DIS_FRUITS.includes(id) || id === "avocat" ? Math.round(g * f1.kcal / f2.kcal / 5) * 5 || g : g;
+      const ex = items.find(x => x[0] === to); if (ex) ex[1] += g2; else items.push([to, g2]);
+      const n1 = f1.name.replace(/\s*\(.*\)|\s+surgelés/g, "").toLowerCase(), n2 = f2.name.replace(/\s*\(.*\)|\s+surgelés/g, "").toLowerCase(); name = name.replace(new RegExp(n1, "i"), n2); });
+    return Object.assign({}, m, { items, name, swapped: sw }); };
+  const getMeal = (mid, core) => swapMeal(getMeal0(mid, core), core || curCore());
+  const getMeal0 = (mid, core) => MEALS[mid] ? (core && core.menuScale && core.menuScale !== 1 ? Object.assign({}, MEALS[mid], { items: scaleItems(MEALS[mid].items, core.menuScale) }) : MEALS[mid]) : (core && core.recipes[mid] && Object.assign({ kind: "perso", prep: null, steps: [], alt: "" }, core.recipes[mid]));
   const logMacro = item => macroOf(item.per100, item.grams);
   const consumed = day => sumM((day && day.food || []).filter(i => i.validated).map(logMacro));
 
@@ -365,6 +379,18 @@
       if (o) { s.training = o.training; if (!s.trainingEnd && o.trainingEnd) s.trainingEnd = o.trainingEnd; } else if (a && a.trainStart) { s.training = a.trainStart; if (a.trainEnd) s.trainingEnd = a.trainEnd; } }
     ["wake", "bed", "breakfast", "lunch", "snack", "dinner"].forEach(k => { if (!s[k]) { const o = Object.keys(sc).map(x => sc[x]).find(x => x && x[k]); if (o) s[k] = o[k]; } });
     return s; };
+  // Heures des repas calculées depuis TES horaires (lever, séance, coucher), sauf si tu as fixé une heure toi-même
+  const mealTimes = (core, type) => { const sc = schedFor(core, type), T = DAY_TYPES[type] || {}; const m = t => toMin(t);
+    const W = m(sc.wake) != null ? m(sc.wake) : 420, Bd = m(sc.bed) != null ? m(sc.bed) : 1380;
+    const tr = T.kind === "foot" ? m(sc.foot) : T.kind === "rest" ? null : m(sc.training);
+    const te = tr == null ? null : (m(T.kind === "foot" ? sc.footEnd : sc.trainingEnd) || tr + 75);
+    const morning = tr != null && tr - W <= 240;
+    const pdj = m(sc.breakfast) != null ? m(sc.breakfast) : morning ? Math.max(W, Math.min(W + 30, tr - 45)) : W + 30;
+    const dej = m(sc.lunch) != null ? m(sc.lunch) : Math.max(690, Math.min(810, pdj + 270));
+    let din = m(sc.dinner) != null ? m(sc.dinner) : Math.max(1110, Math.min(1260, Bd - 180));
+    if (m(sc.dinner) == null && tr != null && !morning && te > din - 30) din = te + 45;
+    let col = m(sc.snack) != null ? m(sc.snack) : tr != null && !morning && tr > dej + 120 ? tr - 75 : Math.round((dej + din) / 2 / 5) * 5;
+    return { wake: W, bed: Bd, train: tr, trainEnd: te, morning, pdj, dej, col, din, col2: Math.min(Bd - 45, din + 120), perso: col }; };
   const myDayTypes = core => { core = core || curCore(); const base = d => (core.plan && core.plan.week ? core.plan.week[d] : null) || TYPE_BY_WD[d];
     const types = []; [1, 2, 3, 4, 5, 6, 0].forEach(d => { const t = base(d); if (t && !types.includes(t)) types.push(t); });
     const kinds = types.map(t => DAY_TYPES[t] && DAY_TYPES[t].kind);
@@ -381,7 +407,7 @@
   const coachName = core => { const L = coachList(core); return core && L.includes(core.coach) ? core.coach : L[0]; };
   const coachPick = core => { const L = coachList(core); return L[Math.floor(Math.random() * L.length)]; };
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
-  window.BP = { schedFor, myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
+  window.BP = { mealTimes, DIS_FRUITS, DIS_VEG, schedFor, myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
     pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,

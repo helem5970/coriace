@@ -18,7 +18,7 @@
   const blank = () => ({ name: "", consent: false, sex: "", age: null, height: null, weight: null, waist: null, fat: null,
     goal: "", nutriOnly: false, targetWeight: null, start: P.nextMonday(), level: "", days: [], sessionMin: 60, equip: "",
     parq: [], injuries: [], injuryNote: "", job: "", sport: "", sportName: "", sportDays: [],
-    diet: "halal", budget: "", store: "", allergies: [], dislikes: "", mealsPerDay: 4, build: "", bed: "23:00", wake: "07:00", trainStart: "", trainEnd: "" });
+    diet: "halal", budget: "", store: "", allergies: [], dislikes: "", dislikedFoods: [], mealsPerDay: 4, build: "", bed: "23:00", wake: "07:00", trainStart: "", trainEnd: "" });
 
   const fromCore = core => { const p = core.profile || {}; const b = blank(); const o = Object.assign(b, p.answers || {}); if (!p.answers) { o.sex = p.sex || ""; o.age = p.age || null; o.height = p.height || null; } o.consent = false; return o; };
 
@@ -131,7 +131,9 @@
       { k: "diet", t: "Ton alimentation", btn: "Continuer", need: () => null,
         body: () => html`<${Big} small value=${a.diet} onPick=${v => set("diet", v)} items=${[["halal", "🌙", "Halal"], ["sanporc", "🚫", "Sans porc"], ["aucun", "🍖", "De tout"], ["vege", "🥦", "Végétarien"]]}/>
           <h5>Allergies ou aliments à éviter ?</h5><${Chips} items=${ALL} value=${a.allergies} onChange=${v => set("allergies", v)}/>
-          <${TextField} id="ob-dis" label="Ce que tu n'aimes pas (facultatif)" value=${a.dislikes} onChange=${v => set("dislikes", v)}/>` },
+          <h5>Les fruits et légumes que tu n'aimes pas</h5><p class="muted small">Touche ceux que tu ne manges pas : tes menus les remplacent.</p>
+          <${window.UI.FoodDislikes} value=${a.dislikedFoods} onChange=${v => set("dislikedFoods", v)}/>
+          <${TextField} id="ob-dis" label="Autre chose que tu n'aimes pas (facultatif)" value=${a.dislikes} onChange=${v => set("dislikes", v)}/>` },
       { k: "budget", t: "Tes courses", btn: "Voir mon programme", need: () => null,
         body: () => html`<h5>Budget par semaine (pour 1 personne)</h5>
           <${Seg} value=${a.budget} onChange=${v => set("budget", v)} options=${[["b30", "< 30 €"], ["b50", "30–50 €"], ["b80", "50–80 €"], ["b80p", "80 € +"]]}/>
@@ -157,7 +159,7 @@
       const today = B.today();
       S.setCore(c => {
         c.profile = Object.assign({}, c.profile, { onboarded: true, name: a.name.trim(), sex: a.sex, age: a.age, height: a.height, weight: a.weight, start: a.start,
-          goal: a.goal, level: a.level, equip: a.equip, injuries: a.injuries, sport: a.sport, diet: a.diet, budget: a.budget, store: a.store, allergies: a.allergies, answers: Object.assign({}, a, { consent: true }), answeredAt: today });
+          goal: a.goal, level: a.level, equip: a.equip, injuries: a.injuries, sport: a.sport, diet: a.diet, budget: a.budget, store: a.store, allergies: a.allergies, dislikedFoods: a.dislikedFoods || [], dislikes: a.dislikes || "", answers: Object.assign({}, a, { consent: true }), answeredAt: today });
         if (!(legacy && keep)) { c.plan = prog; c.express = {}; c.typeOverride = {}; }
         c.goals = Object.assign({}, c.goals, g);
         c.goalsHistory = (c.goalsHistory || []).concat([{ date: today, goals: g, note: "Objectifs proposés par le questionnaire et validés" + (edit ? " (modifiés)" : "") }]);

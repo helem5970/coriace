@@ -176,9 +176,9 @@
   }
   // Heure à la molette : heures + minutes (par 5)
   const HH = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0")), MM = Array.from({ length: 12 }, (_, m) => String(m * 5).padStart(2, "0"));
-  function TimeWheel({ label, value, onChange, id }) {
+  function TimeWheel({ label, value, onChange, id, dflt }) {
     const [open, setOpen] = React.useState(false);
-    const m = /^(\d{1,2}):(\d{2})/.exec(value || ""), h = m ? +m[1] : 7, mi = m ? Math.round(+m[2] / 5) % 12 : 0;
+    const m = /^(\d{1,2}):(\d{2})/.exec(value || dflt || ""), h = m ? +m[1] : 7, mi = m ? Math.round(+m[2] / 5) % 12 : 0;
     return html`<button type="button" id=${id} class="pick time" onClick=${() => setOpen(true)}><span>${label}</span><b class="pick-v">${value || "—"}<${Icon} n="right" s=${16}/></b></button>
       ${open ? html`<${WheelSheet} title=${label} cols=${[{ items: HH, index: h }, { items: MM, index: mi }]} onClose=${() => setOpen(false)} onDone=${([a, b]) => { setOpen(false); onChange(HH[a] + ":" + MM[b]); }} extra=${value ? { label: "Effacer", onClick: () => { setOpen(false); onChange(""); } } : null}/>` : null}`;
   }
@@ -188,5 +188,14 @@
     const [o, setO] = React.useState(false);
     return html`<div class=${"card fold" + (cls ? " " + cls : "") + (o ? " open" : "")}><button type="button" class="fold-h" aria-expanded=${o} onClick=${() => setO(!o)}><h4>${t}</h4><${Icon} n="right" s=${18}/></button><div class="fold-b">${children}</div></div>`;
   }
-  window.UI = { Fold, WheelPick, TimeWheel, WheelSheet, html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note, useWidth };
+
+  // Fruits et légumes que je n'aime pas : on touche pour cocher, rien à écrire
+  const FEMO = { pomme: "🍎", banane: "🍌", kiwi: "🥝", orange: "🍊", rouges: "🍓", dattes: "🌴", avocat: "🥑", citron: "🍋", brocoli: "🥦", hverts: "🫛", carotte: "🥕", poivron: "🫑", concombre: "🥒", tomate: "🍅", epinards: "🥬", oignon: "🧅" };
+  function FoodDislikes({ value, onChange }) {
+    const B = window.BP, v = value || [], F = window.BP_DATA.FOODS;
+    const tog = id => onChange(v.includes(id) ? v.filter(x => x !== id) : v.concat([id]));
+    const row = (t, L) => html`<div class="fd-g"><small>${t}</small><div class="pick-r">${L.filter(id => F[id]).map(id => html`<button type="button" key=${id} class=${"ob-chip fd" + (v.includes(id) ? " on" : "")} aria-pressed=${v.includes(id)} onClick=${() => tog(id)}>${FEMO[id] || ""} ${F[id].name.replace(/\s*\(.*\)|\s+surgelés/g, "")}</button>`)}</div></div>`;
+    return html`<div class="fd-w">${row("Fruits", B.DIS_FRUITS)}${row("Légumes", B.DIS_VEG)}</div>`;
+  }
+  window.UI = { FoodDislikes, Fold, WheelPick, TimeWheel, WheelSheet, html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note, useWidth };
 })();
