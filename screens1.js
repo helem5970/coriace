@@ -403,8 +403,8 @@
     const painMax = pains.reduce((m, p) => Math.max(m, p.knee || 0), 0);
     const rising = pains.length >= 2 && (pains[pains.length - 1].knee || 0) > (pains[pains.length - 2].knee || 0);
     const setRow = (i, k, v) => upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); r[i] = Object.assign({}, r[i], { [k]: v }); x.ex[e.id] = r; });
-    const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done; r[i] = Object.assign({}, r[i], { done: !was }); x.ex[e.id] = r; if (!was) { const st0 = r[i], best = B.bestOf(h.flatMap(hh => hh.sets)), v = B.e1rm(B.num(st0.w), B.num(st0.reps)), prevBest = Math.max(best.v, ...((x.prs || []).filter(q => q.ex === e.id).map(q => q.v)));
-        if (h.length && v > 0 && v > prevBest + 0.01) { x.pr = { ex: e.id, name: e.name, w: B.num(st0.w), reps: B.num(st0.reps), v, before: best.s ? B.r1(B.num(best.s.w)) + " kg × " + best.s.reps : "" }; x.prs = (x.prs || []).concat([{ ex: e.id, v }]); } else x.pr = null;
+    const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done, pv = prevRow(i); r[i] = Object.assign({}, r[i], { done: !was }); if (!was && pv) { if ((r[i].w == null || r[i].w === "") && pv.w != null && pv.w !== "" && e.unit !== "sec") r[i].w = pv.w; if ((r[i].reps == null || r[i].reps === "") && pv.reps != null) r[i].reps = pv.reps; } x.ex[e.id] = r; if (!was) { const st0 = r[i], best = B.bestOf(h.flatMap(hh => hh.sets)), v = B.e1rm(B.num(st0.w), B.num(st0.reps)), prevBest = Math.max(best.v, ...((x.prs || []).filter(q => q.ex === e.id).map(q => q.v)));
+        if (h.length && v > 0 && v > prevBest + 0.01) { x.pr = { ex: e.id, name: e.name, w: B.num(st0.w), reps: B.num(st0.reps), v, before: best.s ? B.r1(B.num(best.s.w)) + " kg × " + best.s.reps : "", bw: best.s ? B.num(best.s.w) : null, br: best.s ? B.num(best.s.reps) : null }; try { navigator.vibrate && navigator.vibrate([60, 40, 120]); } catch (er) {} x.prs = (x.prs || []).concat([{ ex: e.id, v }]); } else x.pr = null;
         const last = r.filter(z => z.done).length >= n && x.idx < list.length - 1; const rest = last ? Math.max(e.rest, 120) : e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; x.restNext = last; } }); };
     const prevRow = i => (last && last.sets[i]) || (last && last.sets[last.sets.length - 1]) || null;
     const nextE = list[a.idx + 1];
@@ -440,20 +440,24 @@
         </div>` : html`<p class="muted">Première fois sur cet exercice : note la charge utilisée, l'app s'en souviendra la prochaine fois.</p><p class="muted">${sug.text}</p>`}
       <div class="sets">
         <div class=${"set-h" + (core.settings.rir ? "" : " norir")}><span>Série</span><span>${e.unit === "sec" ? "—" : "Charge (kg)"}</span><span>${e.unit === "sec" ? "Secondes" : "Rép."}</span>${core.settings.rir ? html`<span>RIR</span>` : null}<span></span></div>
-        ${rows.map((r, i) => { const p = prevRow(i); return html`<div key=${i} class=${"set" + (r.done ? " done" : "") + (core.settings.rir ? "" : " norir")}>
-          <span>${i + 1}${p ? html`<small class="set-prev">${p.w != null && p.w !== "" ? B.r1(p.w) + "×" : ""}${p.reps}</small>` : null}</span>
+        ${rows.map((r, i) => { const p = prevRow(i), cur = rows.findIndex(z => !z.done), isCur = i === cur;
+          const bump = (k, d) => { const base = r[k] != null && r[k] !== "" ? B.num(r[k]) : k === "w" ? (p && p.w != null && p.w !== "" ? B.num(p.w) : 0) : (p ? B.num(p.reps) : e.rmin); setRow(i, k, String(Math.max(0, Math.round((base + d) * 100) / 100))); };
+          return html`<${React.Fragment} key=${i}><div class=${"set" + (r.done ? " done" : "") + (isCur ? " cur" : cur >= 0 && i > cur ? " next" : "") + (core.settings.rir ? "" : " norir")}>
+          <span>${r.done ? html`<${Icon} n="check" s=${16} w=${3}/>` : i + 1}</span>
           ${e.unit === "sec" ? html`<span class="muted">PDC</span>` : html`<input inputmode="decimal" aria-label=${"Charge série " + (i + 1)} value=${r.w == null ? "" : r.w} placeholder=${p && p.w != null && p.w !== "" ? String(p.w) : "kg"} onInput=${ev => setRow(i, "w", ev.target.value.replace(",", "."))}/>`}
           <input inputmode="numeric" aria-label=${"Répétitions série " + (i + 1)} value=${r.reps == null ? "" : r.reps} placeholder=${p ? String(p.reps) : String(e.rmax)} onInput=${ev => setRow(i, "reps", ev.target.value)}/>
           ${core.settings.rir ? html`<select aria-label=${"RIR série " + (i + 1)} value=${r.rir == null ? "" : r.rir} onChange=${ev => setRow(i, "rir", ev.target.value)}><option value="">–</option>${[0, 1, 2, 3, 4].map(v => html`<option key=${v} value=${v}>${v}</option>`)}</select>` : null}
           <button class=${"setok" + (r.done ? " on" : "")} aria-label=${"Valider la série " + (i + 1)} onClick=${() => toggle(i)}><${Icon} n="check" s=${18} w=${3}/></button>
-        </div>`; })}
+        </div>
+        ${isCur ? html`<div class="set-step">${e.unit === "sec" ? html`<span></span>` : html`<div><button aria-label="Moins 2,5 kg" onClick=${() => bump("w", -2.5)}>−2,5</button><small>kg</small><button aria-label="Plus 2,5 kg" onClick=${() => bump("w", 2.5)}>+2,5</button></div>`}
+          <div><button aria-label=${e.unit === "sec" ? "Moins 5 secondes" : "Une répétition de moins"} onClick=${() => bump("reps", e.unit === "sec" ? -5 : -1)}>−${e.unit === "sec" ? 5 : 1}</button><small>${e.unit === "sec" ? "s" : "rép."}</small><button aria-label=${e.unit === "sec" ? "Plus 5 secondes" : "Une répétition de plus"} onClick=${() => bump("reps", e.unit === "sec" ? 5 : 1)}>+${e.unit === "sec" ? 5 : 1}</button></div></div>` : null}<//>`; })}
       </div>
     ${a.restEnd ? (() => { const tot = a.restTotal || 60, frac = Math.max(0, Math.min(1, restLeft / tot)), N = 60, lit = Math.ceil(frac * N);
         const close = () => upd(x => { x.restEnd = null; x.pr = null; if (x.restNext) { x.idx++; x.restNext = false; } });
         const nd = (a.ex[e.id] || []).filter(z => z.done).length, ne = a.restNext ? nextE : e, np = a.restNext ? null : prevRow(nd);
         return html`<div class=${"rest-ov" + (restLeft === 0 ? " go" : "")} role="dialog" aria-label="Temps de repos">
         ${a.pr ? html`<div class="rt-pr"><div class="td-conf" aria-hidden="true">${["🏆", "🔥", "💪", "✨", "🎉", "⭐"].map((em, k) => html`<i key=${k} style=${{ "--k": k }}>${em}</i>`)}</div>
-          <b>🏆 Record !</b><span>${a.pr.name} : ${B.r1(a.pr.w)} kg × ${a.pr.reps}</span>${a.pr.before ? html`<small>Avant : ${a.pr.before}</small>` : null}</div>` : null}
+          <b>🏆 Nouveau record</b>${(() => { const dw = a.pr.bw != null ? Math.round((a.pr.w - a.pr.bw) * 10) / 10 : 0, dr = a.pr.br != null ? a.pr.reps - a.pr.br : 0; const t = dw > 0 ? "+" + B.r1(dw) + " kg" : dr > 0 ? "+" + dr + " rép." : null; return t ? html`<em class="rt-up">${t}</em>` : null; })()}<span>${a.pr.name}</span><span class="rt-now">${B.r1(a.pr.w)} kg × ${a.pr.reps}</span>${a.pr.before ? html`<small>La dernière fois : ${a.pr.before}</small>` : null}</div>` : null}
         <p class="kick">${a.restNext ? "Repos avant le prochain exercice" : "Repos · série " + (nd + 1) + " / " + n + " ensuite"}</p>
         <div class="rt-ring"><svg viewBox="0 0 200 200">${Array.from({ length: N }, (_, k) => { const ang = k / N * 2 * Math.PI - Math.PI / 2, r1 = 84, r2 = k % 5 === 0 ? 98 : 94;
             return html`<line key=${k} x1=${100 + r1 * Math.cos(ang)} y1=${100 + r1 * Math.sin(ang)} x2=${100 + r2 * Math.cos(ang)} y2=${100 + r2 * Math.sin(ang)} class=${k < lit ? "on" : ""}/>`; })}</svg>

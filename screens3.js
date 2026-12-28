@@ -171,7 +171,7 @@
 
   // ---------- Compléments ultra simples : ta liste, une case par jour ----------
   const SUPP_PRESETS = ["Créatine", "Whey", "Vitamine D", "Oméga-3", "Magnésium", "Multivitamines", "Pré-workout"];
-  function Supplements({ st, date }) {
+  function Supplements({ st, date, embedded }) {
     const { core, days } = st;
     const [detail, setDetail] = useState(false);
     const [other, setOther] = useState("");
@@ -184,7 +184,7 @@
     const del = id => S.setCore(c => { c.suppList = (c.suppList || []).filter(x => x.id !== id); });
     const n = list.filter(x => taken(x.id)).length;
     return html`<div class="screen np">
-      <h2 class="np-h">Tes compléments</h2>
+      ${embedded ? null : html`<h2 class="np-h">Tes compléments</h2>`}
       <p class="muted np-sub">Aucun n'est obligatoire. Coche ce que tu as pris aujourd'hui${list.length ? " · " + n + "/" + list.length : ""}.</p>
       ${list.map(x => html`<div key=${x.id} class=${"td-row" + (taken(x.id) ? " ok" : "")}>
         <button class="td-ck" aria-label=${x.name + (taken(x.id) ? " : pris" : " : marquer comme pris")} onClick=${() => toggle(x.id)}>${taken(x.id) ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
@@ -712,7 +712,7 @@
               <div class="picks">${[1, 2, 3, 4, 5, 6, 0].map(d => html`<${window.UI.WheelPick} key=${d} label=${B.WD[d].charAt(0).toUpperCase() + B.WD[d].slice(1)} value=${cur(d)} opts=${opts} onPick=${t => set(d, t)}/>`)}</div>
               ${Object.keys(ws).length ? html`<button class="link small" onClick=${() => S.setCore(c => { delete c.weekSet; })}>Remettre ma semaine d'origine</button>` : null}</div>`; })()}
         <//>
-      <${Fold} t="Mes compléments"><${Supplements} st=${st} date=${B.today()}/><//>
+      <${Fold} t="Mes compléments"><${Supplements} st=${st} date=${B.today()} embedded=${true}/><//>
       <${Fold} t="Séance"><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/>
           <${Check} on=${s.beep} onClick=${() => setS("beep", !s.beep)} label="Signal sonore à la fin du repos"/><//>
       <div class="grid g2">
