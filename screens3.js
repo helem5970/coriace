@@ -291,16 +291,16 @@
   }
 
   // ---------- Mon style : 5 fonds en dégradé ----------
-  const SKINS = [["ocean", "Océan", ["#04102A", "#0A2A6B", "#2C6BD6"], "#9FD0FF"], ["nuit", "Nuit", ["#050506", "#16181F", "#3A3F4C"], "#D6DAE3"],
-    ["foret", "Forêt", ["#02130D", "#0A3D2B", "#1E9A64"], "#A7F3D0"], ["aurore", "Aurore", ["#17051A", "#5A1350", "#E0508A"], "#FFC2DA"], ["braise", "Braise", ["#140619", "#4D1468", "#F26B3A"], "#FFD0A8"]];
+  const SKINS = [["nuit", "Noir", ["#050506", "#16181F", "#3A3F4C"], "#D6DAE3"], ["ocean", "Océan", ["#04102A", "#0A2A6B", "#2C6BD6"], "#9FD0FF"],
+    ["foret", "Forêt", ["#02130D", "#0A3D2B", "#1E9A64"], "#A7F3D0"], ["aurore", "Aurore", ["#17051A", "#5A1350", "#E0508A"], "#FFC2DA"]];
   function Style({ st }) {
-    const cur = (st.core.settings && st.core.settings.skin) || "ocean";
+    const cur0 = (st.core.settings && st.core.settings.skin) || "nuit", cur = SKINS.some(x => x[0] === cur0) ? cur0 : "nuit";
     return html`<div class="screen np">
       <h2 class="np-h">Mon style</h2><p class="muted np-sub">Choisis ton fond. Ça change toute l'appli, tout de suite.</p>
       <div class="sk-grid">${SKINS.map(([k, l, g, a]) => html`<button key=${k} class=${"sk" + (cur === k ? " on" : "")} aria-pressed=${cur === k} onClick=${() => S.setCore(c => { c.settings.skin = k; })}
           style=${{ background: "linear-gradient(170deg," + g[0] + " 0%," + g[1] + " 58%," + g[2] + " 100%)" }}>
         <span class="sk-btn" style=${{ background: "linear-gradient(120deg,#fff," + a + ")", color: g[0] }}>Go</span><span class="sk-ring" style=${{ borderColor: a }}></span>
-        <b>${l}</b>${cur === k ? html`<i>✓</i>` : null}</button>`)}</div>
+        <b>${l}</b>${k === "nuit" ? html`<small class="sk-def">Par défaut</small>` : null}${cur === k ? html`<i>✓</i>` : null}</button>`)}</div>
     </div>`;
   }
 

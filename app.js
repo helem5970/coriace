@@ -55,7 +55,7 @@
   function App() {
     useStore();
     const st = S.st, status = S.status;
-    const skin = (st.core.settings && st.core.settings.skin) || "ocean";
+    const skin0 = (st.core.settings && st.core.settings.skin) || "nuit", skin = ["nuit", "ocean", "foret", "aurore"].includes(skin0) ? skin0 : "nuit";
     useEffect(() => { document.documentElement.dataset.skin = skin; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = (window.SC3.SKINS.find(x => x[0] === skin) || window.SC3.SKINS[0])[2][0]; }, [skin]);
     const [tab, setTab] = useState(readHash());
     const [subs, setSubs] = useState({});
