@@ -32,7 +32,7 @@
 
   const Gauge = ({ v, max, label, unit }) => {
     const p = max > 0 ? Math.min(100, v / max * 100) : 0;
-    return html`<div class="sg"><div class="sg-h"><span>${label}</span><b>${fr(v)}<small> / ${fr(max)} ${unit}</small></b></div><div class="sg-t"><i style=${{ width: p + "%" }}></i></div></div>`;
+    return html`<div class=${"sg" + (max > 0 && v > max * 1.02 && unit === "kcal" ? " over" : "")}><div class="sg-h"><span>${label}</span><b>${fr(v)}<small> / ${fr(max)} ${unit}</small></b></div><div class="sg-t"><i style=${{ width: p + "%" }}></i></div></div>`;
   };
   // Ce que j'ai vraiment mangé (photo, plat scanné, aliments) : visible quand on rouvre le repas
   const PhotoBig = ({ id }) => { const r = window.BPMedia.useMedia(id); return r && r.url ? html`<div class="s-ph"><img class="s-photo" src=${r.url} alt="Photo de ton plat"/></div>` : null; };
@@ -568,7 +568,19 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const lateRow = lateAll.find(r => ["pdj", "dej", "din", "sport", "foot"].includes(r.k)) || lateAll[0];
     const firstTodo = rows.filter(r => !r.done && r.k !== "nuit").sort((x, y) => x.t - y.t)[0];
     const nextRow = rows.filter(r => !r.done && r.t > nowM).sort((x, y) => x.t - y.t)[0];
-    const tip = !isTodayFn(date) ? null : doneN === rows.length && rows.length ? "Journée bouclée. Bravo 🔥"
+    // Avis du coach sur les calories de la journée : jamais culpabilisant, adapté à l'objectif
+    const kv = (() => { const goalK = (core.profile && core.profile.goal) || "perte", gain = ["prise", "perf"].includes(goalK), tgt = g.kcal || 0, eat = c.kcal || 0, d = Math.round(eat - tgt), r = tgt ? eat / tgt : 1;
+      const lvl = r > 1.15 ? "hi" : r > 1.05 ? "mid" : r > 1 ? "low" : r >= 0.8 ? "ok" : "under";
+      const ring = { low: "Juste au-dessus : rien de grave. Garde simplement un œil sur la suite de la journée.", mid: gain ? "Au-dessus de ton objectif : pour prendre du muscle, ça reste correct." : "Un peu au-dessus aujourd'hui. Si tu as encore faim : légumes, soupe ou une protéine maigre.", hi: gain ? "Bien au-dessus : ça arrive. Reste sur des repas simples pour la suite." : "Grosse journée : ça arrive à tout le monde. Pour la suite : de l'eau, des légumes, et on reprend le plan demain." }[lvl] || "";
+      const night = lvl === "ok" ? "Pile dans ton objectif aujourd'hui (" + fr(eat) + " / " + fr(tgt) + " kcal) 👌 C'est exactement comme ça que les résultats arrivent."
+        : lvl === "low" ? "Quasiment pile : +" + fr(d) + " kcal, c'est dans la marge. Bonne journée."
+        : lvl === "mid" ? (gain ? "+" + fr(d) + " kcal au-dessus : pour ta prise de muscle, ça ne pose aucun problème." : "+" + fr(d) + " kcal au-dessus aujourd'hui. Rien de grave : sur une semaine, ça se lisse. Demain, on suit simplement le plan.")
+        : lvl === "hi" ? (gain ? "+" + fr(d) + " kcal au-dessus : ça arrive. Demain, retour à ton plan, sans rien changer d'autre." : "+" + fr(d) + " kcal au-dessus aujourd'hui. Une journée ne défait pas tes progrès. Surtout, ne compense pas en sautant un repas demain : reprends ton plan normalement, bois bien et dors bien.")
+        : eat > 0 ? (gain ? "Il te manque " + fr(-d) + " kcal pour progresser : un en-cas avant de dormir (skyr, amandes, banane)." : "Seulement " + fr(eat) + " kcal aujourd'hui. Trop peu manger fait perdre du muscle et donne faim demain : un en-cas protéiné ce soir si tu as faim.") : "";
+      const dinDone = (day.food || []).some(x => x.validated && (x.meal === "din" || x.meal === "col2"));
+      return { lvl, ring, night: lvl === "under" && !dinDone ? "" : night }; })();
+    const evening = isTodayFn(date) ? nowM >= 20 * 60 + 30 : true;
+    const tip = !isTodayFn(date) ? null : evening && kv.night && c.kcal > 0 ? (doneN === rows.length && rows.length ? "Journée bouclée 🔥 " : "") + kv.night : doneN === rows.length && rows.length ? "Journée bouclée. Bravo 🔥"
       : !rows.some(r => r.done && r.k !== "nuit") && nowM < mealAt.wake + 180 ? "On démarre : " + (firstTodo || rows[0]).title.toLowerCase() + " d'abord. Un appui suffit."
       : sportRow && !sportRow.done && sportRow.t - nowM > 0 && sportRow.t - nowM <= 120 ? "Séance dans moins de 2 h : sac prêt et un grand verre d'eau."
       : lateRow ? lateRow.title + " pas encore noté" + (lateRow.k === "sport" ? "e" : "") + ". " + (lateRow.k === "sport" ? "Même 20 min, ça compte." : "Tu l'as mangé ? Touche « Mangé ».")
@@ -589,6 +601,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <small>${allDoneDay ? "Journée validée" : "Ta journée"}</small>
       <b>${allDoneDay ? "✅ Tout est fait" : doneN + "/" + rows.length + " fait"}</b>
       <div class="td-rc"><span><b>${fr(c.kcal)}</b>/${fr(g.kcal)} kcal</span><span><b>${fr(c.p)}</b>/${fr(g.p)} g prot.</span>${rows.some(r => r.k === "sport" || r.k === "foot") || trained ? html`<span><b>${trained ? "✓" : "—"}</b> ${T.kind === "muscu" ? "séance" : "sport"}</span>` : html`<span><b>😴</b> jour de repos</span>`}<span><b>🔥 ${streak}</b> jour${streak > 1 ? "s" : ""}</span></div>
+      ${!isTodayFn(date) && kv.night ? html`<p class=${"td-verdict v-" + kv.lvl}><b>${"Le mot " + B.coachOf(core)}</b>${kv.night}</p>` : null}
       ${allDoneDay ? html`<p>Demain on remet ça. Ta série passe à ${streak} jour${streak > 1 ? "s" : ""}.</p>` : html`<p>Il reste ${rows.filter(r => !r.done).map(r => r.title.toLowerCase()).join(", ")}. Même tard, ça compte.</p>`}
     </div>`;
     // Semaine suivante prête : le dimanche (et le lundi si pas encore vue)
@@ -619,7 +632,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       ${sk.jokers.includes(B.addDays(date, -1)) && isTodayFn(date) ? html`<p class="td-joker">🛡️ Hier, ton joker de la semaine a sauvé ta série. Le prochain jour raté avant lundi la remettra à zéro.</p>` : null}
       ${dare ? html`<div class="s-dare"><p>${dare}</p><div class="s-row"><a class="s-cta" href=${"https://wa.me/?text=" + encodeURIComponent(dare)} target="_blank" rel="noopener">WhatsApp</a>
         <button class="s-cta ghost" onClick=${() => { try { navigator.clipboard.writeText(dare); } catch (e) { } setDare(null); }}>Copier</button></div></div>` : null}
-      <div class="td-ring" style=${{ "--p": pct }}><div><b>${fr(Math.abs(left))}</b><span>${left >= 0 ? "kcal restantes" : "kcal en trop"}</span></div></div>
+      ${(() => { const ov = left < 0 ? -left : 0, r = g.kcal ? ov / g.kcal : 0, x = Math.min(100, r * 100), lvl = !ov ? "" : r > 0.15 ? " over hi" : r > 0.05 ? " over mid" : " over";
+        return html`<div class=${"td-ring" + lvl} style=${{ "--p": pct, "--x": Math.max(x, ov > 0 ? 2 : 0) }}><div><b>${ov ? "+" : ""}${fr(Math.abs(left))}</b><span>${left >= 0 ? "kcal restantes" : "kcal au-dessus"}</span></div></div>
+        ${ov >= 50 && !(isTodayFn(date) && nowM >= 20 * 60 + 30) ? html`<p class=${"td-over" + lvl}>${kv.ring}</p>` : null}`; })()}
       <div class="td-chips"><span>P ${fr(c.p)}/${fr(g.p)} g</span>
         <button onClick=${() => S.setDay(date, d => { d.water = (d.water || 0) + 250; })} aria-label="Ajouter un verre d'eau">💧 ${String(Math.round(water / 100) / 10).replace(".", ",")}/${String(Math.round((g.water || 2500) / 100) / 10).replace(".", ",")} L <b>+</b></button>
         <span>${doneN}/${rows.length} fait</span></div>
