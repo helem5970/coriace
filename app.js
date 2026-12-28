@@ -100,6 +100,7 @@
       </aside>
       <div class="main">
         <header class="top">
+          <button class="dots-b" aria-label="Menu" aria-expanded=${more} onClick=${() => setMore(!more)}><${Icon} n="more" s=${24} w=${3}/></button>
           <div class="brand-m"><b>CORIACE</b><span>TA PERCEPTION CRÉE TA RÉALITÉ</span></div>
           <div class="datebar">
             <button class="ib" aria-label="Jour précédent" onClick=${() => setDate(B.addDays(date, -1))}><${Icon} n="left"/></button>
@@ -116,11 +117,12 @@
           if (i !== 2) return b;
           const gt = B.dayType(B.today(), st.core), isM = B.DAY_TYPES[gt] && B.DAY_TYPES[gt].kind === "muscu";
           return [html`<button key="go" class="go" aria-label=${isM ? "Lancer ma séance" : "Séance improvisée"} onClick=${() => { setMore(false); if (isM) setWo({ type: gt, date: B.today() }); else go("training"); }}><i><${Icon} n="play" s=${26}/></i><span>Go</span></button>`, b]; })}
-        <button class=${!MAIN.includes(tab) ? "on" : ""} onClick=${() => setMore(!more)} aria-expanded=${more}><${Icon} n="grid"/><span>Plus</span></button>
       </nav>
-      ${more ? html`<div class="more-bg" onClick=${() => setMore(false)}><div class="more" onClick=${e => e.stopPropagation()}>
-        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar" && t[0] !== "style").map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i} s=${24}/><span>${l}</span></button>`)}
-      </div></div>` : null}
+      ${more ? html`<div class="drw-bg" onClick=${() => setMore(false)}><nav class="drw" aria-label="Menu" onClick=${e => e.stopPropagation()}
+          onTouchStart=${e => { window.__drx = e.touches[0].clientX; }} onTouchEnd=${e => { if (window.__drx != null && window.__drx - e.changedTouches[0].clientX > 60) setMore(false); window.__drx = null; }}>
+        <div class="drw-h"><b>CORIACE</b><button class="ib" aria-label="Fermer" onClick=${() => setMore(false)}><${Icon} n="x" s=${20}/></button></div>
+        ${TABS.filter(t => !MAIN.includes(t[0]) && t[0] !== "calendar" && t[0] !== "style").map(([k, l, i]) => html`<button key=${k} class=${"drw-i" + (tab === k ? " on" : "")} onClick=${() => go(k)}><${Icon} n=${i} s=${20}/><span>${l}</span></button>`)}
+      </nav></div>` : null}
       ${wo ? html`<${Workout} st=${st} date=${wo.date} type=${wo.type} onClose=${() => setWo(null)}/>` : null}
       ${welcome ? html`<${Welcome} mode=${welcome} setMode=${setWelcome}/>` : null}
       ${!wo ? html`<${window.SC5.Coach} st=${st} date=${date} home=${tab === "dashboard"}/>` : null}
