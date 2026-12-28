@@ -159,7 +159,7 @@
             <div class="grid g2 tight"><${TimeField} id="sl-sb" label="Couché à" value=${(ed || usual).bed} onChange=${v => setEd(Object.assign({}, ed || usual, { bed: v }))}/><${TimeField} id="sl-sw" label="Levé à" value=${(ed || usual).wake} onChange=${v => setEd(Object.assign({}, ed || usual, { wake: v }))}/></div>
             <button class="btn wide" onClick=${() => save(ed || usual)}><${Icon} n="check" s=${18} w=${3}/> C'est ça</button>`}
       </div>
-      ${adv.level !== "na" ? html`<p class="td-tip"><b>Le mot ${B.coachOf(core)}</b>${adv.text}</p>` : null}
+      ${adv.level !== "na" ? html`<p class="td-tip"><b>${"Le mot " + B.coachOf(core)}</b>${adv.text}</p>` : null}
       <div class="sl-card"><small>Ta semaine · moyenne ${avg != null ? B.hm(avg) : "—"} · objectif ${g.sleepMin}–${g.sleepMax} h</small>
         <div class="sl-bars">${week.map(x => html`<div key=${x.d}><i style=${{ height: x.v != null ? Math.min(100, x.v / 60 / 10 * 100) + "%" : "4%", background: x.v == null ? "rgba(255,255,255,.15)" : x.v < g.sleepMin * 60 ? "#FFB020" : "var(--grad)" }}></i><small data-wd=${x.d}>${B.fmtLong(x.d).split(" ")[0].slice(0, 1).toUpperCase()}</small></div>`)}</div></div>
       <button class="s-link" onClick=${() => setDetail(true)}>Plus de détails (réveils, fatigue, courbatures…)</button>
@@ -284,7 +284,7 @@
       ${sampler && nPh ? (ask ? html`<div class="bc-ask"><p><b>Envoyer tes ${nPh} photo${nPh > 1 ? "s" : ""} à Claude pour cette analyse ?</b> Elles servent seulement à cette réponse. Pas de chiffres inventés, pas d'avis sur ton potentiel, pas de diagnostic médical.</p>
           <div class="row gap"><button class="btn grow" onClick=${analyse}>Oui, analyser</button><button class="btn ghost" onClick=${() => setAsk(false)}>Non</button></div></div>`
         : html`<button class="btn ghost wide" disabled=${!!busy} onClick=${() => setAsk(true)}>${busy === "ai" ? "Claude regarde tes photos…" : "✨ Avis " + B.coachOf(core) + " sur mes photos"}</button>`) : null}
-      ${lastAi && lastAi.ai ? html`<div class="bc-ai"><small>Le mot ${B.coachOf(core)} · ${B.fmtShort(lastAi.ai.date)}${lastAi.ai.compare ? " (comparé au " + B.fmtShort(lastAi.ai.compare) + ")" : ""}</small><b>${lastAi.ai.resume}</b>
+      ${lastAi && lastAi.ai ? html`<div class="bc-ai"><small>${"Le mot " + B.coachOf(core)} · ${B.fmtShort(lastAi.ai.date)}${lastAi.ai.compare ? " (comparé au " + B.fmtShort(lastAi.ai.compare) + ")" : ""}</small><b>${lastAi.ai.resume}</b>
         <ul>${lastAi.ai.points.map((x, i) => html`<li key=${i}>${x}</li>`)}${lastAi.ai.posture ? html`<li>${lastAi.ai.posture}</li>` : null}</ul>${lastAi.ai.conseil ? html`<p><b>👉 </b>${lastAi.ai.conseil}</p>` : null}</div>` : null}
       ${err ? html`<p class="err">${err}</p>` : null}
     </div>`;

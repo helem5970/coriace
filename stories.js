@@ -530,7 +530,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <div class="td-chips"><span>P ${fr(c.p)}/${fr(g.p)} g</span>
         <button onClick=${() => S.setDay(date, d => { d.water = (d.water || 0) + 250; })} aria-label="Ajouter un verre d'eau">💧 ${String(Math.round(water / 100) / 10).replace(".", ",")}/${String(Math.round((g.water || 2500) / 100) / 10).replace(".", ",")} L <b>+</b></button>
         <span>${doneN}/${rows.length} fait</span></div>
-      ${tip ? html`<p class="td-tip"><b>Le mot ${B.coachOf(core)}</b>${tip}</p>` : null}
+      ${tip ? html`<p class="td-tip"><b>${"Le mot " + B.coachOf(core)}</b>${tip}</p>` : null}
 
       ${weighDay && !wToday ? html`<div class="td-row td-weigh"><div class="td-ck"></div><div class="td-t"><b>Pesée de la semaine</b><small>Le matin, à jeun</small></div>
         <input class="inp" inputmode="decimal" placeholder="kg" aria-label="Ton poids en kg" value=${kg} onInput=${e => setKg(e.target.value)}/><button class="td-act" onClick=${saveKg}>OK</button></div>` : null}

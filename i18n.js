@@ -1,9 +1,9 @@
 /* CORIACE — langues. Traduit l'interface affichée (le code reste en français).
    Les textes sans traduction restent en français. */
 (function () {
-  const LANGS = [["fr", "Français", "🇫🇷"], ["en", "English", "🇬🇧"], ["es", "Español", "🇪🇸"], ["de", "Deutsch", "🇩🇪"], ["pt", "Português", "🇵🇹"]];
-  const IDX = { en: 0, es: 1, de: 2, pt: 3 };
-  const EXTRA = { j: ["d", "d", "T", "d"] };
+  const LANGS = [["fr", "Français", "🇫🇷"], ["en", "English", "🇬🇧"], ["es", "Español", "🇪🇸"], ["de", "Deutsch", "🇩🇪"], ["pt", "Português", "🇵🇹"], ["ar", "العربية", "🇸🇦"]];
+  const IDX = { en: 0, es: 1, de: 2, pt: 3, ar: 4 };
+  const EXTRA = { j: ["d", "d", "T", "d", "ي"] };
   let lang = "fr";
   try { lang = localStorage.getItem("coriace_lang") || "fr"; } catch (e) {}
   if (!LANGS.some(l => l[0] === lang)) lang = "fr";
@@ -11,7 +11,7 @@
 
   const DAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-  const LOC = { en: "en-GB", es: "es-ES", de: "de-DE", pt: "pt-PT" };
+  const LOC = { en: "en-GB", es: "es-ES", de: "de-DE", pt: "pt-PT", ar: "ar-u-nu-latn" };
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   function fmtDate(d, m, y, wd, capFirst) {
     const dt = new Date(+y, m, +d, 12);
@@ -36,28 +36,30 @@
       (m, t) => fmtDate(m[2], MONTHS.indexOf(m[3].toLowerCase()), m[4] ? m[4].trim() : new Date().getFullYear(), true, /^[A-Z]/.test(m[1])) + (m[5] ? " — " + t(m[5]) : "")],
     [/^(\d{1,2}) (janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)( \d{4})?$/,
       m => fmtDate(m[1], MONTHS.indexOf(m[2]), m[3] ? m[3].trim() : 0, false)],
-    [/^J(-?\d+) · S(\d+)$/, m => ({ en: "D" + m[1] + " · W" + m[2], es: "D" + m[1] + " · S" + m[2], de: "T" + m[1] + " · W" + m[2], pt: "D" + m[1] + " · S" + m[2] })[lang]],
-    [/^J-(\d+)$/, m => ({ en: "D-", es: "D-", de: "T-", pt: "D-" })[lang] + m[1]],
-    [/^(\d+) séances? par semaine$/, m => ({ en: m[1] + (m[1] == 1 ? " session" : " sessions") + " a week", es: m[1] + (m[1] == 1 ? " sesión" : " sesiones") + " por semana", de: m[1] + (m[1] == 1 ? " Einheit" : " Einheiten") + " pro Woche", pt: m[1] + (m[1] == 1 ? " sessão" : " sessões") + " por semana" })[lang]],
-    [/^(\d+) séances?$/, m => ({ en: m[1] + (m[1] == 1 ? " session" : " sessions"), es: m[1] + (m[1] == 1 ? " sesión" : " sesiones"), de: m[1] + (m[1] == 1 ? " Einheit" : " Einheiten"), pt: m[1] + (m[1] == 1 ? " sessão" : " sessões") })[lang]],
-    [/^(.+) : marquer comme fait$/, (m, t) => t(m[1]) + ({ en: ": mark as done", es: ": marcar como hecho", de: ": als erledigt markieren", pt: ": marcar como feito" })[lang]],
-    [/^Séance (.+)$/, (m, t) => ({ en: "Session ", es: "Sesión ", de: "Einheit ", pt: "Sessão " })[lang] + t(m[1])],
-    [/^Musculation — (.+)$/, (m, t) => ({ en: "Strength — ", es: "Musculación — ", de: "Krafttraining — ", pt: "Musculação — " })[lang] + t(m[1])],
-    [/^(\d+) min$/, m => m[1] + " min"],
-    [/^(\d+) j$/, m => m[1] + ({ en: " d", es: " d", de: " T", pt: " d" })[lang]],
-    [/^(\d+) jours$/, m => m[1] + ({ en: " days", es: " días", de: " Tage", pt: " dias" })[lang]],
-    [/^Voir le prix de (.+) chez (.+)$/, (m, t) => ({ en: "See the price of " + t(m[1]) + " at ", es: "Ver el precio de " + t(m[1]) + " en ", de: "Preis von " + t(m[1]) + " bei ", pt: "Ver o preço de " + t(m[1]) + " no " })[lang] + m[2] + (lang === "de" ? " ansehen" : "")],
-    [/^Chez (.+)$/, m => ({ en: "At ", es: "En ", de: "Bei ", pt: "No " })[lang] + m[1]],
+    [/^J(-?\d+) · S(\d+)$/, m => ({ en: "D" + m[1] + " · W" + m[2], es: "D" + m[1] + " · S" + m[2], de: "T" + m[1] + " · W" + m[2], pt: "D" + m[1] + " · S" + m[2], ar: "ي" + m[1] + " · أ" + m[2] })[lang]],
+    [/^J-(\d+)$/, m => ({ en: "D-", es: "D-", de: "T-", pt: "D-", ar: "ي-" })[lang] + m[1]],
+    [/^(\d+) séances? par semaine$/, m => ({ en: m[1] + (m[1] == 1 ? " session" : " sessions") + " a week", es: m[1] + (m[1] == 1 ? " sesión" : " sesiones") + " por semana", de: m[1] + (m[1] == 1 ? " Einheit" : " Einheiten") + " pro Woche", pt: m[1] + (m[1] == 1 ? " sessão" : " sessões") + " por semana", ar: m[1] + (m[1] == 1 ? " حصة" : " حصص") + " في الأسبوع" })[lang]],
+    [/^(\d+) séances?$/, m => ({ en: m[1] + (m[1] == 1 ? " session" : " sessions"), es: m[1] + (m[1] == 1 ? " sesión" : " sesiones"), de: m[1] + (m[1] == 1 ? " Einheit" : " Einheiten"), pt: m[1] + (m[1] == 1 ? " sessão" : " sessões"), ar: m[1] + (m[1] == 1 ? " حصة" : " حصص") })[lang]],
+    [/^(.+) : marquer comme fait$/, (m, t) => t(m[1]) + ({ en: ": mark as done", es: ": marcar como hecho", de: ": als erledigt markieren", pt: ": marcar como feito", ar: ": تحديد كمنجز" })[lang]],
+    [/^Séance (.+)$/, (m, t) => ({ en: "Session ", es: "Sesión ", de: "Einheit ", pt: "Sessão ", ar: "حصة " })[lang] + t(m[1])],
+    [/^Musculation — (.+)$/, (m, t) => ({ en: "Strength — ", es: "Musculación — ", de: "Krafttraining — ", pt: "Musculação — ", ar: "كمال الأجسام — " })[lang] + t(m[1])],
+    [/^(\d+) min$/, m => m[1] + (lang === "ar" ? " د" : " min")],
+    [/^(\d+) j$/, m => m[1] + ({ en: " d", es: " d", de: " T", pt: " d", ar: " ي" })[lang]],
+    [/^(\d+) jours$/, m => m[1] + ({ en: " days", es: " días", de: " Tage", pt: " dias", ar: " أيام" })[lang]],
+    [/^Voir le prix de (.+) chez (.+)$/, (m, t) => ({ en: "See the price of " + t(m[1]) + " at ", es: "Ver el precio de " + t(m[1]) + " en ", de: "Preis von " + t(m[1]) + " bei ", pt: "Ver o preço de " + t(m[1]) + " no ", ar: "عرض سعر " + t(m[1]) + " في " })[lang] + m[2] + (lang === "de" ? " ansehen" : "")],
+    [/^Chez (.+)$/, m => ({ en: "At ", es: "En ", de: "Bei ", pt: "No ", ar: "في " })[lang] + m[1]],
     [/^(\d[\d,.]*) (.+)$/, (m, t) => { const r = t(m[2]); return r === m[2] ? null : m[1] + " " + r; }],
     [/^(lun|mar|mer|jeu|ven|sam|dim) (.+)$/, (m, t) => t(m[1]) + " " + t(m[2])],
-    [/^(\d+) jours actifs avant « (.+) »$/, (m, t) => m[1] + ({ en: " active days to “", es: " días activos para «", de: " aktive Tage bis „", pt: " dias ativos até «" })[lang] + t(m[2]) + ({ en: "”", es: "»", de: "“", pt: "»" })[lang]],
+    [/^(\d+) jours actifs avant « (.+) »$/, (m, t) => m[1] + ({ en: " active days to “", es: " días activos para «", de: " aktive Tage bis „", pt: " dias ativos até «", ar: " أيام نشيطة قبل «" })[lang] + t(m[2]) + ({ en: "”", es: "»", de: "“", pt: "»", ar: "»" })[lang]],
     [/^(\d\d:\d\d(?::\d\d)?) (\(.+\))$/, (m, t) => m[1] + " " + t(m[2])],
-    [/^Le mot (?:d'|de )(\S+)$/, m => ({ en: m[1] + "'s tip", es: "El consejo de " + m[1], de: m[1] + "s Tipp", pt: (fem(m[1]) ? "A dica da " : "A dica do ") + m[1] })[lang]],
-    [/^✨ Avis (?:d'|de )(\S+) sur mes photos$/, m => "✨ " + ({ en: m[1] + "'s take on my photos", es: "La opinión de " + m[1] + " sobre mis fotos", de: m[1] + "s Meinung zu meinen Fotos", pt: "A opinião " + (fem(m[1]) ? "da " : "do ") + m[1] + " sobre as minhas fotos" })[lang]],
-    [/^Poser une question à (\S+)$/, m => ({ en: "Ask " + m[1] + " a question", es: "Hacer una pregunta a " + m[1], de: m[1] + " eine Frage stellen", pt: "Fazer uma pergunta " + (fem(m[1]) ? "à " : "ao ") + m[1] })[lang]],
-    [/^(.+), voici$/, (m) => m[1] + ({ en: ", here is", es: ", aquí tienes", de: ", hier ist", pt: ", aqui está" })[lang]],
+    [/^Le mot (?:d'|de )(\S+)$/, m => ({ en: m[1] + "'s tip", es: "El consejo de " + m[1], de: m[1] + "s Tipp", pt: (fem(m[1]) ? "A dica da " : "A dica do ") + m[1], ar: "كلمة " + an(m[1]) })[lang]],
+    [/^✨ Avis (?:d'|de )(\S+) sur mes photos$/, m => "✨ " + ({ en: m[1] + "'s take on my photos", es: "La opinión de " + m[1] + " sobre mis fotos", de: m[1] + "s Meinung zu meinen Fotos", pt: "A opinião " + (fem(m[1]) ? "da " : "do ") + m[1] + " sobre as minhas fotos", ar: "رأي " + an(m[1]) + " في صوري" })[lang]],
+    [/^Poser une question à (\S+)$/, m => ({ en: "Ask " + m[1] + " a question", es: "Hacer una pregunta a " + m[1], de: m[1] + " eine Frage stellen", pt: "Fazer uma pergunta " + (fem(m[1]) ? "à " : "ao ") + m[1], ar: "اطرح سؤالًا على " + an(m[1]) })[lang]],
+    [/^(.+), voici$/, (m) => m[1] + ({ en: ", here is", es: ", aquí tienes", de: ", hier ist", pt: ", aqui está", ar: "، إليك" })[lang]],
   ];
 
+  const AN = { Adam: "آدم", Noah: "نوح", "Léo": "ليو", Liam: "ليام", Sami: "سامي", Yanis: "يانيس", Enzo: "إنزو", Malik: "مالك", Rayan: "ريان", Hugo: "هوغو", Nathan: "ناثان", Elias: "إلياس", Lucas: "لوكاس", "Théo": "تيو", Karim: "كريم", Marco: "ماركو", Ilyes: "إلياس", Tom: "توم", Lina: "لينا", "Inès": "إيناس", Sarah: "سارة", "Léa": "ليا", Nora: "نورة", Maya: "مايا", Jade: "جاد", Yasmine: "ياسمين", Emma: "إيما", Lena: "لينا", Sofia: "صوفيا", Kenza: "كنزة", "Chloé": "كلوي", Alicia: "أليسيا", "Zoé": "زوي", Amira: "أميرة", Mila: "ميلا", Elsa: "إلسا" };
+  const an = n => AN[n] || n;
   const fem = n => !!(window.BP && window.BP.COACH_F && window.BP.COACH_F.includes(n));
   const LETTER = /[A-Za-zÀ-ÿŒœ]/;
   function tr(s, depth) {
@@ -148,7 +150,7 @@
   function setLang(l) {
     if (!LANGS.some(x => x[0] === l) || l === lang) { closeMenu(); return; }
     busy = true;
-    try { restore(document.body); lang = l; try { localStorage.setItem("coriace_lang", l); } catch (e) {} document.documentElement.lang = l; walk(document.body); }
+    try { restore(document.body); lang = l; try { localStorage.setItem("coriace_lang", l); } catch (e) {} document.documentElement.lang = l; document.documentElement.dir = l === "ar" ? "rtl" : "ltr"; walk(document.body); }
     finally { busy = false; }
     paint(); closeMenu();
   }
@@ -173,6 +175,7 @@
 
   window.I18N = { t: s => tr(s), get lang() { return lang; }, set: setLang, LANGS };
   document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   function boot() { ui(); start(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

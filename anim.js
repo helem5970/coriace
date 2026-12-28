@@ -408,46 +408,299 @@
       h("text", { x: 180, y: 211, textAnchor: "middle", fill: "var(--mute)", fontSize: 9 }, "Dos"));
   }
 
-  // ---------- Illustration d'assiette ----------
+  // ---------- Illustration d'assiette (rendu réaliste, vue de dessus) ----------
   const LOOK = {
-    poulet: ["#e8c79a", "slab"], dinde: ["#efd3ae", "slab"], boeuf5: ["#7a3b2a", "crumble"], oeuf: ["#ffd24a", "egg"], blanc: ["#f4f1e8", "egg"], saumon: ["#ff8a65", "slab"], thon: ["#c9a48a", "crumble"], cabillaud: ["#f3efe6", "slab"],
-    skyr: ["#f7f7f2", "cream"], lait: ["#f7f7f2", "cream"], fblanc: ["#f7f7f2", "cream"], whey: ["#e9e2d0", "cream"], riz: ["#f6f3ea", "grains"], pates: ["#f1c86a", "pasta"], patesc: ["#c99a55", "pasta"], pdt: ["#e5b85c", "chunks"], patate: ["#f08a3c", "chunks"],
-    pain: ["#a8744a", "bread"], avoine: ["#d8c49a", "grains"], galette: ["#efe3c2", "disc"], wrap: ["#e7cf9e", "disc"], poischiche: ["#d9b56f", "dots"], banane: ["#ffe066", "slices"], pomme: ["#e5483f", "round"], orange: ["#ff9a1f", "slices"], kiwi: ["#8bc34a", "slices"],
-    rouges: ["#b0183c", "dots"], dattes: ["#6b3a1e", "dots"], amandes: ["#c48a52", "dots"], noix: ["#a0703f", "dots"], avocat: ["#9ccc65", "slices"], hverts: ["#3aa655", "sticks"], epinards: ["#2e7d32", "leaves"], concombre: ["#a5d6a7", "slices"], tomate: ["#e53935", "slices"],
-    brocoli: ["#2e9d4c", "florets"], carotte: ["#ff8f1f", "slices"], poivron: ["#e53935", "sticks"], oignon: ["#e1c6e8", "sticks"], coulis: ["#c62828", "sauce"], miel: ["#f2b632", "sauce"], citron: ["#ffe94a", "slices"], huile: ["#d4c25a", "none"], cafe: ["#4e342e", "none"]
+    poulet: "slab", dinde: "slab", boeuf5: "crumble", oeuf: "egg", blanc: "scramble", saumon: "salmon", thon: "crumble", cabillaud: "cod",
+    skyr: "cream", lait: "cream", fblanc: "cream", whey: "cream", riz: "rice", pates: "pasta", patesc: "pasta", pdt: "cubes", patate: "cubes",
+    pain: "bread", avoine: "oats", galette: "ricecake", wrap: "wrap", poischiche: "chickpea", banane: "banana", pomme: "apple", orange: "citrus", kiwi: "kiwi",
+    rouges: "berries", dattes: "dates", amandes: "almonds", noix: "walnuts", avocat: "avocado", hverts: "beans", epinards: "leaves", concombre: "cucumber", tomate: "tomato",
+    brocoli: "broccoli", carotte: "carrot", poivron: "pepper", oignon: "onion", coulis: "sauce", miel: "sauce", citron: "citrus", huile: "none", cafe: "none"
   };
   function seeded(n) { let s = n; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+  let PUID = 0;
+  const R1 = v => Math.round(v * 10) / 10;
+  // Contour organique lissé (courbes passant par les milieux)
+  function blobD(cx, cy, rx, ry, rnd, n = 10, irr = .14, rot = 0) {
+    const pts = [];
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, f = 1 + (rnd() - .5) * 2 * irr, x = Math.cos(a) * rx * f, y = Math.sin(a) * ry * f; pts.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); }
+    const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    let d = "M" + mid(pts[n - 1], pts[0]).map(R1).join(" ");
+    for (let i = 0; i < n; i++) { const p = pts[i], m = mid(p, pts[(i + 1) % n]); d += ` Q${R1(p[0])} ${R1(p[1])} ${R1(m[0])} ${R1(m[1])}`; }
+    return d + "Z";
+  }
   function Plate({ items, size = 120, seed = 1 }) {
+    const u = React.useMemo(() => "pl" + (++PUID), []);
+    const defs = {}; let KC = 0; const K = () => "k" + (KC++);
+    const rg = (name, stops, o = {}) => { const id = u + name; if (!defs[id]) defs[id] = h("radialGradient", { key: id, id, cx: o.cx || .38, cy: o.cy || .32, r: o.r || .75 }, stops.map((c, i) => h("stop", { key: i, offset: i / (stops.length - 1), stopColor: c }))); return `url(#${id})`; };
+    const lg = (name, stops, o = {}) => { const id = u + name; if (!defs[id]) defs[id] = h("linearGradient", { key: id, id, x1: o.x1 || 0, y1: o.y1 || 0, x2: o.x2 == null ? 1 : o.x2, y2: o.y2 == null ? 1 : o.y2 }, stops.map((c, i) => h("stop", { key: i, offset: i / (stops.length - 1), stopColor: c }))); return `url(#${id})`; };
+    const SH = `url(#${u}sh)`, TX = `url(#${u}tx)`;
+    const path = (d, fill, o = {}) => h("path", Object.assign({ key: K(), d, fill }, o));
+    const ell = (cx, cy, rx, ry, fill, o = {}) => h("ellipse", Object.assign({ key: K(), cx: R1(cx), cy: R1(cy), rx: R1(rx), ry: R1(ry), fill }, o));
+    const shine = (cx, cy, r) => ell(cx - r * .35, cy - r * .4, r * .35, r * .2, "rgba(255,255,255,.55)", { transform: `rotate(-30 ${R1(cx - r * .35)} ${R1(cy - r * .4)})` });
+    const scatter = (cx, cy, rx, ry, rnd) => { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()); return [cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d]; };
+    const deg = r => R1(r * 57.2958);
+
+    const DRAW = {
+      slab(cx, cy, k, rnd, a, id) {
+        const pale = id === "dinde", out = [], dir = a + Math.PI / 2;
+        for (let i = 0; i < 4; i++) {
+          const t = (i - 1.5) * 5.6 * k, x = cx + Math.cos(dir) * t, y = cy + Math.sin(dir) * t, rot = deg(a) + (rnd() - .5) * 8;
+          out.push(h("g", { key: K(), transform: `rotate(${rot} ${R1(x)} ${R1(y)})`, filter: SH },
+            path(blobD(x, y, 12.5 * k, 5.4 * k, rnd, 9, .07), rg(pale ? "dnd" : "plt", pale ? ["#fbefdc", "#ecd3ac", "#c99658"] : ["#f8e6c8", "#e7c491", "#b97a3a"], { r: .8 }), { stroke: pale ? "#b98a52" : "#9a5a24", strokeWidth: 1.1, filter: TX }),
+            path(`M${R1(x - 7 * k)} ${R1(y - 3 * k)} l${R1(3 * k)} ${R1(6 * k)} M${R1(x - 1 * k)} ${R1(y - 3.4 * k)} l${R1(3 * k)} ${R1(6.4 * k)} M${R1(x + 5 * k)} ${R1(y - 3 * k)} l${R1(3 * k)} ${R1(6 * k)}`, "none", { stroke: "#5a2f12", strokeWidth: 1.3 * k, strokeLinecap: "round", opacity: .62 })));
+        }
+        return out;
+      },
+      salmon(cx, cy, k, rnd, a) {
+        const r = deg(a), out = [path(blobD(cx, cy, 15 * k, 9.5 * k, rnd, 10, .08), rg("sal", ["#ffb08d", "#ff8458", "#d9542e"]), { stroke: "#a8401f", strokeWidth: 1, filter: SH, transform: `rotate(${r} ${R1(cx)} ${R1(cy)})` })];
+        const g = [];
+        for (let i = -3; i <= 3; i++) g.push(path(`M${R1(cx + i * 3.6 * k)} ${R1(cy - 8 * k)} q${R1(4 * k)} ${R1(8 * k)} 0 ${R1(16 * k)}`, "none", { stroke: "#ffe2d2", strokeWidth: .9, opacity: .75 }));
+        out.push(h("g", { key: K(), transform: `rotate(${r} ${R1(cx)} ${R1(cy)})` }, g, ell(cx - 4 * k, cy - 4 * k, 6 * k, 2 * k, "rgba(255,255,255,.28)")));
+        return out;
+      },
+      cod(cx, cy, k, rnd, a) {
+        const r = deg(a), g = [path(blobD(cx, cy, 15 * k, 9 * k, rnd, 10, .1), rg("cod", ["#ffffff", "#f3ede1", "#d9c7a4"]), { stroke: "#c9a66a", strokeWidth: 1, filter: SH })];
+        for (let i = -2; i <= 2; i++) g.push(path(`M${R1(cx + i * 4.4 * k)} ${R1(cy - 7 * k)} q${R1(-3 * k)} ${R1(7 * k)} 0 ${R1(14 * k)}`, "none", { stroke: "#d8ccb4", strokeWidth: .9 }));
+        return [h("g", { key: K(), transform: `rotate(${r} ${R1(cx)} ${R1(cy)})` }, g)];
+      },
+      crumble(cx, cy, k, rnd, a, id) {
+        const C = id === "thon" ? ["#e3cdb4", "#cfae8d", "#efe0cd", "#bf9a77"] : ["#6a321f", "#874630", "#54261a", "#9b5838", "#7a3c25"];
+        const out = [path(blobD(cx, cy, 14 * k, 11 * k, rnd, 9, .2), id === "thon" ? "#b89474" : "#3d1c10", { filter: SH, opacity: .95 })];
+        for (let i = 0; i < 30; i++) { const [x, y] = scatter(cx, cy, 13 * k, 10 * k, rnd), r = (1.6 + rnd() * 2) * k; out.push(path(blobD(x, y, r, r * .85, rnd, 6, .3), C[i % C.length], { stroke: "rgba(0,0,0,.25)", strokeWidth: .4 })); if (i % 3 === 0) out.push(ell(x - r * .3, y - r * .3, r * .35, r * .2, "rgba(255,240,220,.35)")); }
+        return out;
+      },
+      egg(cx, cy, k, rnd) {
+        return [path(blobD(cx, cy, 15 * k, 13 * k, rnd, 11, .16), rg("eggw", ["#ffffff", "#fbf8ef", "#ece3cf"], { r: .7 }), { stroke: "#e2c58c", strokeWidth: 1.2, filter: SH }),
+          h("circle", { key: K(), cx: R1(cx + 1.5 * k), cy: R1(cy), r: R1(5.6 * k), fill: rg("yolk", ["#ffe98f", "#ffbf1f", "#e58a00"], { r: .7 }), filter: SH }), shine(cx + 1.5 * k, cy, 5.6 * k)];
+      },
+      scramble(cx, cy, k, rnd, a, id, withYolk) {
+        const out = [];
+        for (let i = 0; i < 9; i++) { const [x, y] = scatter(cx, cy, 11 * k, 9 * k, rnd), r = (3.8 + rnd() * 2.6) * k; out.push(path(blobD(x, y, r, r * .8, rnd, 7, .25), rg(withYolk ? "scy" : "scw", withYolk ? ["#fff6c4", "#ffd95a", "#e3a92a"] : ["#ffffff", "#f6f1e4", "#d9cfb6"], { r: .8 }), { filter: SH })); }
+        return out;
+      },
+      cream(cx, cy, k, rnd, a, id) {
+        const beige = id === "whey";
+        const out = [path(blobD(cx, cy, 16 * k, 15 * k, rnd, 12, .04), rg(beige ? "crb" : "crm", beige ? ["#f6efe0", "#e6d9bd", "#c9b48b"] : ["#ffffff", "#f6f5ef", "#dcd8cc"], { r: .8 }), { filter: SH })];
+        for (let i = 0; i < 3; i++) out.push(path(`M${R1(cx - (10 - i * 3) * k)} ${R1(cy + (i * 3 - 3) * k)} q${R1(8 * k)} ${R1(-6 * k)} ${R1(16 * k)} 0`, "none", { stroke: i % 2 ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.9)", strokeWidth: 1.2, strokeLinecap: "round" }));
+        return out;
+      },
+      rice(cx, cy, k, rnd) {
+        const out = [path(blobD(cx, cy, 15 * k, 12.5 * k, rnd, 10, .1), rg("rice", ["#ffffff", "#f1ede2", "#cfc6b2"], { r: .8 }), { filter: SH })];
+        for (let i = 0; i < 46; i++) { const [x, y] = scatter(cx, cy, 13.5 * k, 11 * k, rnd); out.push(ell(x, y, 2 * k, .85 * k, i % 4 ? "#fdfbf5" : "#e9e3d4", { stroke: "#d2c9b5", strokeWidth: .25, transform: `rotate(${R1(rnd() * 180)} ${R1(x)} ${R1(y)})` })); }
+        return out;
+      },
+      oats(cx, cy, k, rnd) {
+        const out = [path(blobD(cx, cy, 16 * k, 15 * k, rnd, 12, .05), rg("oat", ["#efe0bf", "#d6bd8c", "#a98a58"], { r: .8 }), { filter: SH })];
+        for (let i = 0; i < 70; i++) { const [x, y] = scatter(cx, cy, 14.5 * k, 13.5 * k, rnd); out.push(path(blobD(x, y, 1.5 * k, 1.6 * k, rnd, 6, .25, rnd() * 3), i % 3 ? "#e6d2a8" : "#c4a674", { stroke: "#a68757", strokeWidth: .3 })); }
+        return out;
+      },
+      pasta(cx, cy, k, rnd, a, id) {
+        const whole = id === "patesc", out = [];
+        for (let i = 0; i < 11; i++) {
+          const [x, y] = scatter(cx, cy, 11 * k, 9 * k, rnd), r = deg(rnd() * Math.PI), L = 5.2 * k, W = 1.9 * k;
+          out.push(h("g", { key: K(), transform: `rotate(${r} ${R1(x)} ${R1(y)})`, filter: SH },
+            h("path", { d: `M${R1(x - L)} ${R1(y - W + 1)} L${R1(x + L - 1.4)} ${R1(y - W)} L${R1(x + L)} ${R1(y + W)} L${R1(x - L + 1.4)} ${R1(y + W - 1)}Z`, fill: lg(whole ? "pw" : "pp", whole ? ["#d8ab6c", "#b98446", "#8f5f2c"] : ["#ffe39a", "#f2c25c", "#c99030"], { x2: 0, y2: 1 }), stroke: whole ? "#7d5024" : "#b88330", strokeWidth: .4 }),
+            [-2.6, 0, 2.6].map(dx => h("line", { key: dx, x1: R1(x + dx * k), y1: R1(y - W + .5), x2: R1(x + dx * k + .6), y2: R1(y + W - .5), stroke: "rgba(120,70,20,.35)", strokeWidth: .45 }))));
+        }
+        return out;
+      },
+      cubes(cx, cy, k, rnd, a, id) {
+        const sweet = id === "patate", out = [];
+        for (let i = 0; i < 9; i++) {
+          const [x, y] = scatter(cx, cy, 11 * k, 9 * k, rnd), s = (3.6 + rnd() * 1.2) * k;
+          out.push(h("rect", { key: K(), x: R1(x - s), y: R1(y - s), width: R1(s * 2), height: R1(s * 2), rx: R1(s * .55), fill: rg(sweet ? "swp" : "pot", sweet ? ["#ffc27a", "#f27f2c", "#b04a12"] : ["#fff0b8", "#ecbf5c", "#a96a22"], { r: .8 }), filter: SH, transform: `rotate(${R1(rnd() * 90)} ${R1(x)} ${R1(y)})` }));
+          out.push(ell(x + (rnd() - .5) * s, y + (rnd() - .5) * s, s * .35, s * .22, sweet ? "rgba(110,40,10,.45)" : "rgba(130,70,20,.4)"));
+        }
+        if (!sweet) for (let i = 0; i < 8; i++) { const [x, y] = scatter(cx, cy, 12 * k, 10 * k, rnd); out.push(h("line", { key: K(), x1: R1(x), y1: R1(y), x2: R1(x + 2.4), y2: R1(y + 1), stroke: "#3f6b2a", strokeWidth: .8, strokeLinecap: "round" })); }
+        return out;
+      },
+      bread(cx, cy, k, rnd, a) {
+        const out = [];
+        [[-4, -2], [4, 3]].forEach(([dx, dy], i) => {
+          const x = cx + dx * k, y = cy + dy * k, w = 11 * k, hh = 12 * k;
+          const d = `M${R1(x - w)} ${R1(y + hh)} L${R1(x - w)} ${R1(y - hh * .25)} C${R1(x - w * 1.25)} ${R1(y - hh * 1.15)} ${R1(x + w * 1.25)} ${R1(y - hh * 1.15)} ${R1(x + w)} ${R1(y - hh * .25)} L${R1(x + w)} ${R1(y + hh)}Z`;
+          out.push(h("g", { key: K(), transform: `rotate(${R1(deg(a) / 6 + i * 12 - 6)} ${R1(x)} ${R1(y)})` },
+            path(d, lg("crust", ["#b4743a", "#7a4519"]), { filter: SH }),
+            h("path", { d, fill: rg("crumb", ["#fbeed2", "#efd9ad", "#dcbd85"]), transform: `translate(${R1(x)} ${R1(y)}) scale(.84) translate(${R1(-x)} ${R1(-y)})`, filter: TX })));
+        });
+        return out;
+      },
+      ricecake(cx, cy, k, rnd) {
+        const out = [];
+        [[-3, -2], [3, 3]].forEach(([dx, dy]) => {
+          const x = cx + dx * k, y = cy + dy * k;
+          out.push(h("circle", { key: K(), cx: R1(x), cy: R1(y), r: R1(11 * k), fill: rg("rc", ["#fbf2db", "#ead7a9", "#c8ab73"]), stroke: "#bf9f63", strokeWidth: .8, filter: SH }));
+          for (let i = 0; i < 22; i++) { const [px, py] = scatter(x, y, 9.5 * k, 9.5 * k, rnd); out.push(ell(px, py, 1.5 * k, 1.1 * k, i % 3 ? "#fff8e6" : "#dcc28c", { stroke: "rgba(150,110,50,.35)", strokeWidth: .3 })); }
+        });
+        return out;
+      },
+      wrap(cx, cy, k, rnd) {
+        const out = [path(blobD(cx, cy, 17 * k, 15 * k, rnd, 12, .04), rg("wrp", ["#fbecc6", "#ecd39d", "#cda866"]), { filter: SH })];
+        for (let i = 0; i < 10; i++) { const [x, y] = scatter(cx, cy, 14 * k, 12 * k, rnd), r = (.8 + rnd() * 1.8) * k; out.push(path(blobD(x, y, r, r * .8, rnd, 6, .3), "rgba(140,80,25,.55)")); }
+        return out;
+      },
+      chickpea(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 16; i++) { const [x, y] = scatter(cx, cy, 11 * k, 9 * k, rnd), r = 2.9 * k; out.push(h("circle", { key: K(), cx: R1(x), cy: R1(y), r: R1(r), fill: rg("cp", ["#f6e1ad", "#dcb468", "#a77a35"]), filter: SH }), path(`M${R1(x - r * .2)} ${R1(y - r * .9)} q${R1(r * .5)} ${R1(r * .8)} 0 ${R1(r * 1.5)}`, "none", { stroke: "rgba(120,80,30,.5)", strokeWidth: .5 })); }
+        return out;
+      },
+      almonds(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 10; i++) { const [x, y] = scatter(cx, cy, 10 * k, 8 * k, rnd), r = deg(rnd() * Math.PI * 2); out.push(h("g", { key: K(), transform: `rotate(${r} ${R1(x)} ${R1(y)})`, filter: SH }, path(`M${R1(x - 4.6 * k)} ${R1(y)} Q${R1(x - 1 * k)} ${R1(y - 3.2 * k)} ${R1(x + 4.6 * k)} ${R1(y)} Q${R1(x - 1 * k)} ${R1(y + 3.2 * k)} ${R1(x - 4.6 * k)} ${R1(y)}Z`, lg("alm", ["#c98b50", "#8d5326"])), path(`M${R1(x - 3 * k)} ${R1(y - .6)} q${R1(3 * k)} ${R1(-1)} ${R1(6 * k)} ${R1(.4)} M${R1(x - 3 * k)} ${R1(y + .8)} q${R1(3 * k)} ${R1(-.4)} ${R1(6 * k)} ${R1(.6)}`, "none", { stroke: "rgba(70,35,10,.45)", strokeWidth: .4 }))); }
+        return out;
+      },
+      walnuts(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 6; i++) { const [x, y] = scatter(cx, cy, 10 * k, 8 * k, rnd), r = 4 * k; out.push(path(blobD(x, y, r, r * .85, rnd, 9, .2), rg("wal", ["#d9a86e", "#a97440", "#6e4520"]), { filter: SH }), path(`M${R1(x)} ${R1(y - r * .8)} L${R1(x)} ${R1(y + r * .8)} M${R1(x - r * .7)} ${R1(y - r * .3)} q${R1(r * .3)} ${R1(r * .4)} ${R1(r * .6)} 0 M${R1(x + r * .1)} ${R1(y + r * .3)} q${R1(r * .3)} ${R1(-r * .4)} ${R1(r * .6)} 0`, "none", { stroke: "rgba(70,40,15,.6)", strokeWidth: .6 })); }
+        return out;
+      },
+      dates(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 5; i++) { const [x, y] = scatter(cx, cy, 9 * k, 7 * k, rnd), r = deg(rnd() * Math.PI); out.push(h("g", { key: K(), transform: `rotate(${r} ${R1(x)} ${R1(y)})`, filter: SH }, ell(x, y, 6.2 * k, 3.1 * k, rg("dat", ["#9a5a2c", "#5e2c12", "#3a180a"])), path(`M${R1(x - 4 * k)} ${R1(y - .5)} q${R1(4 * k)} ${R1(1.4)} ${R1(8 * k)} 0`, "none", { stroke: "rgba(0,0,0,.35)", strokeWidth: .5 }), ell(x - 1.5 * k, y - 1.3 * k, 2.6 * k, .7 * k, "rgba(255,220,180,.4)"))); }
+        return out;
+      },
+      berries(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 10; i++) {
+          const [x, y] = scatter(cx, cy, 11 * k, 9 * k, rnd);
+          if (i % 2) { const r = 3 * k; out.push(h("circle", { key: K(), cx: R1(x), cy: R1(y), r: R1(r), fill: rg("blu", ["#6a7fbf", "#2c3a7a", "#151d45"]), filter: SH }), h("circle", { key: K(), cx: R1(x), cy: R1(y), r: R1(.9 * k), fill: "#1c2244", stroke: "#8a95c9", strokeWidth: .3 }), shine(x, y, r)); }
+          else { const g = [h("circle", { key: "b", cx: R1(x), cy: R1(y), r: R1(3.8 * k), fill: "#9e1030" })]; for (let j = 0; j < 7; j++) { const aa = j / 7 * Math.PI * 2; g.push(h("circle", { key: j, cx: R1(x + Math.cos(aa) * 2.3 * k), cy: R1(y + Math.sin(aa) * 2.3 * k), r: R1(1.4 * k), fill: rg("rasp", ["#ff6f86", "#d61f45", "#8c0b26"]) })); } g.push(h("circle", { key: "c", cx: R1(x), cy: R1(y), r: R1(1.3 * k), fill: rg("rasp", []) })); out.push(h("g", { key: K(), filter: SH }, g)); }
+        }
+        return out;
+      },
+      banana(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 7; i++) { const [x, y] = scatter(cx, cy, 10 * k, 8 * k, rnd), r = 4.6 * k; out.push(h("circle", { key: K(), cx: R1(x), cy: R1(y), r: R1(r), fill: rg("ban", ["#fffbe6", "#f8eab4", "#e8cf7c"], { cx: .5, cy: .5 }), stroke: "#e2c56a", strokeWidth: .7, filter: SH })); for (let j = 0; j < 3; j++) { const aa = j / 3 * Math.PI * 2 + .3; out.push(h("circle", { key: K(), cx: R1(x + Math.cos(aa) * 1.1 * k), cy: R1(y + Math.sin(aa) * 1.1 * k), r: R1(.45 * k), fill: "#6b5428" })); } }
+        return out;
+      },
+      apple(cx, cy, k, rnd, a) {
+        const out = [];
+        for (let i = 0; i < 4; i++) { const r = deg(a) + i * 28 - 42, x = cx + (i - 1.5) * 3 * k, y = cy + (rnd() - .5) * 3 * k; out.push(h("g", { key: K(), transform: `rotate(${R1(r)} ${R1(x)} ${R1(y)})`, filter: SH }, path(`M${R1(x - 9 * k)} ${R1(y)} A${R1(9 * k)} ${R1(9 * k)} 0 0 0 ${R1(x + 9 * k)} ${R1(y)} Z`, "#c81e28"), path(`M${R1(x - 7.8 * k)} ${R1(y)} A${R1(7.8 * k)} ${R1(7.8 * k)} 0 0 0 ${R1(x + 7.8 * k)} ${R1(y)} Z`, rg("apl", ["#fffbe9", "#f6eac4", "#e3d199"])), ell(x, y + 2.4 * k, 1.2 * k, .7 * k, "#5a3a1a"))); }
+        return out;
+      },
+      citrus(cx, cy, k, rnd, a, id) {
+        const lem = id === "citron", out = [];
+        for (let i = 0; i < (lem ? 2 : 4); i++) {
+          const r = deg(a) + i * 34 - 50, x = cx + (i - 1.5) * 3.2 * k, y = cy + (rnd() - .5) * 3 * k, R = 9 * k, g = [];
+          g.push(path(`M${R1(x - R)} ${R1(y)} A${R1(R)} ${R1(R)} 0 0 0 ${R1(x + R)} ${R1(y)} Z`, lem ? "#f2d21b" : "#f07c00"));
+          g.push(path(`M${R1(x - R * .86)} ${R1(y)} A${R1(R * .86)} ${R1(R * .86)} 0 0 0 ${R1(x + R * .86)} ${R1(y)} Z`, lem ? "#fff7c2" : "#fff0d8"));
+          g.push(path(`M${R1(x - R * .78)} ${R1(y)} A${R1(R * .78)} ${R1(R * .78)} 0 0 0 ${R1(x + R * .78)} ${R1(y)} Z`, rg(lem ? "lem" : "org", lem ? ["#fffbc8", "#fbe95a", "#e9c914"] : ["#ffd08a", "#ffa22e", "#ee7a06"], { cx: .5, cy: 0, r: 1 })));
+          for (let j = 1; j < 5; j++) { const aa = Math.PI * j / 5; g.push(h("line", { key: j, x1: R1(x), y1: R1(y), x2: R1(x + Math.cos(aa) * R * .78), y2: R1(y + Math.sin(aa) * R * .78), stroke: "rgba(255,250,235,.85)", strokeWidth: .6 })); }
+          out.push(h("g", { key: K(), transform: `rotate(${R1(r)} ${R1(x)} ${R1(y)})`, filter: SH }, g));
+        }
+        return out;
+      },
+      kiwi(cx, cy, k, rnd) {
+        const out = [];
+        [[-5, -3], [5, 3]].forEach(([dx, dy]) => {
+          const x = cx + dx * k, y = cy + dy * k, r = 7.5 * k;
+          out.push(h("circle", { key: K(), cx: R1(x), cy: R1(y), r: R1(r), fill: rg("kiw", ["#e8f1b8", "#9fcb3e", "#5f9420"], { cx: .5, cy: .5, r: .55 }), stroke: "#7a5a32", strokeWidth: 1.1, filter: SH }));
+          out.push(ell(x, y, 2 * k, 1.5 * k, "#f6f8de"));
+          for (let j = 0; j < 14; j++) { const aa = j / 14 * Math.PI * 2; out.push(ell(x + Math.cos(aa) * 3.1 * k, y + Math.sin(aa) * 3.1 * k, .6 * k, .3 * k, "#1d1a12", { transform: `rotate(${deg(aa)} ${R1(x + Math.cos(aa) * 3.1 * k)} ${R1(y + Math.sin(aa) * 3.1 * k)})` })); }
+        });
+        return out;
+      },
+      avocado(cx, cy, k, rnd, a) {
+        const out = [];
+        for (let i = 0; i < 5; i++) { const r = deg(a) + (i - 2) * 9, x = cx + (i - 2) * 2.4 * k, y = cy + (i - 2) * 1.2 * k; out.push(h("g", { key: K(), transform: `rotate(${R1(r)} ${R1(x)} ${R1(y)})`, filter: SH }, path(`M${R1(x - 11 * k)} ${R1(y)} Q${R1(x)} ${R1(y - 9 * k)} ${R1(x + 11 * k)} ${R1(y)} Q${R1(x)} ${R1(y - 4 * k)} ${R1(x - 11 * k)} ${R1(y)}Z`, lg("avo", ["#2f5a1d", "#7fae3a", "#dfe79a", "#f1efb0"], { x2: 0, y2: 1, y1: 0 }), { stroke: "#244a16", strokeWidth: .6 }))); }
+        return out;
+      },
+      beans(cx, cy, k, rnd, a) {
+        const out = [];
+        for (let i = 0; i < 9; i++) { const [x, y] = scatter(cx, cy, 8 * k, 6 * k, rnd), aa = a + (rnd() - .5) * .9, L = (8 + rnd() * 3) * k, dx = Math.cos(aa) * L, dy = Math.sin(aa) * L, d = `M${R1(x - dx)} ${R1(y - dy)} Q${R1(x + dy * .15)} ${R1(y - dx * .15)} ${R1(x + dx)} ${R1(y + dy)}`; out.push(h("g", { key: K(), filter: SH }, path(d, "none", { stroke: "#2f7a2b", strokeWidth: 3.2 * k, strokeLinecap: "round" }), path(d, "none", { stroke: "#77c25e", strokeWidth: 1 * k, strokeLinecap: "round", transform: `translate(-.5 -.6)` }))); }
+        return out;
+      },
+      leaves(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 8; i++) { const [x, y] = scatter(cx, cy, 10 * k, 8 * k, rnd), r = deg(rnd() * Math.PI * 2), L = (6 + rnd() * 2) * k; out.push(h("g", { key: K(), transform: `rotate(${r} ${R1(x)} ${R1(y)})`, filter: SH }, path(`M${R1(x - L)} ${R1(y)} Q${R1(x - L * .2)} ${R1(y - L * .75)} ${R1(x + L)} ${R1(y)} Q${R1(x - L * .2)} ${R1(y + L * .75)} ${R1(x - L)} ${R1(y)}Z`, lg("spn", ["#4f9a3c", "#245f22", "#173f17"], { x2: 0, y2: 1 })), path(`M${R1(x - L)} ${R1(y)} L${R1(x + L * .9)} ${R1(y)}`, "none", { stroke: "#8cc77a", strokeWidth: .5, opacity: .8 }))); }
+        return out;
+      },
+      cucumber(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 6; i++) { const [x, y] = scatter(cx, cy, 9 * k, 7 * k, rnd), r = 5 * k; out.push(h("circle", { key: K(), cx: R1(x), cy: R1(y), r: R1(r), fill: rg("cuc", ["#f4fbe4", "#d5ebb0", "#a9cf7c"], { cx: .5, cy: .5 }), stroke: "#2f6a23", strokeWidth: 1.2, filter: SH })); for (let j = 0; j < 6; j++) { const aa = j / 6 * Math.PI * 2; out.push(ell(x + Math.cos(aa) * 1.7 * k, y + Math.sin(aa) * 1.7 * k, .55 * k, .35 * k, "#e9f3d3", { stroke: "#9cbf72", strokeWidth: .25 })); } }
+        return out;
+      },
+      tomato(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 6; i++) { const [x, y] = scatter(cx, cy, 9 * k, 7 * k, rnd), r = 4.6 * k; out.push(h("circle", { key: K(), cx: R1(x), cy: R1(y), r: R1(r), fill: rg("tom", ["#ff8a73", "#e53326", "#a3150e"]), filter: SH })); out.push(path(`M${R1(x - r * .55)} ${R1(y - r * .1)} q${R1(r * .55)} ${R1(-r * .6)} ${R1(r * 1.1)} 0 q${R1(-r * .55)} ${R1(r * .7)} ${R1(-r * 1.1)} 0Z`, "#ffb39f", { opacity: .85 })); out.push(h("circle", { key: K(), cx: R1(x - r * .2), cy: R1(y - r * .1), r: R1(.45 * k), fill: "#f8e08a" }), h("circle", { key: K(), cx: R1(x + r * .22), cy: R1(y - r * .05), r: R1(.45 * k), fill: "#f8e08a" })); out.push(shine(x, y, r)); }
+        return out;
+      },
+      broccoli(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 5; i++) {
+          const [x, y] = scatter(cx, cy, 9 * k, 7 * k, rnd), r = 5.4 * k, g = [h("path", { key: "s", d: `M${R1(x - 1.4 * k)} ${R1(y + r * .5)} L${R1(x - 1.8 * k)} ${R1(y + r * 1.4)} L${R1(x + 1.8 * k)} ${R1(y + r * 1.4)} L${R1(x + 1.4 * k)} ${R1(y + r * .5)}Z`, fill: "#9cc66c" }), h("circle", { key: "b", cx: R1(x), cy: R1(y), r: R1(r), fill: "#235f22" })];
+          for (let j = 0; j < 14; j++) { const [px, py] = scatter(x, y, r * .8, r * .8, rnd); g.push(h("circle", { key: j, cx: R1(px), cy: R1(py), r: R1((1.1 + rnd() * .8) * k), fill: ["#3f8a35", "#2c6f2a", "#5ea549", "#1f5420"][j % 4] })); }
+          g.push(ell(x - r * .35, y - r * .4, r * .4, r * .25, "rgba(200,240,170,.25)"));
+          out.push(h("g", { key: K(), filter: SH }, g));
+        }
+        return out;
+      },
+      carrot(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 8; i++) { const [x, y] = scatter(cx, cy, 9 * k, 7 * k, rnd), r = 3.8 * k; out.push(ell(x, y, r, r * .9, rg("car", ["#ffc076", "#ff8f1f", "#d1620a"], { cx: .5, cy: .5 }), { filter: SH }), ell(x, y, r * .45, r * .4, "#ffb766", { opacity: .8 })); }
+        return out;
+      },
+      pepper(cx, cy, k, rnd, a) {
+        const out = [];
+        for (let i = 0; i < 6; i++) { const [x, y] = scatter(cx, cy, 8 * k, 6 * k, rnd), aa = a + (rnd() - .5) * 1.2, L = 7 * k, dx = Math.cos(aa) * L, dy = Math.sin(aa) * L, d = `M${R1(x - dx)} ${R1(y - dy)} Q${R1(x + dy * .25)} ${R1(y - dx * .25)} ${R1(x + dx)} ${R1(y + dy)}`; out.push(h("g", { key: K(), filter: SH }, path(d, "none", { stroke: i % 3 === 2 ? "#f4b400" : "#d62a1b", strokeWidth: 3.4 * k, strokeLinecap: "round" }), path(d, "none", { stroke: "rgba(255,255,255,.45)", strokeWidth: .8 * k, strokeLinecap: "round", transform: "translate(-.4 -.7)" }))); }
+        return out;
+      },
+      onion(cx, cy, k, rnd) {
+        const out = [];
+        for (let i = 0; i < 6; i++) { const [x, y] = scatter(cx, cy, 8 * k, 6 * k, rnd), r = (4 + rnd() * 3) * k, a0 = rnd() * 6; out.push(path(`M${R1(x + Math.cos(a0) * r)} ${R1(y + Math.sin(a0) * r)} A${R1(r)} ${R1(r)} 0 0 1 ${R1(x + Math.cos(a0 + 2.4) * r)} ${R1(y + Math.sin(a0 + 2.4) * r)}`, "none", { stroke: "#a4508f", strokeWidth: 1.6 * k, strokeLinecap: "round", filter: SH })); }
+        return out;
+      },
+      sauce(cx, cy, k, rnd, a, id) {
+        const honey = id === "miel";
+        if (honey) { const d = `M${R1(cx - 12 * k)} ${R1(cy - 4 * k)} C${R1(cx - 4 * k)} ${R1(cy - 12 * k)} ${R1(cx + 2 * k)} ${R1(cy + 8 * k)} ${R1(cx + 12 * k)} ${R1(cy)}`; return [path(d, "none", { stroke: "#e39a12", strokeWidth: 3 * k, strokeLinecap: "round", opacity: .92, filter: SH }), path(d, "none", { stroke: "rgba(255,255,255,.55)", strokeWidth: .7 * k, strokeLinecap: "round", transform: "translate(-.5 -.8)" })]; }
+        const out = [path(blobD(cx, cy, 9 * k, 7.5 * k, rnd, 11, .22), rg("sau", ["#e2452f", "#b31d16", "#7c0f0b"]), { filter: SH })];
+        for (let i = 0; i < 6; i++) { const [x, y] = scatter(cx, cy, 6 * k, 5 * k, rnd); out.push(ell(x, y, .9 * k, .7 * k, "rgba(90,20,10,.55)")); }
+        out.push(ell(cx - 3 * k, cy - 2.5 * k, 3 * k, 1.2 * k, "rgba(255,255,255,.35)", { transform: `rotate(-25 ${R1(cx - 3 * k)} ${R1(cy - 2.5 * k)})` }));
+        return out;
+      }
+    };
+
     const bowl = items.some(([id]) => ["avoine", "skyr", "fblanc"].includes(id)) && !items.some(([id]) => ["poulet", "dinde", "saumon", "cabillaud", "boeuf5"].includes(id));
-    const vis = items.filter(([id]) => LOOK[id] && LOOK[id][1] !== "none").sort((a, b) => b[1] - a[1]).slice(0, 6);
-    const total = vis.reduce((a, b) => a + Math.sqrt(b[1]), 0) || 1;
+    const COOK = { riz: 2.6, pates: 2.4, patesc: 2.4, avoine: 2, galette: 2.5, pain: 1.4, wrap: 1.6 };
+    let vis = items.filter(([id]) => LOOK[id] && LOOK[id] !== "none").map(([id, g]) => [id, g * (COOK[id] || 1)]).sort((a, b) => b[1] - a[1]);
+    const hasOeuf = vis.some(([id]) => id === "oeuf"), hasBlanc = vis.some(([id]) => id === "blanc");
+    if (hasOeuf && hasBlanc) vis = vis.filter(([id]) => id !== "blanc");
+    vis = vis.slice(0, 6);
     const rnd = seeded(seed * 7 + vis.length);
-    const els = []; let ang = -Math.PI / 2;
+    const els = [];
+    let base = null;
+    if (bowl) { base = vis.find(([id]) => id === "avoine") || vis.find(([id]) => ["skyr", "fblanc", "lait", "whey"].includes(id)); vis = vis.filter(x => x !== base); }
+    if (base) { const R = 40; els.push(h("g", { key: "base" }, base[0] === "avoine" ? DRAW.oats(60, 60, R / 15.5, rnd) : DRAW.cream(60, 60, R / 15.5, rnd, 0, base[0]))); }
+    const total = vis.reduce((a, b) => a + Math.sqrt(b[1]), 0) || 1;
+    let ang = -Math.PI / 2 + rnd() * .6;
     vis.forEach(([id, g], idx) => {
-      const [col, shape] = LOOK[id];
-      const span = Math.sqrt(g) / total * Math.PI * 2;
-      const mid = ang + span / 2; const rr = 22 + rnd() * 6;
+      const span = Math.sqrt(g) / total * Math.PI * 2, mid = ang + span / 2;
+      const rr = vis.length === 1 ? 0 : (base ? 18 : 19) + rnd() * 3;
+      const share = Math.sqrt(g) / total;
+      const k = (vis.length === 1 ? 2.1 : Math.max(.95, Math.min(1.9, Math.sqrt(share) * 2.5))) * (base ? .72 : 1);
       const cx = 60 + Math.cos(mid) * rr, cy = 60 + Math.sin(mid) * rr;
-      const n = Math.max(3, Math.round(span * 4));
-      const kk = id + idx;
-      if (shape === "slab") els.push(h("g", { key: kk }, h("ellipse", { cx, cy, rx: 17, ry: 11, fill: col, transform: `rotate(${mid * 57} ${cx} ${cy})` }), h("path", { d: `M${cx - 9} ${cy - 3} l18 0 M${cx - 9} ${cy + 3} l18 0`, stroke: "rgba(0,0,0,.18)", strokeWidth: 1.4, transform: `rotate(${mid * 57} ${cx} ${cy})` })));
-      else if (shape === "cream") els.push(h("ellipse", { key: kk, cx, cy, rx: 18, ry: 14, fill: col }));
-      else if (shape === "sauce") els.push(h("ellipse", { key: kk, cx, cy, rx: 12, ry: 9, fill: col, opacity: 0.9 }));
-      else if (shape === "egg") els.push(h("g", { key: kk }, h("ellipse", { cx, cy, rx: 14, ry: 11, fill: "#fbf8ef" }), h("circle", { cx: cx + 1, cy, r: 5.5, fill: col })));
-      else if (shape === "bread" || shape === "disc") els.push(h("g", { key: kk }, h("rect", { x: cx - 14, y: cy - 11, width: 28, height: 22, rx: shape === "disc" ? 11 : 7, fill: col }), h("rect", { x: cx - 10, y: cy - 7, width: 20, height: 14, rx: shape === "disc" ? 7 : 4, fill: "rgba(255,255,255,.18)" })));
-      else if (shape === "leaves" || shape === "florets") for (let i = 0; i < n + 2; i++) els.push(h("ellipse", { key: kk + i, cx: cx + (rnd() - .5) * 22, cy: cy + (rnd() - .5) * 18, rx: shape === "florets" ? 5 : 7, ry: shape === "florets" ? 5 : 3.5, fill: col, transform: `rotate(${rnd() * 180} ${cx} ${cy})` }));
-      else if (shape === "sticks") for (let i = 0; i < n + 2; i++) { const x = cx + (rnd() - .5) * 20, y = cy + (rnd() - .5) * 16, a = rnd() * 3; els.push(h("line", { key: kk + i, x1: x, y1: y, x2: x + Math.cos(a) * 11, y2: y + Math.sin(a) * 11, stroke: col, strokeWidth: 3.2, strokeLinecap: "round" })); }
-      else if (shape === "grains" || shape === "dots" || shape === "crumble") { const m = shape === "grains" ? 26 : 12; els.push(h("ellipse", { key: kk + "b", cx, cy, rx: 15, ry: 12, fill: shape === "grains" ? col : "transparent", opacity: .9 })); for (let i = 0; i < m; i++) els.push(h("circle", { key: kk + i, cx: cx + (rnd() - .5) * 26, cy: cy + (rnd() - .5) * 20, r: shape === "grains" ? 1.6 : 2.6, fill: shape === "grains" ? "#ddd6c4" : col })); }
-      else if (shape === "pasta") for (let i = 0; i < 7; i++) els.push(h("path", { key: kk + i, d: `M${cx + (rnd() - .5) * 20} ${cy + (rnd() - .5) * 16} q6 -6 12 0`, stroke: col, strokeWidth: 3.5, fill: "none", strokeLinecap: "round" }));
-      else if (shape === "chunks") for (let i = 0; i < 6; i++) els.push(h("rect", { key: kk + i, x: cx + (rnd() - .5) * 20 - 4, y: cy + (rnd() - .5) * 16 - 4, width: 9, height: 8, rx: 2.5, fill: col }));
-      else for (let i = 0; i < 4; i++) els.push(h("circle", { key: kk + i, cx: cx + (rnd() - .5) * 18, cy: cy + (rnd() - .5) * 14, r: 6, fill: col, stroke: "rgba(255,255,255,.35)", strokeWidth: 1 }));
+      let kind = LOOK[id]; if (id === "oeuf" && hasBlanc) kind = "scramble";
+      els.push(h("g", { key: id + idx }, DRAW[kind](cx, cy, k, rnd, mid, id, id === "oeuf")));
       ang += span;
     });
+    const rim = bowl ? ["#4a5258", "#2a3034", "#15191c"] : ["#ffffff", "#eeeeea", "#c8cbc6"];
     return h("svg", { viewBox: "0 0 120 120", width: size, height: size, className: "plate", role: "img", "aria-label": "Illustration du plat" },
-      h("defs", null, h("radialGradient", { id: "pg" + seed }, h("stop", { offset: "70%", stopColor: bowl ? "#2b3236" : "#f2f2ee" }), h("stop", { offset: "100%", stopColor: bowl ? "#1a1f22" : "#cfd3d1" }))),
-      h("circle", { cx: 60, cy: 62, r: 56, fill: "rgba(0,0,0,.35)" }),
-      h("circle", { cx: 60, cy: 60, r: 56, fill: `url(#pg${seed})` }),
-      h("circle", { cx: 60, cy: 60, r: 44, fill: bowl ? "#20262a" : "#fafaf7" }),
+      h("defs", null,
+        h("filter", { id: u + "sh", x: "-30%", y: "-30%", width: "160%", height: "160%" }, h("feDropShadow", { dx: .5, dy: 1.1, stdDeviation: .9, floodColor: "#1b1208", floodOpacity: .45 })),
+        h("filter", { id: u + "tx", x: "0", y: "0", width: "100%", height: "100%" },
+          h("feTurbulence", { type: "fractalNoise", baseFrequency: 1.1, numOctaves: 2, seed: seed % 50, result: "n" }),
+          h("feColorMatrix", { in: "n", type: "saturate", values: 0, result: "g" }),
+          h("feComponentTransfer", { in: "g", result: "m" }, h("feFuncR", { type: "linear", slope: .45, intercept: .72 }), h("feFuncG", { type: "linear", slope: .45, intercept: .72 }), h("feFuncB", { type: "linear", slope: .45, intercept: .72 }), h("feFuncA", { type: "table", tableValues: "1 1" })),
+          h("feBlend", { in: "SourceGraphic", in2: "m", mode: "multiply", result: "b" }),
+          h("feComposite", { in: "b", in2: "SourceGraphic", operator: "in" })),
+        h("radialGradient", { id: u + "rim", cx: .4, cy: .35, r: .7 }, rim.map((c, i) => h("stop", { key: i, offset: i / 2, stopColor: c }))),
+        h("radialGradient", { id: u + "well", cx: .5, cy: .5, r: .5 }, h("stop", { offset: .78, stopColor: bowl ? "#1d2226" : "#fbfbf8" }), h("stop", { offset: .93, stopColor: bowl ? "#121518" : "#f0f0ec" }), h("stop", { offset: 1, stopColor: bowl ? "#0a0c0e" : "#d9dbd6" })),
+        Object.values(defs)),
+      h("ellipse", { cx: 61, cy: 64, rx: 56, ry: 55, fill: "rgba(0,0,0,.45)", style: { filter: "blur(2px)" } }),
+      h("circle", { cx: 60, cy: 60, r: 56, fill: `url(#${u}rim)` }),
+      h("circle", { cx: 60, cy: 60, r: 55.4, fill: "none", stroke: bowl ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.9)", strokeWidth: .8 }),
+      h("circle", { cx: 60, cy: 60, r: bowl ? 46 : 43, fill: `url(#${u}well)` }),
+      h("path", { d: "M22 40 A44 44 0 0 1 50 17", fill: "none", stroke: bowl ? "rgba(255,255,255,.16)" : "rgba(255,255,255,.95)", strokeWidth: 2.4, strokeLinecap: "round" }),
       els);
   }
 
