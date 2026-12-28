@@ -1099,6 +1099,9 @@ html[dir=rtl] .sk-li{text-align:right}
 .fd-w{display:flex;flex-direction:column;gap:12px;margin:8px 0 14px}.fd-g>small{display:block;margin-bottom:6px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:11px;opacity:.75}
 .fd-w .pick-r{display:flex;flex-wrap:wrap;gap:7px}.ob-chip.fd{padding:8px 12px;font-size:13.5px}
 .ob-chip.fd.on{text-decoration:line-through;text-decoration-thickness:2px}
+
+/* Bouton Go pile au milieu : 2 onglets à gauche, 3 à droite, même largeur totale de chaque côté */
+.bottom{grid-template-columns:minmax(0,.6fr) repeat(2,minmax(0,1.2fr)) 76px repeat(3,minmax(0,1fr))!important}.bottom>button:first-child{grid-column:2}
 </style>
 </head>
 <body>
