@@ -150,5 +150,43 @@
   const Empty = ({ children }) => html`<div class="empty">${children}</div>`;
   const Note = ({ children, kind = "info" }) => html`<div class=${"note " + kind}><${Icon} n="info" s=${16}/><div>${children}</div></div>`;
 
-  window.UI = { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note, useWidth };
+
+  // ---------- Molette CORIACE (on choisit en faisant défiler, sans taper) ----------
+  const WH = 44;
+  function WheelCol({ items, index, onIndex }) {
+    const ref = React.useRef(null), tm = React.useRef(null);
+    React.useEffect(() => { if (ref.current) ref.current.scrollTop = index * WH; }, []);
+    const onScroll = () => { clearTimeout(tm.current); const el = ref.current; const i = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / WH))); if (i !== index) onIndex(i); tm.current = setTimeout(() => { el.scrollTo({ top: i * WH, behavior: "smooth" }); }, 120); };
+    return html`<div class="wh-col" ref=${ref} onScroll=${onScroll}><div class="wh-pad"></div>${items.map((l, i) => html`<div key=${i} class=${"wh-it" + (i === index ? " on" : Math.abs(i - index) === 1 ? " n1" : "")} onClick=${() => { ref.current.scrollTo({ top: i * WH, behavior: "smooth" }); }}>${l}</div>`)}<div class="wh-pad"></div></div>`;
+  }
+  function WheelSheet({ title, cols, onDone, onClose, extra }) {
+    const [idx, setIdx] = React.useState(cols.map(c => c.index));
+    return ReactDOM.createPortal(html`<div class="wh-ov" onClick=${onClose}><div class="wh-sh" onClick=${e => e.stopPropagation()}>
+      <div class="wh-h"><button class="wh-x" onClick=${onClose}>Annuler</button><b>${title}</b><button class="wh-ok" onClick=${() => onDone(idx)}>OK</button></div>
+      <div class="wh-w">${cols.map((c, k) => html`<${WheelCol} key=${k} items=${c.items} index=${idx[k]} onIndex=${i => setIdx(a => a.map((x, j) => j === k ? i : x))}/>`)}<div class="wh-band"></div></div>
+      ${extra ? html`<button class="wh-extra" onClick=${() => extra.onClick()}>${extra.label}</button>` : null}
+    </div></div>`, document.body);
+  }
+  // Ligne qui ouvre la molette pour choisir parmi des options [valeur, libellé]
+  function WheelPick({ label, value, opts, onPick }) {
+    const [open, setOpen] = React.useState(false);
+    const i = Math.max(0, opts.findIndex(([v]) => v === value));
+    return html`<button type="button" class="pick" onClick=${() => setOpen(true)}><span>${label}</span><b class="pick-v">${opts[i] ? opts[i][1] : ""}<${Icon} n="right" s=${16}/></b></button>
+      ${open ? html`<${WheelSheet} title=${label} cols=${[{ items: opts.map(o => o[1]), index: i }]} onClose=${() => setOpen(false)} onDone=${([k]) => { setOpen(false); onPick(opts[k][0]); }}/>` : null}`;
+  }
+  // Heure à la molette : heures + minutes (par 5)
+  const HH = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0")), MM = Array.from({ length: 12 }, (_, m) => String(m * 5).padStart(2, "0"));
+  function TimeWheel({ label, value, onChange, id }) {
+    const [open, setOpen] = React.useState(false);
+    const m = /^(\d{1,2}):(\d{2})/.exec(value || ""), h = m ? +m[1] : 7, mi = m ? Math.round(+m[2] / 5) % 12 : 0;
+    return html`<button type="button" id=${id} class="pick time" onClick=${() => setOpen(true)}><span>${label}</span><b class="pick-v">${value || "—"}<${Icon} n="right" s=${16}/></b></button>
+      ${open ? html`<${WheelSheet} title=${label} cols=${[{ items: HH, index: h }, { items: MM, index: mi }]} onClose=${() => setOpen(false)} onDone=${([a, b]) => { setOpen(false); onChange(HH[a] + ":" + MM[b]); }} extra=${value ? { label: "Effacer", onClick: () => { setOpen(false); onChange(""); } } : null}/>` : null}`;
+  }
+
+  // Rubrique repliable : on touche le titre, elle s'ouvre
+  function Fold({ t, cls, children }) {
+    const [o, setO] = React.useState(false);
+    return html`<div class=${"card fold" + (cls ? " " + cls : "") + (o ? " open" : "")}><button type="button" class="fold-h" aria-expanded=${o} onClick=${() => setO(!o)}><h4>${t}</h4><${Icon} n="right" s=${18}/></button><div class="fold-b">${children}</div></div>`;
+  }
+  window.UI = { Fold, WheelPick, TimeWheel, WheelSheet, html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note, useWidth };
 })();

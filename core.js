@@ -27,7 +27,7 @@
   const weekOf = s => Math.floor((progDay(s) - 1) / 7) + 1;
   // Type de journée selon le jour de la semaine
   const TYPE_BY_WD = { 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" };
-  const dayType = (s, core) => { core = core || curCore(); return (core && core.typeOverride && core.typeOverride[s]) || (core && core.plan && core.plan.week ? core.plan.week[parse(s).getDay()] : null) || TYPE_BY_WD[parse(s).getDay()]; };
+  const dayType = (s, core) => { core = core || curCore(); return (core && core.typeOverride && core.typeOverride[s]) || (core && core.weekSet && core.weekSet[parse(s).getDay()]) || (core && core.plan && core.plan.week ? core.plan.week[parse(s).getDay()] : null) || TYPE_BY_WD[parse(s).getDay()]; };
   const menuIndex = s => ((progDay(s) - 1) % 14 + 14) % 14;
   const toMin = t => { if (!t || !/^\d{1,2}:\d{2}$/.test(t)) return null; const [h, m] = t.split(":").map(Number); return h * 60 + m; };
   const fromMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ":" + pad(m % 60); };

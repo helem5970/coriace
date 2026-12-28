@@ -446,7 +446,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [typing, setTyping] = useState(true);
     useEffect(() => { const a = setTimeout(() => setTyping(false), 1100), b = setTimeout(onClose, 11000); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
     return ReactDOM.createPortal(html`<div class=${"sms" + (kind === "quote" ? " quote" : "")} role="status" onClick=${onClose}>
-      <div class="sms-av">${who.charAt(0)}</div>
+      <div class="sms-av" data-l=${who.charAt(0)}>${who.charAt(0)}</div>
       <div class="sms-b"><div class="sms-h"><b>${who}</b><small>${kind === "quote" ? "ta citation du soir" : "maintenant"}</small></div>
         ${typing ? html`<div class="sms-typing"><i></i><i></i><i></i></div>` : (kind === "quote" ? html`<p>« ${text} »</p>` : html`<p>${text}</p>`)}</div>
     </div>`, document.body);

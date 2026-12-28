@@ -1,7 +1,7 @@
 /* Écrans : sommeil, compléments, progression & bilans, paramètres & données */
 (function () {
   const { useState, useEffect, useMemo, useRef } = React;
-  const { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note } = window.UI;
+  const { Fold, html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note } = window.UI;
   const B = window.BP, V = window.BPV, S = window.BPStore;
   const rangeDays = (end, n) => Array.from({ length: n }, (_, i) => B.addDays(end, i - n + 1));
 
@@ -514,7 +514,9 @@
     const a = A || dates[0], b = Bd || dates[dates.length - 1];
     const ref = d => { const m = measures.list.find(x => x.date === d && x.photos && x.photos[pose]); return m ? photoSrc(m.photos[pose]) : null; };
     const POSES = [["front", "Face"], ["side", "Profil"], ["back", "Dos"]];
-    const upload = async (p, file) => {
+    const [old, setOld] = useState(null); // { file, date } : photo d'une autre date (avant)
+    const upload = async (p, file, onDate) => {
+      const date0 = onDate || date;
       setErr(null); setBusy(true);
       try {
         const url = await resize(file);
@@ -529,7 +531,7 @@
           refId = "ph" + B.uid();
           if (!S.savePhoto(refId, url)) throw new Error("Mémoire locale pleine : supprime d'anciennes photos ou active le stockage dans ton espace Claude.");
         }
-        S.setMeasures(m => { let x = m.list.find(y => y.date === date); if (!x) { x = { id: B.uid(), date, photos: {} }; m.list.push(x); } x.photos = Object.assign({}, x.photos, { [p]: refId }); });
+        S.setMeasures(m => { let x = m.list.find(y => y.date === date0); if (!x) { x = { id: B.uid(), date: date0, photos: {} }; m.list.push(x); } x.photos = Object.assign({}, x.photos, { [p]: refId }); });
       } catch (e) { setErr(e.message || String(e)); }
       setBusy(false);
     };
@@ -545,7 +547,13 @@
         ${busy ? html`<p class="muted">Traitement…</p>` : null}${err ? html`<p class="err">${err}</p>` : null}
       </div>
       <div class="card"><div class="row between wrap gap"><h4>Avant / après</h4><${Seg} value=${pose} onChange=${p => { setPose(p); setA(null); setBd(null); }} options=${POSES}/></div>
-        ${dates.length < 2 ? html`<${Empty}>Ajoute au moins deux photos « ${POSES.find(x => x[0] === pose)[1]} » à des dates différentes pour comparer.<//>` : html`
+        ${(() => { const l = POSES.find(x => x[0] === pose)[1];
+          const pickOld = f => { if (!f) return; const d = B.ymd ? B.ymd(new Date(f.lastModified)) : new Date(f.lastModified - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); setOld({ file: f, date: d < date ? d : B.addDays(date, -1) }); };
+          return old ? html`<div class="ph-old"><p class="small">Photo « ${l} » : choisis la date où elle a été prise.</p>
+              <label class="field"><span>Date de la photo</span><input class="inp" type="date" max=${B.addDays(date, -1)} value=${old.date} onChange=${e => e.target.value && setOld(Object.assign({}, old, { date: e.target.value }))}/></label>
+              <div class="row gap"><button class="btn" onClick=${async () => { const o = old; setOld(null); await upload(pose, o.file, o.date); setA(o.date); }}>Ajouter</button><button class="btn ghost" onClick=${() => setOld(null)}>Annuler</button></div></div>`
+            : html`<label class="btn ghost sm ph-add"><input type="file" accept="image/*" hidden onChange=${e => { pickOld(e.target.files[0]); e.target.value = ""; }}/>+ Ajouter une ancienne photo « ${l} »</label>`; })()}
+        ${dates.length < 2 ? html`<${Empty}>Ajoute une photo « ${POSES.find(x => x[0] === pose)[1]} » d'une autre date (bouton ci-dessus) pour voir ton avant / après.<//>` : html`
           <div class="grid g2 tight"><${Select} id="ph-a" label="Avant" value=${a} onChange=${setA} options=${dates.map(d => [d, B.fmtShort(d)])}/><${Select} id="ph-b" label="Après" value=${b} onChange=${setBd} options=${dates.map(d => [d, B.fmtShort(d)])}/></div>
           <div class="cmp"><img src=${ref(a)} alt="Avant"/><div class="cmp-b" style=${{ clipPath: `inset(0 0 0 ${cut}%)` }}><img src=${ref(b)} alt="Après"/></div><i style=${{ left: cut + "%" }}></i></div>
           <input type="range" min="0" max="100" value=${cut} onInput=${e => setCut(+e.target.value)} aria-label="Curseur avant/après" class="range"/>`}
@@ -671,13 +679,26 @@
     const cloudTxt = { pending: "connexion…", on: "active", cache: "copie en cache (non confirmée)", off: "indisponible dans cette vue", error: "erreur : " + status.error }[status.cloud];
     return html`<div class="screen">
       <h2 class="np-h">Paramètres</h2>
-      <div class="card"><h4>Mes horaires</h4><p class="muted small">Servent à placer ta journée sur l'accueil.</p>
+      <${Fold} t="Mes horaires"><p class="muted small">Servent à placer ta journée sur l'accueil.</p>
         ${(() => { const any = Object.values(core.schedule)[0] || {}; const setAll = (k, v) => S.setCore(c => { Object.keys(c.schedule).forEach(t => { if (k !== "training" || (B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu")) c.schedule[t] = Object.assign({}, c.schedule[t], { [k]: v }); }); });
           const tr = (Object.entries(core.schedule).find(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu") || [, {}])[1];
-          return html`<div class="grid g3 tight"><${TimeField} id="set-wake" label="Lever" value=${any.wake || ""} onChange=${v => setAll("wake", v)}/><${TimeField} id="set-bed" label="Coucher" value=${any.bed || ""} onChange=${v => setAll("bed", v)}/><${TimeField} id="set-tr" label="Séance" value=${tr.training || ""} onChange=${v => setAll("training", v)}/></div>`; })()}</div>
-      <div class="card"><h4>Séance</h4><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/></div>
+          return html`<div class="picks"><${window.UI.TimeWheel} id="set-wake" label="Lever" value=${any.wake || ""} onChange=${v => setAll("wake", v)}/><${window.UI.TimeWheel} id="set-bed" label="Coucher" value=${any.bed || ""} onChange=${v => setAll("bed", v)}/><${window.UI.TimeWheel} id="set-tr" label="Séance" value=${tr.training || ""} onChange=${v => setAll("training", v)}/></div>`; })()}<//>
+      <${Fold} t="Ma semaine">
+          ${(() => { const base = d => (core.plan && core.plan.week ? core.plan.week[d] : null) || ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" })[d];
+            const ws = core.weekSet || {}, cur = d => ws[d] || base(d);
+            const types = []; [1, 2, 3, 4, 5, 6, 0].forEach(d => { const t = base(d); if (t && !types.includes(t)) types.push(t); });
+            const kind = types.map(t => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind);
+            if (!kind.includes("foot") && (B.isLegacy(core) || (core.profile.answers && core.profile.answers.sport))) types.push(B.isLegacy(core) ? "foot" : "sport");
+            if (!kind.includes("rest")) types.push(B.isLegacy(core) ? "repos" : "rest");
+            const opts = types.filter(t => B.DAY_TYPES[t]).map(t => [t, B.DAY_TYPES[t].label]);
+            const set = (d, t) => S.setCore(c => { const w = Object.assign({}, c.weekSet || {}); if (t === base(d)) delete w[d]; else w[d] = t; c.weekSet = w; });
+            return html`<div class="wk-set"><p class="muted small">Touche un jour pour changer ce que tu y fais (foot, séance, repos…). Tes menus et tes rappels suivent.</p>
+              <div class="picks">${[1, 2, 3, 4, 5, 6, 0].map(d => html`<${window.UI.WheelPick} key=${d} label=${B.WD[d].charAt(0).toUpperCase() + B.WD[d].slice(1)} value=${cur(d)} opts=${opts} onPick=${t => set(d, t)}/>`)}</div>
+              ${Object.keys(ws).length ? html`<button class="link small" onClick=${() => S.setCore(c => { delete c.weekSet; })}>Remettre ma semaine d'origine</button>` : null}</div>`; })()}
+        <//>
+      <${Fold} t="Séance"><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/><//>
       <div class="grid g2">
-        <div class="card"><h4>Sauvegarde de mes données</h4>
+        <${Fold} t="Sauvegarde de mes données">
           <ul class="list">
             ${window.claude ? html`<li><span>Espace privé Claude (multi-appareils)</span><b class=${status.cloud === "on" ? "acc" : status.cloud === "error" ? "err" : ""}>${cloudTxt}</b></li>` : null}
             <li><span>Copie sur cet appareil</span><b class=${status.local ? "acc" : "err"}>${status.local ? "active" : "indisponible"}</b></li>
@@ -699,20 +720,20 @@
           <button class="btn danger sm" onClick=${() => setConfirm({ title: "Réinitialiser", text: "Toutes tes saisies (repas, séances, mesures, sommeil, réglages) seront effacées, ici et dans ton espace Claude. Pense à exporter avant.", typed: "EFFACER", danger: true, ok: () => S.resetAll().then(() => setMsg("Données réinitialisées.")) })}>Réinitialiser toutes les données</button>
           ${msg ? html`<p class="chip">${msg}</p>` : null}
           ${txt ? html`<div class="card inset"><div class="row between"><b>${txt.filename}</b><button class="btn sm" onClick=${() => navigator.clipboard.writeText(txt.data).then(() => setMsg("Copié dans le presse-papiers."), () => setMsg("Copie refusée : sélectionne le texte à la main."))}>Copier</button></div><textarea class="ta" rows="6" readonly value=${txt.data}></textarea></div>` : null}
-        </div>
-        <div class="card faq"><h4>Questions fréquentes</h4>
+        <//>
+        <${Fold} t="Questions fréquentes" cls="faq">
           ${FAQ.map(([q, a]) => html`<details key=${q} class="hist"><summary><b>${q}</b></summary><p class="muted">${a}</p></details>`)}
-        </div>
-        <div class="card"><h4>Bien démarrer</h4><p class="muted small">La vidéo et le guide qui expliquent comment utiliser l'app au quotidien.</p>
-          <div class="row gap wrap"><button class="btn" onClick=${() => window.BPTuto && window.BPTuto("video")}>Revoir la vidéo tuto</button>${window.claude ? html`<button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("bonus")}>Vidéo des bonus Claude</button>` : null}<button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("guide")}>Guide rapide</button></div></div>
-        <div class="card"><h4>Mon programme</h4>
-          ${B.isLegacy(core) ? html`<p class="muted small">Programme d'origine (Push / Pull / Legs, football le vendredi).</p>` : html`<p class="muted small">${[1, 2, 3, 4, 5, 6, 0].map(d => B.WD[d].slice(0, 3) + " " + B.DAY_TYPES[core.plan.week[d]].label).join(" · ")}</p>`}
+        <//>
+        <${Fold} t="Bien démarrer"><p class="muted small">La vidéo et le guide qui expliquent comment utiliser l'app au quotidien.</p>
+          <div class="row gap wrap"><button class="btn" onClick=${() => window.BPTuto && window.BPTuto("video")}>Revoir la vidéo tuto</button>${window.claude ? html`<button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("bonus")}>Vidéo des bonus Claude</button>` : null}<button class="btn ghost" onClick=${() => window.BPTuto && window.BPTuto("guide")}>Guide rapide</button></div><//>
+        <${Fold} t="Mon programme">
+          ${B.isLegacy(core) ? html`<p class="muted small">Programme d'origine (Push / Pull / Legs + football).</p>` : html`<p class="muted small">${[1, 2, 3, 4, 5, 6, 0].map(d => B.WD[d].slice(0, 3) + " " + B.DAY_TYPES[(core.weekSet && core.weekSet[d]) || core.plan.week[d]].label).join(" · ")}</p>`}
           ${!B.isLegacy(core) && core.plan.analysis ? html`<details class="hist"><summary><b>Analyse et étapes de mon programme</b> · ${core.plan.weeks} semaines</summary><${window.SC4.PlanInsight} plan=${core.plan}/></details>` : null}
           <button class="btn ghost" onClick=${() => window.BPRedo && window.BPRedo()}>Refaire le questionnaire</button>
           <p class="muted small">Nouveau poids, nouvel objectif, plus ou moins de séances, autre matériel : le programme et les objectifs sont recalculés, puis tu les valides. Ton historique est conservé.</p>
-        </div>
+        <//>
         <${window.BPRem.Reminders} core=${core} download=${download}/>
-        <div class="card"><h4>Objectifs quotidiens</h4>
+        <${Fold} t="Objectifs quotidiens">
           <div class="grid g3 tight">
             <${NumField} id="g-k" label="Calories" unit="kcal" value=${g.kcal} min=${1200} max=${5000} onChange=${v => setG("kcal", v)}/>
             <${NumField} id="g-p" label="Protéines" unit="g" value=${g.p} min=${50} max=${350} onChange=${v => setG("p", v)}/>
@@ -732,10 +753,10 @@
             <${Select} id="p-s" label="Sexe" value=${p.sex} onChange=${v => S.setCore(c => { c.profile.sex = v; })} options=${[["H", "Homme"], ["F", "Femme"]]}/>
           </div>
           <p class="muted small">Poids utilisé : dernière mesure (${B.r1(w)} kg). ${B.isLegacy(core) ? "" : [{ halal: "Halal", sanporc: "Sans porc", vege: "Végétarien", aucun: "" }[p.diet] || "", (p.injuries || []).length ? "À ménager : " + p.injuries.join(", ") : "", p.answers && p.answers.dislikes ? "N'aime pas : " + p.answers.dislikes : ""].filter(Boolean).join(" · ")}</p>
-        </div>
+        <//>
       </div>
       <div class="grid g2">
-        <div class="card"><h4>Dépense énergétique : méthode de calcul</h4>
+        <${Fold} t="Dépense énergétique : méthode de calcul">
           <${Seg} value=${s.energyMethod} onChange=${v => setS("energyMethod", v)} options=${[["base", "Base + activités"], ["factor", "Facteur d'activité global"]]}/>
           ${s.energyMethod === "base" ? html`<div class="grid g2 tight"><${NumField} id="s-bf" label="Facteur de base hors sport" value=${s.baseFactor} min=${1.1} max=${1.4} onChange=${v => v && setS("baseFactor", v)}/><${NumField} id="s-sb" label="Pas déjà inclus dans la base" value=${s.stepsBaseline} min=${0} max=${8000} onChange=${v => v != null && setS("stepsBaseline", v)}/></div>
             <p class="muted small">Dépense = MB × ${String(s.baseFactor).replace(".", ",")} + pas au-delà de ${s.stepsBaseline} (≈ 0,0005 kcal × kg par pas) + calories actives des séances (MET − 1). Les calories actives d'une montre, si tu les saisis, remplacent pas + séances.</p>` :
@@ -750,8 +771,8 @@
             <p><b>Calories consommées</b> : ce que tu as réellement mangé et validé dans le journal.</p>
             <p><b>Déficit calorique</b> : dépense totale − calories consommées. Exemple : 2 800 − 2 500 = 300 kcal. C'est une estimation : il ne se convertit pas en une quantité certaine de graisse perdue.</p>
           </details>
-        </div>
-        <div class="card"><h4>Installer sur l'écran d'accueil de l'iPhone</h4>
+        <//>
+        <${Fold} t="Installer sur l'écran d'accueil de l'iPhone">
           <ol class="bul">
             <li>Ouvre ce lien d'artefact dans Safari (bouton de partage › « Ouvrir dans Safari » si besoin).</li>
             <li>Touche Partager › « Sur l'écran d'accueil ». L'app s'ouvre ensuite en un geste, avec la sauvegarde dans ton espace Claude.</li>
@@ -760,7 +781,7 @@
           <p class="muted small">Pour une version 100 % autonome : télécharge les fichiers de l'app (index.html et tous les fichiers .js) et dépose-les sur un hébergeur statique (GitHub Pages, Netlify). La sauvegarde utilisera alors le stockage local du navigateur ; transfère tes données avec Export/Import JSON.</p>
           <h4>Divers</h4>
           <${Check} on=${s.beep} onClick=${() => setS("beep", !s.beep)} label="Signal sonore à la fin du repos"/>
-        </div>
+        <//>
       </div>
       ${confirm ? html`<${Confirm} title=${confirm.title} text=${confirm.text} typed=${confirm.typed} danger=${confirm.danger} onOk=${confirm.ok} onClose=${() => setConfirm(null)}/>` : null}
     </div>`;
