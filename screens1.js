@@ -325,6 +325,7 @@
     const day = days[date] || B.emptyDay(date);
     const [now, setNow] = useState(Date.now());
     const [swapOpen, setSwapOpen] = useState(false);
+    const [histOpen, setHistOpen] = useState(false);
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
     const a = day.active && day.active.type === type ? day.active : null;
     const start = express => { beep.arm(); S.setDay(date, d => { d.active = { type, startTs: Date.now(), express, idx: -1, ex: {}, pain: {}, restEnd: null, restTotal: 0, warmEnd: null, phase: "run" }; }); };
@@ -334,7 +335,7 @@
     useEffect(() => { document.title = a && a.restEnd && restLeft > 0 ? "⏱ " + Math.floor(restLeft / 60) + ":" + String(restLeft % 60).padStart(2, "0") + " · Coriace" : "CORIACE — Lâche rien"; }, [restLeft, !!a]);
     useEffect(() => { let lock = null; const get = () => { if (a && navigator.wakeLock && document.visibilityState === "visible") navigator.wakeLock.request("screen").then(l => { lock = l; }).catch(() => { }); };
       get(); document.addEventListener("visibilitychange", get); return () => { document.removeEventListener("visibilitychange", get); if (lock) lock.release().catch(() => { }); }; }, [!!a]);
-    useEffect(() => { if (a && a.restEnd && restLeft === 0 && beeped.current !== a.restEnd) { beeped.current = a.restEnd; if (core.settings.beep) beep.play(); } }, [restLeft]);
+    useEffect(() => { if (a && a.restEnd && restLeft === 0 && beeped.current !== a.restEnd) { beeped.current = a.restEnd; if (core.settings.beep) beep.play(); const end = a.restEnd; setTimeout(() => upd(x => { if (x.restEnd === end) { x.restEnd = null; if (x.restNext) { x.idx++; x.restNext = false; } } }), 1500); } }, [restLeft]);
 
     if (!a) {
       const plan = B.planSets(type, false), ex = B.planSets(type, true);
@@ -393,7 +394,7 @@
     const painMax = pains.reduce((m, p) => Math.max(m, p.knee || 0), 0);
     const rising = pains.length >= 2 && (pains[pains.length - 1].knee || 0) > (pains[pains.length - 2].knee || 0);
     const setRow = (i, k, v) => upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); r[i] = Object.assign({}, r[i], { [k]: v }); x.ex[e.id] = r; });
-    const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done; r[i] = Object.assign({}, r[i], { done: !was }); x.ex[e.id] = r; if (!was) { const rest = e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; } }); };
+    const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done; r[i] = Object.assign({}, r[i], { done: !was }); x.ex[e.id] = r; if (!was) { const last = r.filter(z => z.done).length >= n && x.idx < list.length - 1; const rest = last ? Math.max(e.rest, 120) : e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; x.restNext = last; } }); };
     const prevRow = i => (last && last.sets[i]) || (last && last.sets[last.sets.length - 1]) || null;
     const nextE = list[a.idx + 1];
     const tones = ["t-train", "t-water", "t-dawn", "t-food", "t-task"];
@@ -418,22 +419,36 @@
           ${alts.map(x => html`<button key=${x.id} class="btn ghost wide" onClick=${() => { setSwapOpen(false); upd(y => { y.swap = Object.assign({}, y.swap, { [orig]: x.id }); }); }}>${x.name}<small class="muted"> · ${x.group}${B.history(days, x.id).length ? " · déjà noté" : ""}</small></button>`)}
           <button class="link small" onClick=${() => setSwapOpen(false)}>Annuler</button></div>`
           : html`<button class="link small swap-l" onClick=${() => setSwapOpen(true)}>Machine prise ? Remplacer cet exo</button>`; })()}
-      <p class="muted">${last ? "Séance précédente (" + B.fmtShort(last.date) + ") : " + last.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : "") + s.reps).join(" · ") : "Première fois : renseigne la charge utilisée."}</p>
-      <p class=${sug.up ? "acc" : "muted"}>${sug.text}</p>
+      ${last ? html`<div class="wo-last">
+          <div class="row between center"><b>La dernière fois</b><small>${B.fmtShort(last.date)}${h.length > 1 ? html` · <button class="link small" onClick=${() => setHistOpen(!histOpen)}>${histOpen ? "masquer" : "historique"}</button>` : null}</small></div>
+          <div class="wo-lsets">${last.sets.map((s, i) => html`<span key=${i}><small>S${i + 1}</small>${s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : ""}${s.reps}${e.unit === "sec" ? " s" : ""}</span>`)}</div>
+          ${histOpen ? html`<div class="wo-hist">${h.slice(-4, -1).reverse().map(x => html`<p key=${x.date}><small>${B.fmtShort(x.date)}</small> ${x.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + "×" : "") + s.reps).join(" · ")}</p>`)}</div>` : null}
+          <p class=${"wo-sug" + (sug.up ? " up" : "")}>${sug.up ? "💪 " : ""}${sug.text}</p>
+          ${!rows.some(r => r.done || r.w != null || r.reps != null) ? html`<button class="btn ghost sm wide" onClick=${() => upd(x => { const r = []; for (let i = 0; i < n; i++) { const p = prevRow(i); r.push({ w: p && p.w != null && p.w !== "" ? p.w : null, reps: p ? p.reps : null, rir: null, done: false }); } x.ex[e.id] = r; })}>↺ Reprendre les mêmes charges</button>` : null}
+        </div>` : html`<p class="muted">Première fois sur cet exercice : note la charge utilisée, l'app s'en souviendra la prochaine fois.</p><p class="muted">${sug.text}</p>`}
       <div class="sets">
         <div class="set-h"><span>Série</span><span>${e.unit === "sec" ? "—" : "Charge (kg)"}</span><span>${e.unit === "sec" ? "Secondes" : "Rép."}</span><span>RIR</span><span></span></div>
         ${rows.map((r, i) => { const p = prevRow(i); return html`<div key=${i} class=${"set" + (r.done ? " done" : "")}>
-          <span>${i + 1}</span>
+          <span>${i + 1}${p ? html`<small class="set-prev">${p.w != null && p.w !== "" ? B.r1(p.w) + "×" : ""}${p.reps}</small>` : null}</span>
           ${e.unit === "sec" ? html`<span class="muted">PDC</span>` : html`<input inputmode="decimal" aria-label=${"Charge série " + (i + 1)} value=${r.w == null ? "" : r.w} placeholder=${p && p.w != null && p.w !== "" ? String(p.w) : "kg"} onInput=${ev => setRow(i, "w", ev.target.value.replace(",", "."))}/>`}
           <input inputmode="numeric" aria-label=${"Répétitions série " + (i + 1)} value=${r.reps == null ? "" : r.reps} placeholder=${p ? String(p.reps) : String(e.rmax)} onInput=${ev => setRow(i, "reps", ev.target.value)}/>
           <select aria-label=${"RIR série " + (i + 1)} value=${r.rir == null ? "" : r.rir} onChange=${ev => setRow(i, "rir", ev.target.value)}><option value="">–</option>${[0, 1, 2, 3, 4].map(v => html`<option key=${v} value=${v}>${v}</option>`)}</select>
           <button class=${"setok" + (r.done ? " on" : "")} aria-label=${"Valider la série " + (i + 1)} onClick=${() => toggle(i)}><${Icon} n="check" s=${18} w=${3}/></button>
         </div>`; })}
       </div>
-    ${a.restEnd && restLeft > 0 ? html`<div class="rest inl"><div><small>Récupération</small><b>${mmss(restLeft)}</b></div>
-      <div class="bar"><i style=${{ width: (100 - restLeft / (a.restTotal || 60) * 100) + "%" }}></i></div>
-      <button class="btn ghost sm" onClick=${() => upd(x => { x.restEnd += 15000; x.restTotal += 15; })}>+15 s</button>
-      <button class="btn sm" onClick=${() => upd(x => { x.restEnd = null; })}>Passer</button></div>` : a.restEnd && restLeft === 0 ? html`<div class="rest inl go"><b>Repos terminé — série suivante</b><button class="btn sm" onClick=${() => upd(x => { x.restEnd = null; })}>OK</button></div>` : null}
+    ${a.restEnd ? (() => { const tot = a.restTotal || 60, frac = Math.max(0, Math.min(1, restLeft / tot)), N = 60, lit = Math.ceil(frac * N);
+        const close = () => upd(x => { x.restEnd = null; if (x.restNext) { x.idx++; x.restNext = false; } });
+        const nd = (a.ex[e.id] || []).filter(z => z.done).length, ne = a.restNext ? nextE : e, np = a.restNext ? null : prevRow(nd);
+        return html`<div class=${"rest-ov" + (restLeft === 0 ? " go" : "")} role="dialog" aria-label="Temps de repos">
+        <p class="kick">${a.restNext ? "Repos avant le prochain exercice" : "Repos · série " + (nd + 1) + " / " + n + " ensuite"}</p>
+        <div class="rt-ring"><svg viewBox="0 0 200 200">${Array.from({ length: N }, (_, k) => { const ang = k / N * 2 * Math.PI - Math.PI / 2, r1 = 84, r2 = k % 5 === 0 ? 98 : 94;
+            return html`<line key=${k} x1=${100 + r1 * Math.cos(ang)} y1=${100 + r1 * Math.sin(ang)} x2=${100 + r2 * Math.cos(ang)} y2=${100 + r2 * Math.sin(ang)} class=${k < lit ? "on" : ""}/>`; })}</svg>
+          <div class="rt-c"><b>${restLeft >= 60 ? mmss(restLeft) : restLeft}</b><small>${restLeft === 0 ? "C'est reparti" : restLeft >= 60 ? "minutes" : "secondes"}</small></div></div>
+        ${ne ? html`<div class="rt-next"><small>${a.restNext ? "Prochain exercice" : "Prochaine série"}</small><b>${ne.name}</b>${np ? html`<span>La dernière fois : ${np.w != null && np.w !== "" ? B.r1(np.w) + " kg × " : ""}${np.reps}</span>` : null}</div>` : null}
+        <div class="row gap rt-btns">${restLeft > 0 ? html`<button class="btn ghost" onClick=${() => upd(x => { x.restEnd = Math.max(Date.now(), x.restEnd - 15000); })}>−15 s</button>
+          <button class="btn ghost" onClick=${() => upd(x => { x.restEnd += 15000; x.restTotal += 15; })}>+15 s</button>
+          <button class="btn" onClick=${close}>Passer</button>` : html`<button class="btn wide" onClick=${close}>${a.restNext ? "Exercice suivant" : "Série suivante"} <${Icon} n="right" s=${16}/></button>`}</div>
+      </div>`; })() : null}
       <p class="muted small">RIR : répétitions en réserve (3 = trois restantes, 0 = échec). ${B.isLegacy() ? (e.day === "legs" ? "Jambes : vise RIR 3 avant le football." : "Haut du corps : vise RIR 1–2.") : "Vise " + (e.rir || "RIR 1–2") + "."}</p>
       ${(B.isLegacy() && e.day === "legs") || (!B.isLegacy() && B.kneeCare() && e.knee) ? html`<div class="card inset">
         <h5>${B.isLegacy() ? "Genou gauche" : "Genou"} & fatigue sur cet exercice</h5>

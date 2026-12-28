@@ -1,6 +1,6 @@
 /* Écrans : sommeil, compléments, progression & bilans, paramètres & données */
 (function () {
-  const { useState, useEffect, useMemo } = React;
+  const { useState, useEffect, useMemo, useRef } = React;
   const { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Confirm, Stat, Empty, Note } = window.UI;
   const B = window.BP, V = window.BPV, S = window.BPStore;
   const rangeDays = (end, n) => Array.from({ length: n }, (_, i) => B.addDays(end, i - n + 1));
@@ -212,6 +212,84 @@
     </div>`;
   }
 
+  // ---------- Bilan photo : la balance se lit toute seule, les photos ont un mot du coach ----------
+  const savePose = async (core, date, p, file) => {
+    const url = await resize(file); let refId;
+    if (core.settings.photosCloud) {
+      const assets = window.claude && await window.claude.use("assets"); if (!assets) throw new Error("Stockage de photos dans ton espace Claude indisponible ici.");
+      const bin = atob(url.split(",")[1]); const arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      refId = "asset:" + (await assets.upload(new Blob([arr], { type: "image/jpeg" }))).id;
+    } else { refId = "ph" + B.uid(); if (!S.savePhoto(refId, url)) throw new Error("Mémoire locale pleine : supprime d'anciennes photos."); }
+    S.setMeasures(m => { let x = m.list.find(y => y.date === date); if (!x) { x = { id: B.uid(), date, photos: {} }; m.list.push(x); } x.photos = Object.assign({}, x.photos, { [p]: refId }); });
+  };
+  const SCAN = [["weight", "Poids", "kg", 30, 250], ["bmi", "IMC", "", 10, 60], ["fat", "Masse grasse", "%", 3, 60], ["muscle", "Masse musculaire", "kg", 10, 100], ["water", "Eau corporelle", "%", 30, 80], ["visceral", "Graisse viscérale", "", 1, 30], ["bone", "Masse osseuse", "kg", 1, 6], ["bmr", "Métabolisme de base", "kcal", 800, 4000]];
+  function BodyCheck({ st, date }) {
+    const { core, measures } = st;
+    const [sampler, setSampler] = useState(null), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [scan, setScan] = useState(null), [ask, setAsk] = useState(false);
+    const inp = useRef(null);
+    useEffect(() => { let live = true; const g = window.SC5 && window.SC5.getSampler; if (g) g().then(x => live && setSampler(() => x)); return () => { live = false; }; }, []);
+    const today = measures.list.find(m => m.date === date) || {}, ph = today.photos || {};
+    const POSES = [["front", "Face"], ["side", "Profil"], ["back", "Dos"]];
+    const fail = e => setErr(e && e.code === "rate_limited" ? "Trop de demandes pour l'instant : réessaie dans un moment." : e && e.code === "not_granted" ? "Analyse refusée." : (e && e.message) || "L'analyse n'a pas marché, réessaie.");
+    const readScan = async ev => {
+      const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f || !sampler) return;
+      setBusy("scan"); setErr(""); setScan(null);
+      try {
+        const img = await window.SC5.shrink(f, 1600, 0.85);
+        const v = await sampler.json("Voici la photo d'un bilan de composition corporelle (écran ou ticket d'une balance d'impédancemétrie, par exemple en salle de sport). Lis les valeurs affichées.\n" +
+          "Réponds uniquement avec un objet JSON : {" + SCAN.map(([k, l, u]) => "\"" + k + "\": nombre ou null (" + l + (u ? ", en " + u : "") + ")").join(", ") + "}.\n" +
+          "Règles : recopie exactement les nombres écrits, n'en calcule ni n'en devine aucun ; mets null pour une valeur absente ou illisible. Si ce n'est pas un bilan de ce type, mets tout à null.", { images: [img], modelTier: "default" });
+        const out = {}; SCAN.forEach(([k, , , lo, hi]) => { const n = v && typeof v[k] === "number" ? v[k] : null; if (n != null && isFinite(n) && n >= lo && n <= hi) out[k] = Math.round(n * 10) / 10; });
+        if (!Object.keys(out).length) throw new Error("Je n'ai lu aucune valeur. Reprends la photo bien en face, nette, avec tous les chiffres.");
+        setScan(out);
+      } catch (e) { fail(e); }
+      setBusy("");
+    };
+    const saveScan = () => { S.setMeasures(m => { let x = m.list.find(y => y.date === date); if (!x) { x = { id: B.uid(), date, photos: {} }; m.list.push(x); } Object.assign(x, scan, { note: x.note || "Bilan balance (photo)" }); }); setScan(null); };
+    const upload = async (p, f) => { setErr(""); setBusy(p); try { await savePose(core, date, p, f); } catch (e) { setErr(e.message || String(e)); } setBusy(""); };
+    const blobOf = async ref => { const src = photoSrc(ref); const r = await fetch(src); return window.SC5.shrink(await r.blob(), 900, 0.8); };
+    const analyse = async () => {
+      setAsk(false); setBusy("ai"); setErr("");
+      try {
+        const before = measures.list.filter(m => m.date < date && m.photos && POSES.some(([p]) => m.photos[p])).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+        const imgs = [], desc = [];
+        if (before) for (const [p, l] of POSES) if (before.photos[p]) { imgs.push(await blobOf(before.photos[p])); desc.push("Image " + imgs.length + " : " + l + ", le " + B.fmtShort(before.date)); }
+        for (const [p, l] of POSES) if (ph[p]) { imgs.push(await blobOf(ph[p])); desc.push("Image " + imgs.length + " : " + l + ", aujourd'hui"); }
+        const g = (window.BPPlan.GOALS || {})[(core.profile || {}).goal]; 
+        const v = await sampler.json("Tu es un coach sportif bienveillant. Voici des photos de suivi physique d'une personne qui s'entraîne. " + desc.join(". ") + ".\n" +
+          "Objectif de la personne : " + ((g && g.label) || "progresser") + ".\n" +
+          "Réponds uniquement avec un objet JSON : {\"resume\": \"une phrase\", \"points\": [\"2 à 4 observations courtes\"], \"posture\": \"une phrase ou vide\", \"conseil\": \"une action concrète pour les 2 prochaines semaines\"}.\n" +
+          "Règles strictes : décris seulement ce qui est visible" + (before ? " et les changements entre les deux dates" : "") + " (silhouette, définition, posture). Ne donne aucun chiffre (ni masse grasse, ni poids, ni âge), aucun avis sur le potentiel génétique, aucun diagnostic médical, aucun jugement sur l'apparence ou l'attirance. " +
+          "Si la lumière ou le cadrage diffèrent trop pour comparer, dis-le. Tutoie, en français, ton encourageant et honnête.", { images: imgs, modelTier: "default" });
+        const txt = x => String(x || "").slice(0, 240);
+        const ai = { date, resume: txt(v && v.resume), points: (v && Array.isArray(v.points) ? v.points : []).slice(0, 4).map(txt), posture: txt(v && v.posture), conseil: txt(v && v.conseil), compare: before ? before.date : null };
+        if (!ai.resume) throw new Error("Pas de réponse exploitable, réessaie.");
+        S.setMeasures(m => { let x = m.list.find(y => y.date === date); if (x) x.ai = ai; });
+      } catch (e) { fail(e); }
+      setBusy("");
+    };
+    const lastAi = measures.list.filter(m => m.ai).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+    const nPh = POSES.filter(([p]) => ph[p]).length;
+    return html`<div class="sl-card"><small>📸 Ton bilan</small>
+      ${sampler ? html`<button class="btn wide" disabled=${!!busy} onClick=${() => inp.current && inp.current.click()}>${busy === "scan" ? "Lecture du bilan…" : "📄 Photo de mon bilan balance"}</button>
+        <input ref=${inp} type="file" accept="image/*" hidden onChange=${readScan}/>
+        <p class="muted small">L'écran ou le ticket de la balance de ta salle : Claude lit les chiffres, tu valides, tes progrès se remplissent.</p>` : html`<p class="muted small">La lecture automatique du bilan et l'analyse des photos marchent dans la version Claude de l'appli.</p>`}
+      ${scan ? html`<div class="bc-scan"><b>J'ai lu :</b>${SCAN.filter(([k]) => scan[k] != null).map(([k, l, u]) => html`<div key=${k} class="row between"><span>${l}</span><b>${String(scan[k]).replace(".", ",")} ${u}</b></div>`)}
+        <p class="muted small">Vérifie avec ta photo avant d'enregistrer.</p>
+        <div class="row gap"><button class="btn grow" onClick=${saveScan}>C'est juste, enregistrer</button><button class="btn ghost" onClick=${() => setScan(null)}>Annuler</button></div></div>` : null}
+      <div class="bc-ph">${POSES.map(([p, l]) => { const src = ph[p] && photoSrc(ph[p]); return html`<label key=${p} class=${"bc-slot" + (src ? " on" : "")}>
+        ${src ? html`<img src=${src} alt=${"Photo " + l}/>` : html`<span>${busy === p ? "…" : "＋"}</span>`}<small>${l}</small>
+        <input type="file" accept="image/*" hidden onChange=${e => e.target.files[0] && upload(p, e.target.files[0])}/></label>`; })}</div>
+      <p class="muted small">Tes photos restent sur ton téléphone. Elles ne partent nulle part sans ton accord.</p>
+      ${sampler && nPh ? (ask ? html`<div class="bc-ask"><p><b>Envoyer tes ${nPh} photo${nPh > 1 ? "s" : ""} à Claude pour cette analyse ?</b> Elles servent seulement à cette réponse. Pas de chiffres inventés, pas d'avis sur ton potentiel, pas de diagnostic médical.</p>
+          <div class="row gap"><button class="btn grow" onClick=${analyse}>Oui, analyser</button><button class="btn ghost" onClick=${() => setAsk(false)}>Non</button></div></div>`
+        : html`<button class="btn ghost wide" disabled=${!!busy} onClick=${() => setAsk(true)}>${busy === "ai" ? "Claude regarde tes photos…" : "✨ Avis du coach sur mes photos"}</button>`) : null}
+      ${lastAi && lastAi.ai ? html`<div class="bc-ai"><small>Mot du coach · ${B.fmtShort(lastAi.ai.date)}${lastAi.ai.compare ? " (comparé au " + B.fmtShort(lastAi.ai.compare) + ")" : ""}</small><b>${lastAi.ai.resume}</b>
+        <ul>${lastAi.ai.points.map((x, i) => html`<li key=${i}>${x}</li>`)}${lastAi.ai.posture ? html`<li>${lastAi.ai.posture}</li>` : null}</ul>${lastAi.ai.conseil ? html`<p><b>👉 </b>${lastAi.ai.conseil}</p>` : null}</div>` : null}
+      ${err ? html`<p class="err">${err}</p>` : null}
+    </div>`;
+  }
+
   // ---------- Progrès ludique : rang, badges, poids à la molette, ta semaine ----------
   const RANKS = [[0, "Recrue", "I"], [7, "Solide", "II"], [21, "Coriace", "III"], [42, "Inarrêtable", "IV"], [70, "Légende", "V"]];
   function Progress({ st, date, sub, setSub }) {
@@ -255,6 +333,7 @@
             ${ws.length > 1 ? html`<${LineChart} h=${110} xs=${ws.slice(-12).map(m => B.fmtDM(m.date))} series=${[{ pts: ws.slice(-12).map((m, i) => [i, m.weight]), color: "#9FD0FF" }]}/>` : null}
             <button class="btn ghost wide" onClick=${() => { setKg(null); setWeigh(true); }}>⚖️ Noter mon poids</button>`}
       </div>
+      <${BodyCheck} st=${st} date=${date}/>
       <div class="sl-card"><small>Tes badges · ${BADGES.filter(b => b[2]).length}/${BADGES.length}</small>
         <div class="pg-badges">${BADGES.map(([e, l, ok]) => html`<div key=${l} class=${ok ? "on" : ""}><span>${ok ? e : "🔒"}</span><small>${l}</small></div>`)}</div></div>
       <button class="s-link" onClick=${() => setSub("semaine")}>Plus de détails (mensurations, courbes, photos, bilans…)</button>
