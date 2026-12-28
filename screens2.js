@@ -138,6 +138,7 @@
     const prof = core.profile || {};
     const tot = B.sumM(menu.map(mid => B.mealMacro(mid, core)));
     const ate = slot => (day.food || []).some(x => x.validated && x.meal === slot);
+    const eatenOf = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
     const fr = n => Math.round(n || 0).toLocaleString("fr-FR");
     const logMeal = mid => S.setDay(d, dd => { const m = B.getMeal(mid, core), slot = KIND_TO_SLOT[m.kind] || "col";
       m.items.forEach(([id, gg]) => { const f = B.food(id, core); dd.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); }); });
@@ -152,15 +153,18 @@
       <div class="np-days">${Array.from({ length: 7 }, (_, k) => { const x = B.addDays(date, k); return html`<button key=${k} class=${k === off ? "on" : ""} onClick=${() => { setOff(k); setOpen(null); }}>
         <small>${k === 0 ? "Auj." : B.fmtLong(x).split(" ")[0].slice(0, 3)}</small><b>${B.parse(x).getDate()}</b></button>`; })}</div>
       <div class="np-tot"><span><b>${fr(tot.kcal)}</b> kcal</span><span><b>${fr(tot.p)}</b> g protéines</span><span><b>${fr(tot.g)}</b> g glucides</span><span><b>${fr(tot.l)}</b> g lipides</span></div>
-      ${menu.map((mid, idx) => { const m = B.getMeal(mid, core); if (!m) return null; const mm = B.mealMacro(mid, core); const slot = KIND_TO_SLOT[m.kind] || "col"; const isOpen = open === idx;
+      ${menu.map((mid, idx) => { const m = B.getMeal(mid, core); if (!m) return null; const slot = KIND_TO_SLOT[m.kind] || "col"; const isOpen = open === idx;
+        const ea = eatenOf(slot), other = ea.length > 0 && !ea.every(x => x.src === m.name), ph = other && (ea.find(x => x.photo) || {}).photo;
+        const mm = other ? ea.reduce((a, x) => { const q = B.logMacro(x); a.kcal += q.kcal || 0; a.p += q.p || 0; return a; }, { kcal: 0, p: 0 }) : B.mealMacro(mid, core);
+        const shown = other ? ((ea.find(x => x.dish) || {}).dish || ea.map(x => x.name).slice(0, 3).join(", ")) : m.name;
         return html`<div key=${idx + mid} class=${"np-meal" + (isOpen ? " open" : "") + (ate(slot) ? " ok" : "")}>
           <button class="np-top" onClick=${() => { setOpen(isOpen ? null : idx); setSwap(null); }} aria-expanded=${isOpen}>
-            <span class="np-img"><${V.Plate} items=${m.items} size=${58} seed=${idx + mid.length}/></span>
-            <span class="np-t"><small>${SLOTN[slot]}${ate(slot) ? " · mangé ✓" : ""}</small><b>${m.name}</b><i>${fr(mm.kcal)} kcal · ${fr(mm.p)} g prot.${m.prep ? " · " + m.prep + " min" : ""}</i></span>
+            <span class="np-img">${ph && window.BPEaten ? html`<${window.BPEaten.PhotoMini} id=${ph}/>` : html`<${V.Plate} items=${other ? [] : m.items} size=${58} seed=${idx + mid.length}/>`}</span>
+            <span class="np-t"><small>${SLOTN[slot]}${ate(slot) ? " · mangé ✓" : ""}</small><b>${shown}</b><i>${fr(mm.kcal)} kcal · ${fr(mm.p)} g prot.${other ? " · à la place de « " + m.name + " »" : m.prep ? " · " + m.prep + " min" : ""}</i></span>
             <${Icon} n=${isOpen ? "up" : "down"} s=${18}/></button>
           ${isOpen ? html`<div class="np-body">
-            <ul class="td-ing">${m.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>
-            ${m.steps && m.steps.length ? html`<ol class="np-steps">${m.steps.map((t, k) => html`<li key=${k}>${t}</li>`)}</ol>` : null}
+            ${other && window.BPEaten ? html`<${window.BPEaten.Eaten} list=${ea}/><p class="muted small">Prévu au menu : ${m.name}</p>` : html`<ul class="td-ing">${m.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>`}
+            ${!other && m.steps && m.steps.length ? html`<ol class="np-steps">${m.steps.map((t, k) => html`<li key=${k}>${t}</li>`)}</ol>` : null}
             <div class="np-acts">
               ${off === 0 && !ate(slot) ? html`<button class="btn sm" onClick=${() => logMeal(mid)}><${Icon} n="check" s=${15} w=${3}/> Je l'ai mangé</button>` : null}
               <button class="btn ghost sm" onClick=${() => setSwap(swap === idx ? null : idx)}>🔁 Changer de plat</button></div>

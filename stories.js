@@ -18,6 +18,7 @@
       setAdded(added.concat([label + " · " + Math.round(f.kcal * g / 100) + " kcal"])); };
     return html`<div class="s-sheet" onClick=${stop} onTouchStart=${stop} onTouchEnd=${stop}>
       <div class="s-sheet-h"><b>J'ai mangé un en-cas</b><button class="s-x" aria-label="Fermer" onClick=${onClose}><${Icon} n="x" s=${18}/></button></div>
+      ${(() => { const d0 = (S.full().days[date] || {}).food || [], ea = d0.filter(x => x.validated && x.meal === "encas"); return ea.length ? html`<details class="s-more" open=${ea.some(x => x.photo)}><summary>Déjà noté aujourd'hui · ${fr(ea.reduce((a, x) => a + B.logMacro(x).kcal, 0))} kcal</summary><${Eaten} list=${ea}/></details>` : null; })()}
       <p class="s-p">Un appui = ajouté à ta journée, à l'heure qu'il est.</p>
       <div class="s-pills">${SNACKS.filter(x => B.food(x[0], core)).map(x => html`<button key=${x[0]} class="s-pill" onClick=${() => add(x)}>${x[2]}</button>`)}</div>
       ${added.length ? html`<${Done}>Ajouté : ${added.join(" · ")}<//>` : null}
@@ -33,6 +34,22 @@
     const p = max > 0 ? Math.min(100, v / max * 100) : 0;
     return html`<div class="sg"><div class="sg-h"><span>${label}</span><b>${fr(v)}<small> / ${fr(max)} ${unit}</small></b></div><div class="sg-t"><i style=${{ width: p + "%" }}></i></div></div>`;
   };
+  // Ce que j'ai vraiment mangé (photo, plat scanné, aliments) : visible quand on rouvre le repas
+  const PhotoBig = ({ id }) => { const r = window.BPMedia.useMedia(id); return r && r.url ? html`<div class="s-ph"><img class="s-photo" src=${r.url} alt="Photo de ton plat"/></div>` : null; };
+  const Eaten = ({ list }) => {
+    if (!list || !list.length) return null;
+    const pids = Array.from(new Set(list.flatMap(x => x.photos || (x.photo ? [x.photo] : []))));
+    const dish = (list.find(x => x.dish) || {}).dish;
+    const mac = list.reduce((a, x) => { const m = B.logMacro(x); a.kcal += m.kcal || 0; a.p += m.p || 0; return a; }, { kcal: 0, p: 0 });
+    return html`<div class="td-eaten">
+      ${pids.length ? html`<div class=${"s-photos n" + Math.min(pids.length, 4)}>${pids.map(id => html`<${PhotoBig} key=${id} id=${id}/>`)}</div>` : null}
+      ${dish ? html`<h3>${dish}</h3>` : null}
+      <p class="muted">${fr(mac.kcal)} kcal · ${fr(mac.p)} g de protéines</p>
+      <ul class="td-ing">${list.map(x => html`<li key=${x.id}><span>${x.name}</span><b>${fr(x.grams)} g · ${fr(B.logMacro(x).kcal)} kcal</b></li>`)}</ul>
+    </div>`;
+  };
+  const PhotoMini = ({ id }) => { const r = window.BPMedia.useMedia(id); return r && r.url ? html`<img class="td-ph" src=${r.url} alt=""/>` : null; };
+  window.BPEaten = { Eaten: (p) => Eaten(p), PhotoMini: (p) => PhotoMini(p) };
   const PhotoThumb = ({ id }) => { const r = window.BPMedia.useMedia(id); return r && r.url ? html`<img class="s-photo s-photo-sm" src=${r.url} alt="Photo de ton plat"/>` : null; };
   const Done = ({ children }) => html`<div class="s-done"><${Icon} n="check" s=${18} w=${3}/> ${children}</div>`;
 
@@ -514,7 +531,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const rows = [];
     menu.forEach(mid => { const m = B.getMeal(mid, core); if (!m) return; const slot = KIND_TO_SLOT[m.kind] || "col"; const eaten = ate(slot); const mm = B.mealMacro(mid, core);
       const dish = eaten.length && !eaten.some(x => x.src === m.name) ? ((eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" ? eaten[0].src : eaten.map(x => x.name).slice(0, 2).join(", "))) : null;
-      rows.push({ k: slot, t: mealAt[slot] || 990, done: eaten.length > 0, title: SLOTN[slot], sub: dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal",
+      rows.push({ k: slot, t: mealAt[slot] || 990, done: eaten.length > 0, ph: (eaten.find(x => x.photo) || {}).photo, title: SLOTN[slot], sub: dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal",
         act: eaten.length ? null : "Mangé", onAct: () => logMeal(mid), onOpen: () => setSheet({ mid, slot }), onUndo: () => unlog(slot) }); });
     if (T.kind === "muscu") { const ta = at(sched.training, 1080);
       rows.push({ k: "sport", t: ta, done: trained, title: "Séance " + T.label, sub: (sched.training ? sched.training + " · " : "") + B.sessionTarget() + " min", act: trained ? null : day.active ? "Reprendre" : "Go", onAct: () => openWorkout(day.active ? day.active.type : type), onOpen: () => openWorkout(day.active ? day.active.type : type) }); }
@@ -561,7 +578,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       : TIPS[doy % TIPS.length];
     const Row = r => html`<div key=${r.k} class=${"td-row" + (r.done ? " ok" : "")}>
         <button class="td-ck" aria-label=${r.done ? r.title + " : fait" + (r.onUndo ? ", toucher pour annuler" : "") : r.title + " : marquer comme fait"} onClick=${() => r.done ? r.onUndo && r.onUndo() : r.onAct()}>${r.done ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
-        <button class="td-t" onClick=${r.onOpen}><b>${r.title}</b><small>${r.sub}</small></button>
+        <button class=${"td-t" + (r.ph ? " has-ph" : "")} onClick=${r.onOpen}>${r.ph ? html`<${PhotoMini} id=${r.ph}/>` : null}<span><b>${r.title}</b><small>${r.sub}</small></span></button>
         ${r.act ? html`<button class="td-act" onClick=${r.onAct}>${r.act}</button>` : null}</div>`;
     const SECT = [["m", "Matin", 0, 660], ["mi", "Midi", 660, 990], ["s", "Soir", 990, 2000]];
     // Récap du soir : la récompense de la journée
@@ -625,11 +642,11 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${sheet.alts ? html`<small>${SLOTN[sheet.slot]} · autres plats</small><h2>Choisis ton plat</h2>
           ${alts(sheet.mid, sm.kind).map(a => html`<button key=${a.id} class="td-alt" onClick=${() => { logMeal(a.id, sheet.slot); setSheet(null); }}><span><b>${a.m.name}</b><small>${fr(a.mm.kcal)} kcal · ${fr(a.mm.p)} g de protéines</small></span><i>Je mange ça</i></button>`)}
           <button class="btn ghost wide" onClick=${() => setSheet({ mid: sheet.mid, slot: sheet.slot })}>Retour</button>`
-        : html`<small>${SLOTN[sheet.slot]}</small><h2>${sm.name}</h2><p class="muted">${fr(smm.kcal)} kcal · P ${fr(smm.p)} g · G ${fr(smm.g)} g · L ${fr(smm.l)} g</p>
-          <ul class="td-ing">${sm.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>
+        : html`${(() => { const ea = ate(sheet.slot), other = ea.length && !ea.every(x => x.src === sm.name); return other ? html`<small>${SLOTN[sheet.slot]} · ce que tu as mangé</small><${Eaten} list=${ea}/>` : html`<small>${SLOTN[sheet.slot]}</small><h2>${sm.name}</h2><p class="muted">${fr(smm.kcal)} kcal · P ${fr(smm.p)} g · G ${fr(smm.g)} g · L ${fr(smm.l)} g</p>
+          <ul class="td-ing">${sm.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>`; })()}
           ${ate(sheet.slot).length ? html`<button class="btn ghost wide" onClick=${() => { unlog(sheet.slot); setSheet(null); }}>Annuler : je ne l'ai pas mangé</button>` : html`<button class="btn wide" onClick=${() => { logMeal(sheet.mid); setSheet(null); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ça</button>`}
           <button class="btn ghost wide" onClick=${() => { const sl = sheet.slot; setSheet(null); setPhoto(sl); }}>📷 J'ai mangé autre chose</button>
-          <button class="btn ghost wide" onClick=${() => setSheet({ alts: true, mid: sheet.mid, slot: sheet.slot })}>🔁 Me proposer un autre plat</button>`}
+          ${ate(sheet.slot).length ? null : html`<button class="btn ghost wide" onClick=${() => setSheet({ alts: true, mid: sheet.mid, slot: sheet.slot })}>🔁 Me proposer un autre plat</button>`}`}
       </div></div>` : null}
       ${photo === "snack" ? html`<${Snack} date=${date} onClose=${() => setPhoto(null)} onOther=${() => setPhoto("encas")}/>` : photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
     </section>`;
