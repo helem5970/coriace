@@ -2,7 +2,9 @@
    Le statut affiché dans l'app reflète l'état réel des écritures. */
 (function () {
   const B = window.BP;
-  const KEY = "bp12_state_v1", PKEY = "bp12_photos_v1";
+  // Avec un compte (version web + Supabase), chaque compte a sa propre copie sur le téléphone
+  const NS = window.SBAuth ? window.SBAuth.ns() : "";
+  const KEY = "bp12_state_v1" + NS, PKEY = "bp12_photos_v1" + NS;
   const clone = o => JSON.parse(JSON.stringify(o));
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("délai dépassé")), ms))]);
 
@@ -89,12 +91,16 @@
     },
     async initCloud() {
       try {
-        if (!window.claude || !window.claude.use) { this.status.cloud = "off"; this.emit(); return; }
-        const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
-        if (!db || !user) { this.status.cloud = "off"; this.emit(); return; }
-        const id = await user.id();
-        if (!id) { this.status.cloud = "off"; this.emit(); return; }
-        this.db = db; this.uid = id; this.col = db.collection("data/users/" + id);
+        const SB = window.SBAuth;
+        if (SB && SB.enabled && SB.uid()) { this.uid = SB.uid(); this.col = SB.collection(); this.backend = "supabase"; }
+        else {
+          if (!window.claude || !window.claude.use) { this.status.cloud = "off"; this.emit(); return; }
+          const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+          if (!db || !user) { this.status.cloud = "off"; this.emit(); return; }
+          const id = await user.id();
+          if (!id) { this.status.cloud = "off"; this.emit(); return; }
+          this.db = db; this.uid = id; this.col = db.collection("data/users/" + id); this.backend = "claude";
+        }
         const snap = await withTimeout(this.col.get(), 12000);
         const seen = {};
         snap.docs.forEach(d => {

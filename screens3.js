@@ -508,7 +508,7 @@
     ["Je ne perds pas de poids.", "Regarde la moyenne sur 7 jours (Progression), pas la pesée du jour : l'eau fait varier le poids de 1 à 2 kg. Si la moyenne ne bouge pas pendant 2 à 3 semaines alors que tes repas sont bien notés, demande au coach (version Claude) ou revois tes objectifs. C'est toi qui les valides."],
     ["Quand me peser ?", "Le matin, après les toilettes, avant de manger, dans les mêmes conditions. 2 à 3 fois par semaine suffisent : la tendance compte, pas un chiffre."],
     ["Comment avoir la dernière version de l'appli ?", "Ferme complètement l'appli et rouvre-la avec du réseau : elle se met à jour toute seule."],
-    ["Où sont mes données ?", "Sur ton téléphone uniquement (et dans ton espace Claude si tu utilises la version Claude). Personne d'autre ne les voit. Fais « Sauvegarder (fichier) » de temps en temps."],
+    ["Où sont mes données ?", "Sur ton téléphone, et sur ton compte CORIACE si tu es connecté (ou dans ton espace Claude avec la version Claude). Personne d'autre ne les voit. Fais « Sauvegarder (fichier) » de temps en temps."],
     ["Je veux changer mes objectifs ou mon programme.", "Plus › Paramètres : refais le questionnaire. L'appli te propose de nouveaux objectifs, et rien ne change tant que tu ne les valides pas."]
   ];
 
@@ -711,7 +711,9 @@
       <${Fold} t="Séance"><${Check} on=${!!s.rir} onClick=${() => setS("rir", !s.rir)} label="Noter le RIR à chaque série" sub="Répétitions gardées en réserve. Pour les confirmés ; sinon l'appli s'en passe."/>
           <${Check} on=${s.beep} onClick=${() => setS("beep", !s.beep)} label="Signal sonore à la fin du repos"/><//>
       <div class="grid g2">
-        <${Fold} t="Sauvegarde de mes données">
+        ${window.SBAuth && window.SBAuth.enabled && window.SBAuth.uid() ? html`<${Fold} t="Mon compte"><p class="muted small">Connecté avec <b>${window.SBAuth.email()}</b>. Tes données sont enregistrées sur ton compte : reconnecte-toi sur n'importe quel téléphone pour les retrouver.</p>
+        <button class="btn ghost" onClick=${() => window.SCAuth.logout()}>Se déconnecter</button><//>` : null}
+      <${Fold} t="Sauvegarde de mes données">
           <ul class="list">
             ${window.claude ? html`<li><span>Espace privé Claude (multi-appareils)</span><b class=${status.cloud === "on" ? "acc" : status.cloud === "error" ? "err" : ""}>${cloudTxt}</b></li>` : null}
             <li><span>Copie sur cet appareil</span><b class=${status.local ? "acc" : "err"}>${status.local ? "active" : "indisponible"}</b></li>
@@ -719,7 +721,7 @@
           </ul>
           ${status.cloud !== "on" && !status.local ? html`<${Note} kind="bad">Aucun stockage persistant n'est disponible : tes saisies seront perdues à la fermeture. Exporte régulièrement en JSON.<//>` : status.cloud !== "on" ? html`<${Note} kind="warn">Tes données sont enregistrées automatiquement sur ce téléphone à chaque modification, nulle part ailleurs.${!(window.matchMedia && matchMedia("(display-mode: standalone)").matches) && !navigator.standalone ? " Ajoute Coriace à ton écran d'accueil (Partager › « Sur l'écran d'accueil ») : ouverte dans Safari, l'appli peut voir ses données effacées si tu ne l'ouvres pas pendant 7 jours." : ""} Touche « Sauvegarder (fichier) » de temps en temps et garde le fichier (Fichiers, iCloud, mail…) : il te permet de tout récupérer si tu changes de téléphone.<//>` : html`<${Note}>Chaque modification est enregistrée automatiquement dans ton espace privé (dossier personnel, invisible des autres personnes) et sur cet appareil.<//>`}
           <div class="row wrap gap">
-            <button class="btn" onClick=${async () => { try { const r = await S.backup(); setMsg("Point de restauration créé" + (r.cloud ? " dans ton espace Claude et" : "") + " sur cet appareil."); } catch (e) { setMsg("Échec de la sauvegarde : " + (e.code || e.message)); } }}>Sauvegarde manuelle</button>
+            <button class="btn" onClick=${async () => { try { const r = await S.backup(); setMsg("Point de restauration créé" + (r.cloud ? (S.backend === "supabase" ? " sur ton compte et" : " dans ton espace Claude et") : "") + " sur cet appareil."); } catch (e) { setMsg("Échec de la sauvegarde : " + (e.code || e.message)); } }}>Sauvegarde manuelle</button>
             <button class="btn ghost" onClick=${async () => { try { const b = await S.lastBackup(); if (!b) { setMsg("Aucun point de restauration trouvé."); return; } setConfirm({ title: "Restaurer la sauvegarde", text: "Restaurer la sauvegarde du " + new Date(b.ts).toLocaleString("fr-FR") + " (" + b.where + ") ? Les données actuelles seront remplacées.", ok: () => S.replaceAll(b.data).then(() => setMsg("Données restaurées.")) }); } catch (e) { setMsg("Lecture impossible : " + (e.code || e.message)); } }}>Restaurer</button>
             <button class="btn ghost" onClick=${() => { download("coriace-" + B.today() + ".json", JSON.stringify(S.full(), null, 1), "application/json"); S.setCore(c => { c.lastBackup = B.today(); }); }}>Sauvegarder (fichier)</button>
             <button class="btn ghost" onClick=${() => download("coriace-mesures-" + B.today() + ".csv", csv().m, "text/csv")}>CSV mesures</button>

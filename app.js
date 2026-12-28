@@ -129,8 +129,9 @@
     </div>`;
   }
 
-  ReactDOM.createRoot(document.getElementById("root")).render(html`<${App}/>`);
+  const gate = window.SCAuth && window.SCAuth.needed();
+  ReactDOM.createRoot(document.getElementById("root")).render(gate ? html`<${window.SCAuth.AuthGate}/>` : html`<${App}/>`);
   document.getElementById("boot") && document.getElementById("boot").remove();
-  S.initCloud();
+  if (!gate) S.initCloud();
   addEventListener("pagehide", () => S.saveLocal());
 })();
