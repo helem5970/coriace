@@ -312,6 +312,10 @@
   const e1rm = (w, r) => (w && r ? w * (1 + r / 30) : 0);
   const bestOf = sets => sets.reduce((b, s) => { const v = e1rm(num(s.w), num(s.reps)); return v > b.v ? { v, s } : b; }, { v: 0, s: null });
   const suggestion = (ex, hist) => {
+    // Blocs athlétiques : la qualité du mouvement prime, pas la charge
+    if (ex.blk === "mob" || ex.blk === "calm") return { text: "Va un peu plus loin dans l'amplitude que la dernière fois, sans douleur.", up: false };
+    if (ex.blk === "pow") return { text: "Chaque répétition à fond, réception propre. Repose-toi bien entre les séries : la vitesse compte plus que la fatigue.", up: false };
+    if (ex.blk === "agi") return { text: hist.length ? "Un peu plus vite ou un peu plus longtemps que la dernière fois, en gardant le contrôle." : "Trouve un rythme rapide que tu peux tenir jusqu'au bout.", up: false };
     if (!hist.length) return { text: "Première séance : choisis une charge qui laisse " + (isLegacy() && ex.day === "legs" ? "3" : String(ex.rir || "RIR 1–2").replace("RIR ", "").replace("—", "1 à 2")) + " répétitions en réserve et note-la.", up: false };
     const last = hist[hist.length - 1].sets;
     if (ex.unit === "sec") return { text: "Dernière fois : " + last.map(s => (s.reps || "?") + " s").join(" · "), up: false };

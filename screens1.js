@@ -1,5 +1,8 @@
 /* Écrans : tableau de bord, musculation (fiches, séance guidée), football & cardio */
 (function () {
+  // Blocs de la séance athlétique
+  const BLK = { mob: "1 · Mobilité", pow: "2 · Explosivité", force: "3 · Force", agi: "4 · Agilité et cardio", calm: "5 · Retour au calme" };
+  const sideTxt = e => e.blk || ["Jambes", "Abdominaux", "Mobilité", "Retour au calme", "Agilité", "Explosivité"].includes(e.group) ? " par côté" : " par bras";
   const { useState, useEffect, useMemo, useRef } = React;
   const { html, Icon, Ring, Bar, MacroRow, LineChart, BarChart, NumField, TextField, TimeField, Select, Scale, Seg, Check, Sheet, Stat, Empty, Note } = window.UI;
   const B = window.BP, V = window.BPV, S = window.BPStore;
@@ -226,7 +229,8 @@
     const plan = B.planSets(dayT, !!core.express[dayT]);
     const full = B.planSets(dayT, false);
     const groups = [];
-    plan.list.forEach(e => { let g = groups.find(x => x.name === e.group); if (!g) groups.push(g = { name: e.group, ex: [] }); g.ex.push(e); });
+    const ath = plan.list.some(e => e.blk);
+    plan.list.forEach(e => { const k = ath ? BLK[e.blk || "force"] : e.group; let g = groups.find(x => x.name === k); if (!g) groups.push(g = { name: k, ex: [] }); g.ex.push(e); });
     const totalSets = plan.list.reduce((a, e) => a + plan.sets[e.id], 0);
     const sched = schedFor(core, dayT);
     return html`<div class="screen">
@@ -245,7 +249,7 @@
         ${groups.map(g => html`<div key=${g.name} class="card"><h4>${g.name}</h4>
           ${g.ex.map(e => { const h = B.history(days, e.id); const last = h[h.length - 1]; return html`<button key=${e.id} class="exrow" onClick=${() => setSheet(e.id)}>
             <${window.BPMedia.ExThumb} id=${e.id} photo=${e.photo}/>
-            <div class="grow"><b>${e.name}</b><span>${plan.sets[e.id]}${plan.sets[e.id] !== e.sets ? " (au lieu de " + e.sets + ")" : ""} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? " par bras" : ""} · repos ${e.restTxt || e.rest + " s"}${e.superset ? " · superset possible" : ""}</span>
+            <div class="grow"><b>${e.name}</b><span>${plan.sets[e.id]}${plan.sets[e.id] !== e.sets ? " (au lieu de " + e.sets + ")" : ""} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? sideTxt(e) : ""} · repos ${e.restTxt || e.rest + " s"}${e.superset ? " · superset possible" : ""}</span>
               <small>${last ? "Dernière fois : " + last.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : "") + (s.reps || "?")).join(" · ") : "Aucune performance enregistrée"}</small></div>
             <${Icon} n="right" s=${18}/></button>`; })}
         </div>`)}
@@ -405,19 +409,20 @@
     const setRow = (i, k, v) => upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); r[i] = Object.assign({}, r[i], { [k]: v }); x.ex[e.id] = r; });
     const toggle = i => { beep.arm(); upd(x => { const r = (x.ex[e.id] || []).slice(); while (r.length < n) r.push({ w: null, reps: null, rir: null, done: false }); const was = r[i].done, pv = prevRow(i); r[i] = Object.assign({}, r[i], { done: !was }); if (!was && pv) { if ((r[i].w == null || r[i].w === "") && pv.w != null && pv.w !== "" && e.unit !== "sec") r[i].w = pv.w; if ((r[i].reps == null || r[i].reps === "") && pv.reps != null) r[i].reps = pv.reps; } x.ex[e.id] = r; if (!was) { const st0 = r[i], best = B.bestOf(h.flatMap(hh => hh.sets)), v = B.e1rm(B.num(st0.w), B.num(st0.reps)), prevBest = Math.max(best.v, ...((x.prs || []).filter(q => q.ex === e.id).map(q => q.v)));
         if (h.length && v > 0 && v > prevBest + 0.01) { x.pr = { ex: e.id, name: e.name, w: B.num(st0.w), reps: B.num(st0.reps), v, before: best.s ? B.r1(B.num(best.s.w)) + " kg × " + best.s.reps : "", bw: best.s ? B.num(best.s.w) : null, br: best.s ? B.num(best.s.reps) : null }; try { navigator.vibrate && navigator.vibrate([60, 40, 120]); } catch (er) {} x.prs = (x.prs || []).concat([{ ex: e.id, v }]); } else x.pr = null;
-        const last = r.filter(z => z.done).length >= n && x.idx < list.length - 1; const rest = last ? Math.max(e.rest, 120) : e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; x.restNext = last; } }); };
+        const last = r.filter(z => z.done).length >= n && x.idx < list.length - 1; const rest = last ? Math.max(e.rest, e.blk === "mob" || e.blk === "calm" ? 20 : e.blk === "agi" ? 45 : 120) : e.rest; x.restEnd = Date.now() + rest * 1000; x.restTotal = rest; x.restNext = last; } }); };
+    const noW = e.unit === "sec" || (!!e.blk && (e.equip || []).includes("pdc")); // sans charge : poids du corps
     const prevRow = i => (last && last.sets[i]) || (last && last.sets[last.sets.length - 1]) || null;
     const nextE = list[a.idx + 1];
     const tones = ["t-train", "t-water", "t-dawn", "t-food", "t-task"];
     return html`<div class=${"wo wo-st " + tones[a.idx % tones.length]}>${header}<${SwipeBody} idx=${a.idx} canPrev=${a.idx > 0} canNext=${a.idx < list.length - 1}
         onPrev=${() => upd(x => { x.idx--; })} onNext=${() => upd(x => { x.idx++; })} nextName=${nextE ? nextE.name : ""}>
       <div class="wo-bars">${list.map((x, i) => { const d = (a.ex[x.id] || []).filter(s => s.done).length, t = plan.sets[x.id] || 1; return html`<button key=${x.id} aria-label=${x.name} onClick=${() => upd(y => { y.idx = i; })}><i style=${{ width: (i === a.idx && !d ? 8 : Math.min(100, d / t * 100)) + "%" }}></i></button>`; })}</div>
-      <p class="kick">Exercice ${a.idx + 1} / ${list.length} · ${e.group}</p>
+      <p class="kick">Exercice ${a.idx + 1} / ${list.length} · ${list.some(x => x.blk) ? BLK[e.blk || "force"].replace(/^\d · /, "") + (e.blk ? "" : " · " + e.group) : e.group}</p>
       <h2 class="s-big wo-name">${e.name}</h2>
       <div class="wo-anim wo-story"><${window.BPMedia.ExMedia} id=${e.id} name=${e.name} compact=${true} photo=${e.photo}/></div>
       <div class="wo-mm"><${window.BPMuscle.MuscleMap} prim=${B.EX[e.id].prim} sec=${B.EX[e.id].sec} small=${true}/><div class="wo-mmt"><b>${B.EX[e.id].prim.map(k => V.MNAME[k]).join(" · ")}</b>${B.EX[e.id].sec.length ? html`<small>+ ${B.EX[e.id].sec.map(k => V.MNAME[k]).join(", ")}</small>` : null}</div></div>
       <div class="row wrap gap chips">
-        <span class="pill">${n} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? " par bras" : ""}</span>
+        <span class="pill">${n} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? sideTxt(e) : ""}</span>
         <span class="pill">Repos ${e.restTxt || e.rest + " s"}</span><span class="pill">${e.rir}</span>
         ${e.superset ? html`<span class="pill acc">Superset possible avec ${B.EX[e.superset].name}</span>` : null}
       </div>
@@ -426,7 +431,7 @@
         const eq = B.isLegacy() ? "salle" : (core.profile && core.profile.equip) || "salle", knee = B.kneeCare(core);
         const alts = Object.values(B.EX).filter(x => x.group === B.EX[orig].group && x.id !== e.id && !list.some(l => l.id === x.id) && x.equip.includes(eq) && !(knee && x.knee && !B.EX[orig].knee))
           .sort((p, q) => (p.iso === B.EX[orig].iso ? 0 : 1) - (q.iso === B.EX[orig].iso ? 0 : 1) || (B.history(days, q.id).length > 0) - (B.history(days, p.id).length > 0)).slice(0, 4);
-        if (done || !alts.length) return null;
+        if (done || !alts.length || e.blk) return null;
         return swapOpen ? html`<div class="card inset swap"><b>Machine prise ? Remplace par :</b>
           ${alts.map(x => html`<button key=${x.id} class="btn ghost wide" onClick=${() => { setSwapOpen(false); upd(y => { y.swap = Object.assign({}, y.swap, { [orig]: x.id }); }); }}>${x.name}<small class="muted"> · ${x.group}${B.history(days, x.id).length ? " · déjà noté" : ""}</small></button>`)}
           <button class="link small" onClick=${() => setSwapOpen(false)}>Annuler</button></div>`
@@ -437,19 +442,19 @@
           ${histOpen ? html`<div class="wo-hist">${h.slice(-4, -1).reverse().map(x => html`<p key=${x.date}><small>${B.fmtShort(x.date)}</small> ${x.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + "×" : "") + s.reps).join(" · ")}</p>`)}</div>` : null}
           <p class=${"wo-sug" + (sug.up ? " up" : "")}>${sug.up ? "💪 " : ""}${sug.text}</p>
           ${!rows.some(r => r.done || r.w != null || r.reps != null) ? html`<button class="btn ghost sm wide" onClick=${() => upd(x => { const r = []; for (let i = 0; i < n; i++) { const p = prevRow(i); r.push({ w: p && p.w != null && p.w !== "" ? p.w : null, reps: p ? p.reps : null, rir: null, done: false }); } x.ex[e.id] = r; })}>↺ Reprendre les mêmes charges</button>` : null}
-        </div>` : html`<p class="muted">Première fois sur cet exercice : note la charge utilisée, l'app s'en souviendra la prochaine fois.</p><p class="muted">${sug.text}</p>`}
+        </div>` : html`${noW ? null : html`<p class="muted">Première fois sur cet exercice : note la charge utilisée, l'app s'en souviendra la prochaine fois.</p>`}<p class="muted">${sug.text}</p>`}
       <div class="sets">
-        <div class=${"set-h" + (core.settings.rir ? "" : " norir")}><span>Série</span><span>${e.unit === "sec" ? "—" : "Charge (kg)"}</span><span>${e.unit === "sec" ? "Secondes" : "Rép."}</span>${core.settings.rir ? html`<span>RIR</span>` : null}<span></span></div>
+        <div class=${"set-h" + (core.settings.rir ? "" : " norir")}><span>Série</span><span>${noW ? "—" : "Charge (kg)"}</span><span>${e.unit === "sec" ? "Secondes" : "Rép."}</span>${core.settings.rir ? html`<span>RIR</span>` : null}<span></span></div>
         ${rows.map((r, i) => { const p = prevRow(i), cur = rows.findIndex(z => !z.done), isCur = i === cur;
           const bump = (k, d) => { const base = r[k] != null && r[k] !== "" ? B.num(r[k]) : k === "w" ? (p && p.w != null && p.w !== "" ? B.num(p.w) : 0) : (p ? B.num(p.reps) : e.rmin); setRow(i, k, String(Math.max(0, Math.round((base + d) * 100) / 100))); };
           return html`<${React.Fragment} key=${i}><div class=${"set" + (r.done ? " done" : "") + (isCur ? " cur" : cur >= 0 && i > cur ? " next" : "") + (core.settings.rir ? "" : " norir")}>
           <span>${r.done ? html`<${Icon} n="check" s=${16} w=${3}/>` : i + 1}</span>
-          ${e.unit === "sec" ? html`<span class="muted">PDC</span>` : html`<input inputmode="decimal" aria-label=${"Charge série " + (i + 1)} value=${r.w == null ? "" : r.w} placeholder=${p && p.w != null && p.w !== "" ? String(p.w) : "kg"} onInput=${ev => setRow(i, "w", ev.target.value.replace(",", "."))}/>`}
+          ${noW ? html`<span class="muted">PDC</span>` : html`<input inputmode="decimal" aria-label=${"Charge série " + (i + 1)} value=${r.w == null ? "" : r.w} placeholder=${p && p.w != null && p.w !== "" ? String(p.w) : "kg"} onInput=${ev => setRow(i, "w", ev.target.value.replace(",", "."))}/>`}
           <input inputmode="numeric" aria-label=${"Répétitions série " + (i + 1)} value=${r.reps == null ? "" : r.reps} placeholder=${p ? String(p.reps) : String(e.rmax)} onInput=${ev => setRow(i, "reps", ev.target.value)}/>
           ${core.settings.rir ? html`<select aria-label=${"RIR série " + (i + 1)} value=${r.rir == null ? "" : r.rir} onChange=${ev => setRow(i, "rir", ev.target.value)}><option value="">–</option>${[0, 1, 2, 3, 4].map(v => html`<option key=${v} value=${v}>${v}</option>`)}</select>` : null}
           <button class=${"setok" + (r.done ? " on" : "")} aria-label=${"Valider la série " + (i + 1)} onClick=${() => toggle(i)}><${Icon} n="check" s=${18} w=${3}/></button>
         </div>
-        ${isCur ? html`<div class="set-step">${e.unit === "sec" ? html`<span></span>` : html`<div><button aria-label="Moins 2,5 kg" onClick=${() => bump("w", -2.5)}>−2,5</button><small>kg</small><button aria-label="Plus 2,5 kg" onClick=${() => bump("w", 2.5)}>+2,5</button></div>`}
+        ${isCur ? html`<div class="set-step">${noW ? html`<span></span>` : html`<div><button aria-label="Moins 2,5 kg" onClick=${() => bump("w", -2.5)}>−2,5</button><small>kg</small><button aria-label="Plus 2,5 kg" onClick=${() => bump("w", 2.5)}>+2,5</button></div>`}
           <div><button aria-label=${e.unit === "sec" ? "Moins 5 secondes" : "Une répétition de moins"} onClick=${() => bump("reps", e.unit === "sec" ? -5 : -1)}>−${e.unit === "sec" ? 5 : 1}</button><small>${e.unit === "sec" ? "s" : "rép."}</small><button aria-label=${e.unit === "sec" ? "Plus 5 secondes" : "Une répétition de plus"} onClick=${() => bump("reps", e.unit === "sec" ? 5 : 1)}>+${e.unit === "sec" ? 5 : 1}</button></div></div>` : null}<//>`; })}
       </div>
     ${a.restEnd ? (() => { const tot = a.restTotal || 60, frac = Math.max(0, Math.min(1, restLeft / tot)), N = 60, lit = Math.ceil(frac * N);
@@ -467,7 +472,7 @@
           <button class="btn ghost" onClick=${() => upd(x => { x.restEnd += 15000; x.restTotal += 15; })}>+15 s</button>
           <button class="btn" onClick=${close}>Passer</button>` : html`<button class="btn wide" onClick=${close}>${a.restNext ? "Exercice suivant" : "Série suivante"} <${Icon} n="right" s=${16}/></button>`}</div>
       </div>`; })() : null}
-      <p class="muted small">${core.settings.rir ? "" : "Garde quelques répétitions en réserve : "}${core.settings.rir ? "RIR : répétitions en réserve (3 = trois restantes, 0 = échec). " : ""}${B.isLegacy() ? (e.day === "legs" ? "Jambes : vise RIR 3 avant le football." : "Haut du corps : vise RIR 1–2.") : "Vise " + (e.rir || "RIR 1–2") + "."}</p>
+      ${e.blk ? html`<p class="muted small">${{ mob: "Mobilité : mouvement lent, sans douleur, amplitude un peu plus grande à chaque fois.", pow: "Explosivité : peu de répétitions, toutes à vitesse maximale, avec une réception propre. Arrête dès que la vitesse baisse.", agi: "Agilité : rapide et contrôlé, sur l'avant des pieds.", calm: "Retour au calme : respire lentement et laisse le corps se relâcher." }[e.blk]}</p>` : html`<p class="muted small">${core.settings.rir ? "" : "Garde quelques répétitions en réserve : "}${core.settings.rir ? "RIR : répétitions en réserve (3 = trois restantes, 0 = échec). " : ""}${B.isLegacy() ? (e.day === "legs" ? "Jambes : vise RIR 3 avant le football." : "Haut du corps : vise RIR 1–2.") : "Vise " + (e.rir || "RIR 1–2") + "."}</p>`}
       ${(B.isLegacy() && e.day === "legs") || (!B.isLegacy() && B.kneeCare() && e.knee) ? html`<div class="card inset">
         <h5>${B.isLegacy() ? "Genou gauche" : "Genou"} & fatigue sur cet exercice</h5>
         <${Scale} label="Douleur au genou (0 = aucune)" value=${pains.length ? pains[pains.length - 1].knee : null} danger=${4} onChange=${v => upd(x => { const l = (x.pain[e.id] || []).slice(); l.push({ knee: v, ts: Date.now() }); x.pain[e.id] = l; })}/>

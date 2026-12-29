@@ -133,31 +133,34 @@
     traps: ["shrug"],
     squat: ["squat_bb", "leg_press", "goblet_squat", "bw_squat"],
     squat2: ["leg_press", "goblet_squat", "split_squat", "bw_squat"],
-    hinge: ["rdl", "hip_thrust", "glute_bridge"],
+    hinge: ["rdl", "hip_thrust", "sl_rdl", "glute_bridge"],
+    single: ["split_squat", "sl_rdl", "step_up", "cossack", "lunges"],
     glute: ["hip_thrust", "glute_bridge"],
     lunge: ["split_squat", "lunges", "step_up", "bw_squat"],
     quadiso: ["leg_ext", "step_up", "split_squat"],
     hamcurl: ["leg_curl", "rdl", "glute_bridge"],
     calves: ["calf", "calf_bw"],
-    abs: ["cable_crunch", "leg_raise", "plank", "dead_bug"],
-    abs2: ["plank", "leg_raise", "dead_bug"]
+    abs: ["core_hollow", "leg_raise", "dead_bug", "plank", "cable_crunch"],
+    abs2: ["core_side", "plank", "dead_bug", "leg_raise"]
   };
   // Séances : emplacements par ordre de priorité (le temps disponible coupe la fin de liste)
+  // Bloc force des séances athlétiques : mouvements de base, travail sur une jambe, peu d'isolation
   const TEMPLATES = {
-    full_a: ["squat", "chest", "hpull", "press", "hamcurl", "lateral", "biceps", "abs2"],
-    full_b: ["hinge", "vpull", "incline", "lunge", "rear", "triceps", "abs"],
-    full_c: ["squat2", "chest", "hpull2", "glute", "lateral", "biceps2", "triceps2"],
-    upper_a: ["chest", "hpull", "press", "vpull", "lateral", "triceps", "biceps"],
-    upper_b: ["vpull", "incline", "hpull2", "chestiso", "lateral", "rear", "biceps2", "triceps2"],
-    lower_a: ["squat", "hinge", "lunge", "hamcurl", "calves", "abs"],
-    lower_b: ["glute", "squat2", "quadiso", "hamcurl", "calves", "abs2"],
-    push: ["chest", "incline", "press", "lateral", "chestiso", "triceps", "triceps2"],
-    pull: ["vpull", "hpull", "hpull2", "rear", "biceps", "biceps2", "traps"],
-    legs: ["squat", "hinge", "lunge", "hamcurl", "quadiso", "calves", "abs"],
-    push_b: ["incline", "press", "chest", "chestiso", "lateral", "triceps2", "triceps"],
-    pull_b: ["hpull", "vpull2", "vpull", "rear", "biceps2", "biceps", "traps"],
-    legs_b: ["hinge", "squat2", "glute", "quadiso", "hamcurl", "calves", "abs2"]
+    full_a: ["squat", "chest", "hpull", "single", "press", "biceps", "triceps", "abs2"],
+    full_b: ["hinge", "vpull", "incline", "lunge", "rear", "triceps", "biceps", "abs"],
+    full_c: ["squat2", "chest", "hpull2", "single", "lateral", "biceps2", "triceps2", "abs2"],
+    upper_a: ["chest", "hpull", "press", "vpull", "triceps", "biceps", "lateral"],
+    upper_b: ["vpull", "incline", "hpull2", "rear", "biceps2", "triceps2", "lateral"],
+    lower_a: ["squat", "hinge", "single", "hamcurl", "abs"],
+    lower_b: ["hinge", "squat2", "single", "glute", "abs2"],
+    push: ["chest", "incline", "press", "lateral", "triceps", "triceps2"],
+    pull: ["vpull", "hpull", "hpull2", "rear", "biceps", "biceps2"],
+    legs: ["squat", "hinge", "single", "hamcurl", "abs"],
+    push_b: ["incline", "press", "chest", "lateral", "triceps2", "triceps"],
+    pull_b: ["hpull", "vpull2", "vpull", "rear", "biceps2", "biceps"],
+    legs_b: ["hinge", "squat2", "single", "glute", "abs2"]
   };
+
   const SPLITS = (n, level) => n <= 1 ? ["full_a"] : n === 2 ? ["full_a", "full_b"] : n === 3 ? (level === "avance" ? ["upper_a", "lower_a", "full_c"] : ["full_a", "full_b", "full_c"])
     : n === 4 ? ["upper_a", "lower_a", "upper_b", "lower_b"] : n === 5 ? ["push", "pull", "legs", "upper_a", "lower_b"] : ["push", "pull", "legs", "push_b", "pull_b", "legs_b"];
   // Durée d'une série ≈ 45 s d'effort (ou la durée du gainage) + le repos ; 8 min d'échauffement
@@ -177,14 +180,24 @@
       mollet: ["calf", "calf_bw", "lunges", "split_squat", "step_up"], cheville: ["calf", "calf_bw", "lunges", "split_squat", "step_up", "squat_bb"], pied: ["calf", "calf_bw", "lunges", "split_squat", "step_up"] };
     if (inj.some(z => (NO[z] || []).includes(e.id))) return false;
     const A = p._A || {};
+    // Athlétique : pas de sauts ni d'appuis rapides si genou, hanche, cheville, pied, mollet ou poids élevé
+    if (e.impact && A.lowImpact) return false;
+    const ATHNO = { poignet: ["pow_plyopu", "pow_incpu", "agi_climber", "agi_bear", "agi_burpee", "mob_tspine"], main: ["pow_plyopu", "pow_incpu", "agi_climber", "agi_bear", "agi_burpee", "agi_farmer", "pow_slam"],
+      epaule: ["pow_plyopu", "pow_slam", "pow_mbthrow", "mob_shoulder", "agi_burpee"], dos: ["pow_slam", "pow_swing", "sl_rdl", "agi_burpee"], hanche: ["cossack", "mob_9090", "mob_squat"], genou: ["cossack", "mob_squat"], coude: ["pow_plyopu", "pow_mbthrow"] };
+    if (inj.some(z => (ATHNO[z] || []).includes(e.id))) return false;
+    if (A.veryHeavy && ["pow_plyopu", "pow_swing", "pow_slam", "agi_bear", "agi_climber", "core_hollow", "cossack", "sl_rdl", "mob_squat"].includes(e.id)) return false;
     if (A.novice && ["squat_bb", "bench_bb"].includes(e.id)) return false;                       // squat barre : après la phase d'apprentissage
     if (A.heavy && ["bench_dips", "pike_pushup", "lunges", "split_squat", "decline_pu"].includes(e.id)) return false; // trop de charge sur poignets / épaules / genoux
     if (A.veryHeavy && ["pullup", "step_up", "leg_raise"].includes(e.id)) return false;
     return true;
   }
+  // Machines guidées : en dernier recours (on apprend d'abord à maîtriser son corps)
+  const MACHINE = new Set(["chest_press", "pec_deck", "machine_ohp", "leg_press", "leg_ext", "leg_curl", "lat_pull", "seated_row", "dips_machine", "cable_fly", "rope_ext", "straight_pd", "uni_pull", "cable_crunch", "calf"]);
   function pick(slot, p, used) {
     const hard = p._A && p._A.novice ? ["incline_bb", "tbar_row", "pullup"] : []; // débutant : machine / haltères avant la barre
-    const c = (SLOTS[slot] || []).map(id => EX[id]).filter(e => allowed(e, p)).sort((x, y) => hard.includes(x.id) - hard.includes(y.id));
+    const novice = p._A && p._A.novice;
+    const rank = e => (MACHINE.has(e.id) ? (novice ? 20 : 10) : novice && !e.equip.includes("pdc") ? 10 : 0) + (hard.includes(e.id) ? 1 : 0);
+    const c = (SLOTS[slot] || []).map(id => EX[id]).filter(e => allowed(e, p)).sort((x, y) => rank(x) - rank(y));
     return c.find(e => !used.has(e.id)) || null;
   }
   // Séries, répétitions et repos selon le niveau, l'objectif et la place dans la séance (rank 0–1 = exercices principaux)
@@ -209,9 +222,10 @@
   }
   const ARM = { biceps: "bi", biceps2: "bi", triceps: "tri", triceps2: "tri" };
   // Remplit une séance dans le temps disponible : exercices par priorité, puis séries en plus si la séance est courte
-  function buildSession(t, p) {
-    const arm = new Map(), used = new Set(), list = [], budget = (+p.sessionMin || 60) * 1.05;
-    const sm = +p.sessionMin || 60, min = sm <= 30 ? 3 : sm <= 45 ? 4 : p.level === "debutant" ? 4 : 5;
+  function buildSession(t, p, forceMin) {
+    const fm = forceMin || +p.sessionMin || 60;
+    const arm = new Map(), used = new Set(), list = [], budget = fm * 1.05;
+    const sm = fm, min = sm <= 25 ? 3 : sm <= 40 ? 4 : p.level === "debutant" ? 4 : 5;
     for (const slot of TEMPLATES[t]) {
       const e = pick(slot, p, used); if (!e) continue;
       const x = params(e, p, list.filter(y => !EX[y.id].iso).length);
@@ -220,7 +234,7 @@
         const kind = ARM[slot];
         if (kind && !list.some(y => arm.get(y) === kind)) {
           x.sets = 2;
-          for (let k = 0; k < 4 && estMin(list.concat([x])) > budget; k++) { const c = list.slice(1).filter(y => y.sets > 2).sort((a, b) => b.sets - a.sets)[0]; if (!c) break; c.sets--; }
+          for (let k = 0; k < 4 && estMin(list.concat([x])) > budget; k++) { const c = list.slice(1).filter(y => y.sets > 3).sort((a, b) => b.sets - a.sets)[0]; if (!c) break; c.sets--; }
           if (estMin(list.concat([x])) <= budget * 1.03) { arm.set(x, kind); used.add(e.id); list.push(x); }
         }
         continue;
@@ -232,6 +246,35 @@
     const cap = p.level === "avance" ? 5 : 4, goalMin = Math.min(budget, 72) * 0.8;
     for (let k = 0; k < 6 && estMin(list) < goalMin; k++) { const base = list.filter(y => !EX[y.id].iso && EX[y.id].unit !== "sec"), c = base.find(x => x.sets < cap && x.sets <= Math.min(...base.map(y => y.sets))); if (!c) break; c.sets++; }
     return list;
+  }
+  // Séance athlétique : mobilité → explosivité → force → agilité → retour au calme
+  const ATH_POOL = {
+    mob: { lower: ["mob_ankle", "mob_9090", "mob_squat", "mob_wgs"], upper: ["mob_tspine", "mob_shoulder", "mob_wgs"], full: ["mob_wgs", "mob_ankle", "mob_tspine", "mob_9090", "mob_shoulder", "mob_squat"] },
+    pow: { lower: ["pow_broad", "pow_squatjump", "pow_splitjump", "pow_swing", "pow_bridge"], upper: ["pow_plyopu", "pow_mbthrow", "pow_slam", "pow_incpu"], full: ["pow_broad", "pow_plyopu", "pow_swing", "pow_squatjump", "pow_mbthrow", "pow_bridge", "pow_incpu"] },
+    agi: { lower: ["agi_shuffle", "agi_skater", "agi_farmer", "agi_climber", "agi_bear"], upper: ["agi_bear", "agi_farmer", "agi_climber"], full: ["agi_shuffle", "agi_bear", "agi_farmer", "agi_skater", "agi_climber", "agi_burpee"] },
+    calm: { lower: ["calm_hipflex", "calm_ham"], upper: ["calm_hipflex"], full: ["calm_ham", "calm_hipflex"] }
+  };
+  const zoneOf = t => /^(lower|legs)/.test(t) ? "lower" : /^(upper|push|pull)/.test(t) ? "upper" : "full";
+  function athItem(e, p, blk) {
+    const A = p._A || {}, easy = A.novice || A.heavy;
+    let sets = e.sets;
+    if (blk === "pow" && easy) sets = 2;
+    if (blk === "agi") sets = ["perte", "seche", "recompo", "reequilibrage"].includes(p.goal) ? 3 : 2;
+    const o = { id: e.id, sets, rmin: e.rmin, rmax: e.rmax, rest: e.rest, rir: e.rir, blk };
+    if (blk === "pow" && easy && e.id === "pow_broad") o.load = "Saut modéré pour apprendre la réception, puis plus loin quand c'est stable.";
+    if (blk === "agi" && A.novice && e.unit === "sec") { o.rmin = o.rmax = Math.max(15, e.rmin - 10); }
+    return o;
+  }
+  function athBlocks(t, p, k) {
+    const z = zoneOf(t), sm = +p.sessionMin || 60, A = p._A || {};
+    const easy = A.novice || A.heavy;
+    const take = (blk, n) => { const pool = ATH_POOL[blk][z].map(id => easy && id === "pow_plyopu" ? "pow_incpu" : id).map(id => EX[id]).filter(e => e && allowed(e, p)); const out = [];
+      for (let i = 0; i < pool.length && out.length < n; i++) out.push(pool[(i + k) % pool.length]);
+      return Array.from(new Set(out)).map(e => athItem(e, p, blk)); };
+    const mob = take("mob", sm <= 30 ? 1 : 2), pow = take("pow", sm >= 75 ? 2 : 1), agi = sm <= 30 ? [] : take("agi", sm >= 75 ? 2 : 1);
+    const calm = take("calm", 1).concat(sm >= 60 && EX.calm_breath ? [athItem(EX.calm_breath, p, "calm")] : []);
+    if (A.veryHeavy) pow.forEach(x => { x.sets = 2; });
+    return { mob, pow, agi, calm };
   }
   // Variante adaptée au niveau et au poids (remplace le nom et la consigne de charge pour cette personne)
   function variant(e, p, o) {
@@ -290,13 +333,17 @@
     const split = days.length ? SPLITS(days.length, p.level) : [];
     const week = {}, sessions = {};
     days.forEach((d, i) => { week[d] = split[i]; });
-    Array.from(new Set(split)).forEach(t => { sessions[t] = buildSession(t, p); });
+    Array.from(new Set(split)).forEach((t, k) => {
+      const ab = athBlocks(t, p, k), around = ab.mob.concat(ab.pow, ab.agi, ab.calm);
+      const force = buildSession(t, p, Math.max(20, (+p.sessionMin || 60) - estMin(around)));
+      sessions[t] = ab.mob.concat(ab.pow, force, ab.agi, ab.calm);
+    });
     // Volume par muscle et par semaine : au-delà du plafond, on retire des séries (isolation d'abord, jamais sous 2)
     { const MG = { pecs: ["pecs", "pecs_up"], dos: ["lats", "rhomb"], epaules: ["fdelts", "ldelts", "rdelts"], quads: ["quads"], ischios: ["hams"], fessiers: ["glutes"] };
       const capW = { debutant: 16, intermediaire: 20, avance: 24 }[p.level] || 20;
       const times = t => split.filter(x => x === t).length;
       Object.entries(MG).forEach(([g, ms]) => {
-        const hit = x => EX[x.id].prim.some(m => ms.includes(m));
+        const hit = x => !x.blk && EX[x.id].prim.some(m => ms.includes(m));
         const vol = () => Object.entries(sessions).reduce((a, [t, l]) => a + l.filter(hit).reduce((b, x) => b + x.sets * times(t), 0), 0);
         for (let k = 0; k < 40 && vol() > capW + (g === "ischios" ? -4 : g === "fessiers" ? 6 : 0); k++) {
           const all = []; Object.entries(sessions).forEach(([t, l]) => l.forEach((x, i) => { if (hit(x) && x.sets > 2 && !x.warm) all.push({ x, w: (EX[x.id].iso ? 0 : 10) + i * -1 }); }));
@@ -315,9 +362,11 @@
     if (days.length && (p.goal === "perte" || p.goal === "recompo" || p.goal === "seche")) { const c = [6, 3, 4, 2, 5, 0].find(d => week[d] === "recup"); if (c != null) week[c] = "cardio"; }
     // Débutant ou poids élevé : une série de moins sur les exercices d'isolation les 2 premières semaines est gérée par la phase d'apprentissage
     const adapt = [];
-    if (A.novice) adapt.push("Niveau débutant : exercices guidés (machines, haltères), 2–3 répétitions en réserve, pas de squat à la barre au début.");
+    if (days.length) adapt.push("Séances athlétiques : mobilité, explosivité, force, agilité puis retour au calme. Le but : un corps sec, fort, souple et rapide, pas un corps de bodybuilder.");
+    if (A.novice) adapt.push("Niveau débutant : poids du corps d'abord (pompes, rowing inversé, squats, fentes) pour apprendre à maîtriser ton corps, puis haltères. Pas de machines guidées au début, 2–3 répétitions en réserve.");
     if (A.heavy) adapt.push("IMC " + String(A.bmi).replace(".", ",") + " : variantes qui ménagent poignets, épaules et genoux (pompes inclinées, squat sur chaise, pas de dips ni de fentes), cardio sans impact.");
     else if (A.lowImpact) adapt.push("Douleur aux jambes : cardio sans impact (vélo, elliptique, marche) et exercices de jambes à amplitude contrôlée.");
+    if (A.lowImpact) adapt.push("Explosivité sans sauts (swing, lancers, pont fessier explosif) pour ménager tes articulations.");
     if (p.level === "avance") adapt.push("Niveau avancé : 4 séries sur les exercices de base, 3 sur l'isolation" + (p.equip === "salle" ? "." : ", variantes plus difficiles au poids du corps."));
     if (p.level === "intermediaire") adapt.push("Niveau intermédiaire : 3 séries sur les exercices de base, 2 sur l'isolation, 1–2 répétitions en réserve.");
     if (A.cat === "maigreur") adapt.push("IMC bas : pas de déficit calorique, priorité à la prise de force.");
