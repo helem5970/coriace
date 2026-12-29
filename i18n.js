@@ -43,6 +43,7 @@
     [/^(.+) : marquer comme fait$/, (m, t) => t(m[1]) + ({ en: ": mark as done", es: ": marcar como hecho", de: ": als erledigt markieren", pt: ": marcar como feito", ar: ": تحديد كمنجز" })[lang]],
     [/^Séance (.+)$/, (m, t) => ({ en: "Session ", es: "Sesión ", de: "Einheit ", pt: "Sessão ", ar: "حصة " })[lang] + t(m[1])],
     [/^Musculation — (.+)$/, (m, t) => ({ en: "Strength — ", es: "Musculación — ", de: "Krafttraining — ", pt: "Musculação — ", ar: "كمال الأجسام — " })[lang] + t(m[1])],
+    [/^Séance athlétique — (.+)$/, (m, t) => ({ en: "Athletic session — ", es: "Sesión atlética — ", de: "Athletische Einheit — ", pt: "Sessão atlética — ", ar: "حصة رياضية — " })[lang] + t(m[1])],
     [/^(\d+) min$/, m => m[1] + (lang === "ar" ? " د" : " min")],
     [/^(\d+) j$/, m => m[1] + ({ en: " d", es: " d", de: " T", pt: " d", ar: " ي" })[lang]],
     [/^(\d+) jours$/, m => m[1] + ({ en: " days", es: " días", de: " Tage", pt: " dias", ar: " أيام" })[lang]],

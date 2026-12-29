@@ -1,6 +1,6 @@
 /* CORIACE — logique : dates, stockage, calculs (énergie, nutrition, sommeil, progression) */
 (function () {
-  const { FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES } = window.BP_DATA;
+  const { FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, LEGACY_PLAN } = window.BP_DATA;
 
   // ---------- Dates (toujours en heure locale) ----------
   const pad = n => String(n).padStart(2, "0");
@@ -26,7 +26,7 @@
   const progDay = s => diffDays(start(), s) + 1; // 1..84
   const weekOf = s => Math.floor((progDay(s) - 1) / 7) + 1;
   // Type de journée selon le jour de la semaine
-  const TYPE_BY_WD = { 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" };
+  const TYPE_BY_WD = { 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "renfo", 0: "repos" };
   const dayType = (s, core) => { core = core || curCore(); return (core && core.typeOverride && core.typeOverride[s]) || (core && core.weekSet && core.weekSet[parse(s).getDay()]) || (core && core.plan && core.plan.week ? core.plan.week[parse(s).getDay()] : null) || TYPE_BY_WD[parse(s).getDay()]; };
   const menuIndex = s => ((progDay(s) - 1) % 14 + 14) % 14;
   const toMin = t => { if (!t || !/^\d{1,2}:\d{2}$/.test(t)) return null; const [h, m] = t.split(":").map(Number); return h * 60 + m; };
@@ -208,7 +208,7 @@
 
   // ---------- Musculation ----------
   const EX = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
-  const exFor = type => { const c = curCore(); const ses = type === "impro" ? (c && c.impro && c.impro.list) || [] : c && c.plan && c.plan.sessions && c.plan.sessions[type];
+  const exFor = type => { const c = curCore(); const ses = type === "impro" ? (c && c.impro && c.impro.list) || [] : c && c.plan && c.plan.sessions ? c.plan.sessions[type] : LEGACY_PLAN && LEGACY_PLAN[type];
     if (ses) { const ids = ses.map(x => x.id); return ses.filter(x => EX[x.id]).map(x => { const e = Object.assign({}, EX[x.id], x, { day: type }); if (e.superset && !ids.includes(e.superset)) delete e.superset; return e; }); }
     return EXERCISES.filter(e => e.day === type); };
   const kneeCare = core => { core = core || curCore(); return isLegacy(core) || !!(core.profile && (core.profile.injuries || []).includes("genou")); };
@@ -221,7 +221,7 @@
     });
     return s / 60;
   };
-  const sessionTarget = () => { const c = curCore(); return isLegacy(c) ? 45 : +(c.profile.answers && c.profile.answers.sessionMin) || 60; };
+  const sessionTarget = () => { const c = curCore(); return isLegacy(c) ? 60 : +(c.profile.answers && c.profile.answers.sessionMin) || 60; };
   const expressCap = () => isLegacy() ? 45 : Math.max(25, sessionTarget() - 15);
   const planSets = (type, express) => {
     const list = exFor(type);
@@ -311,11 +311,36 @@
   };
   const e1rm = (w, r) => (w && r ? w * (1 + r / 30) : 0);
   const bestOf = sets => sets.reduce((b, s) => { const v = e1rm(num(s.w), num(s.reps)); return v > b.v ? { v, s } : b; }, { v: 0, s: null });
+  // Repère de charge pour la toute première séance d'un exercice : estimation prudente (fraction du poids du corps,
+  // selon le niveau et le sexe), arrondie au matériel. Ce n'est qu'un point de départ : jamais pré-rempli, à ajuster dès la 1re série.
+  const START_RATIO = { bench_bb: .6, incline_bb: .5, squat_bb: .7, rdl: .6, hip_thrust: .8, leg_press: 1.4, chest_press: .5, pec_deck: .4, machine_ohp: .35,
+    db_press: .2, incline_db: .17, ohp_db: .13, lat_bench: .05, lat_uni: .06, rear_fly: .05, cable_fly: .12, lat_pull: .55, seated_row: .55, tbar_row: .45, db_row: .25,
+    uni_pull: .25, straight_pd: .25, face_pull: .2, shrug: .3, alt_curl: .1, hammer_seated: .11, spider_curl: .08, rope_ext: .2, dips_machine: .5, oh_uni: .08,
+    leg_ext: .4, leg_curl: .35, calf: .8, goblet_squat: .25, cable_crunch: .35, pow_swing: .2, agi_farmer: .3 };
+  const PER_HAND = new Set(["db_press", "incline_db", "ohp_db", "lat_bench", "lat_uni", "rear_fly", "db_row", "shrug", "alt_curl", "hammer_seated", "spider_curl", "oh_uni", "agi_farmer"]);
+  const LOWER = new Set(["squat_bb", "rdl", "hip_thrust", "leg_press", "leg_ext", "leg_curl", "calf", "goblet_squat", "pow_swing"]);
+  const startLoad = ex => {
+    const r = START_RATIO[ex.id]; if (!r) return null;
+    const c = curCore(), st = window.BPStore && window.BPStore.st, ms = st && st.measures && st.measures.list || [];
+    const last = ms.filter(m => m.weight != null).sort((a, b) => a.date < b.date ? -1 : 1).pop();
+    const bw = last ? +last.weight : c && c.profile && +c.profile.weight; if (!bw) return null;     // sans poids connu : pas d'estimation
+    const lvl = (c && c.profile && c.profile.answers && c.profile.answers.level) || "intermediaire";
+    const female = c && c.profile && c.profile.sex === "F";
+    let kg = bw * r * ({ debutant: .65, intermediaire: 1, avance: 1.2 }[lvl] || 1) * (female ? (LOWER.has(ex.id) ? .75 : .55) : 1) * .85;
+    const hand = PER_HAND.has(ex.id), bar = ["bench_bb", "incline_bb", "squat_bb", "rdl", "hip_thrust"].includes(ex.id);
+    const step = hand ? (kg < 10 ? 1 : 2) : bar ? 2.5 : 5;
+    kg = Math.max(hand ? 2 : bar ? 20 : 5, Math.round(kg / step) * step);
+    return { kg, hand };
+  };
   const suggestion = (ex, hist) => {
     // Blocs athlétiques : la qualité du mouvement prime, pas la charge
     if (ex.blk === "mob" || ex.blk === "calm") return { text: "Va un peu plus loin dans l'amplitude que la dernière fois, sans douleur.", up: false };
-    if (ex.blk === "pow") return { text: "Chaque répétition à fond, réception propre. Repose-toi bien entre les séries : la vitesse compte plus que la fatigue.", up: false };
-    if (ex.blk === "agi") return { text: hist.length ? "Un peu plus vite ou un peu plus longtemps que la dernière fois, en gardant le contrôle." : "Trouve un rythme rapide que tu peux tenir jusqu'au bout.", up: false };
+    const sl0 = !hist.length && (ex.blk === "pow" || ex.blk === "agi") ? startLoad(ex) : null, pre = sl0 ? "Repère pour démarrer : environ " + r1(sl0.kg) + " kg" + (sl0.hand ? " par main" : "") + ", à ajuster. " : "";
+    if (ex.blk === "pow") return { text: pre + "Chaque répétition à fond, technique propre. Repose-toi bien entre les séries : la vitesse compte plus que la fatigue.", up: false };
+    if (ex.blk === "agi") return { text: pre + (hist.length ? "Un peu plus vite ou un peu plus longtemps que la dernière fois, en gardant le contrôle." : "Trouve un rythme rapide que tu peux tenir jusqu'au bout."), up: false };
+    const sl = !hist.length && ex.unit !== "sec" ? startLoad(ex) : null;
+    if (sl) return { text: "Repère pour démarrer : environ " + r1(sl.kg) + " kg" + (sl.hand ? " par haltère" : "") + ". Fais la 1re série avec : si tu peux faire plus de " + (ex.rmax + 3) + " répétitions, monte un peu ; si c'est dur avant " + ex.rmin + ", baisse. C'est une estimation, ton ressenti passe avant.", up: false, start: sl.kg };
+    if (!hist.length && (ex.equip || []).includes("pdc") && !START_RATIO[ex.id]) return { text: "Première séance : fais les répétitions prévues en gardant " + String(ex.rir || "RIR 1–2").replace("RIR ", "").replace("–", " à ") + " répétitions en réserve. Trop facile ? Prends la version plus difficile ou ralentis la descente.", up: false };
     if (!hist.length) return { text: "Première séance : choisis une charge qui laisse " + (isLegacy() && ex.day === "legs" ? "3" : String(ex.rir || "RIR 1–2").replace("RIR ", "").replace("—", "1 à 2")) + " répétitions en réserve et note-la.", up: false };
     const last = hist[hist.length - 1].sets;
     if (ex.unit === "sec") return { text: "Dernière fois : " + last.map(s => (s.reps || "?") + " s").join(" · "), up: false };

@@ -158,14 +158,14 @@
     { t: "recup", m: ["b_skyrbowl", "l_saumonriz", "s_oeufsdurs", "d_dindepates"] },
     { t: "legs", m: ["b_pancakes", "l_dindepdt", "s_pain_thon", "d_chili", "e_skyr"] },
     { t: "foot", m: ["b_overnight", "l_pouletpates", "s_prefoot", "d_recup", "e_skyr"] },
-    { t: "cardio", m: ["b_avotoast", "l_wrapthon", "s_fblanc", "d_pouletpatate", "e_pain"] },
+    { t: "renfo", m: ["b_avotoast", "l_wrapthon", "s_fblanc", "d_pouletpatate", "e_pain"] },
     { t: "repos", m: ["b_brouilles", "l_bowlpoulet", "s_skyrfruit", "d_thonpates", "e_skyr"] },
     { t: "push", m: ["b_pancakes", "l_pateshache", "s_shake", "d_poissonpatate", "e_fruit"] },
     { t: "pull", m: ["b_skyrbowl", "l_dindepdt", "s_pain_thon", "d_saumonpdt", "e_pain"] },
     { t: "recup", m: ["b_avotoast", "l_bowlpoulet", "s_fblanc", "d_omelettepdt", "e_skyr"] },
     { t: "legs", m: ["b_porridge", "l_saumonriz", "s_oeufsdurs", "d_dindepates"] },
     { t: "foot", m: ["b_brouilles", "l_pouletriz", "s_prefoot", "d_recup"] },
-    { t: "cardio", m: ["b_overnight", "l_bolo", "s_skyrfruit", "d_cabillaud", "e_fruit"] },
+    { t: "renfo", m: ["b_overnight", "l_bolo", "s_skyrfruit", "d_cabillaud", "e_fruit"] },
     { t: "repos", m: ["b_omelette", "l_wrapthon", "s_bananeamandes", "d_chili"] }
   ];
 
@@ -461,19 +461,19 @@
       start: "Pieds un peu plus larges que les hanches, charge tenue à deux mains, dos plat.",
       exec: "Pousse les fesses en arrière, laisse la charge passer entre les jambes, puis claque les hanches vers l'avant pour la monter à hauteur de poitrine.",
       breath: "Expire fort en haut.", errors: ["Squatter au lieu de plier les hanches", "Lever avec les bras", "Dos arrondi"] }),
-    E("pow_mbthrow", "ath", "Explosivité", "Lancer de médecine-ball contre un mur", 3, 8, 8, 60, { blk: "pow", prim: ["pecs", "triceps"], sec: ["fdelts", "abs"], load: "Ballon de 3 à 6 kg.", rir: "Vitesse",
-      start: "Debout à 2 m d'un mur, ballon contre la poitrine.",
-      exec: "Lance le ballon le plus fort possible contre le mur en poussant des deux bras, rattrape-le et recommence.",
+    E("pow_mbthrow", "ath", "Explosivité", "Lancer de médecine-ball (mur ou partenaire)", 3, 8, 8, 60, { blk: "pow", prim: ["pecs", "triceps"], sec: ["fdelts", "abs"], load: "Ballon de 3 à 6 kg.", rir: "Vitesse",
+      start: "Debout à 2 m d'un mur ou face à un partenaire, ballon contre la poitrine.",
+      exec: "Lance le ballon le plus fort possible en poussant des deux bras, rattrape-le et recommence.",
       breath: "Expire en lançant.", errors: ["Lancer seulement avec les bras", "Trop près du mur", "Ballon trop lourd"] }),
     E("pow_slam", "ath", "Explosivité", "Slam ball", 3, 8, 8, 60, { blk: "pow", prim: ["lats", "abs"], sec: ["triceps", "glutes"], load: "Slam ball de 4 à 8 kg (ballon qui ne rebondit pas).", rir: "Vitesse",
       start: "Debout, ballon tenu au-dessus de la tête, bras tendus.",
       exec: "Écrase le ballon au sol devant toi de toutes tes forces en pliant les hanches, ramasse-le dos plat et recommence.",
       breath: "Expire fort en lançant.", errors: ["Ramasser le dos rond", "Lancer sans le corps", "Ballon qui rebondit vers le visage"] }),
-    E("pow_bridge", "ath", "Explosivité", "Pont fessier explosif", 3, 8, 8, 60, { blk: "pow", prim: ["glutes"], sec: ["hams"], load: "Poids du corps, montée la plus rapide possible.", rir: "Vitesse",
+    E("pow_bridge", "ath", "Explosivité", "Pont fessier explosif", 3, 8, 8, 60, { blk: "pow", photo: "glute_bridge", prim: ["glutes"], sec: ["hams"], load: "Poids du corps, montée la plus rapide possible.", rir: "Vitesse",
       start: "Allongé sur le dos, genoux pliés, pieds à plat près des fesses.",
       exec: "Monte les hanches le plus vite possible, serre les fessiers 1 s en haut, redescends lentement.",
       breath: "Expire en montant.", errors: ["Cambrer le bas du dos", "Pousser sur la pointe des pieds", "Descendre en lâchant"] }),
-    E("pow_incpu", "ath", "Explosivité", "Pompes rapides mains sur un banc", 3, 6, 6, 60, { blk: "pow", prim: ["pecs", "triceps"], sec: ["fdelts"], load: "Poids du corps, mains sur un banc ou une table stable.", rir: "Vitesse",
+    E("pow_incpu", "ath", "Explosivité", "Pompes rapides mains sur un banc", 3, 6, 6, 60, { blk: "pow", photo: "pushup_incline", prim: ["pecs", "triceps"], sec: ["fdelts"], load: "Poids du corps, mains sur un banc ou une table stable.", rir: "Vitesse",
       start: "Mains sur un banc, corps gainé en planche inclinée.",
       exec: "Descends sous contrôle et pousse le plus vite possible. Les mains peuvent décoller légèrement.",
       breath: "Expire en poussant.", errors: ["Bassin qui tombe", "Banc instable", "Descente trop rapide"] }),
@@ -549,27 +549,53 @@
   ["tbar_row", "rdl"].forEach(id => { const e = EXERCISES.find(x => x.id === id); e.back = true; });
 
   const DAY_TYPES = {
-    push: { label: "PUSH", long: "Musculation — Push (pecs, épaules, triceps)", kind: "muscu" },
-    pull: { label: "PULL", long: "Musculation — Pull (dos, trapèzes, biceps)", kind: "muscu" },
+    push: { label: "PUSH", long: "Séance athlétique — Push (pecs, épaules, triceps)", kind: "muscu" },
+    pull: { label: "PULL", long: "Séance athlétique — Pull (dos, trapèzes, biceps)", kind: "muscu" },
     recup: { label: "Récupération", long: "Récupération active (marche, mobilité)", kind: "rest" },
-    legs: { label: "LEGS + abdos", long: "Musculation — Jambes & abdominaux", kind: "muscu" },
+    legs: { label: "LEGS + abdos", long: "Séance athlétique — Jambes & abdominaux", kind: "muscu" },
     foot: { label: "Football", long: "Football (soirée)", kind: "foot" },
     cardio: { label: "Cardio facultatif", long: "Cardio modéré facultatif (30–40 min)", kind: "cardio" },
+    renfo: { label: "RENFO + marche", long: "Renforcement athlétique + marche rapide (30–40 min)", kind: "muscu" },
     repos: { label: "Repos / match", long: "Repos ou match", kind: "rest" },
-    full_a: { label: "FULL A", long: "Musculation — Corps complet A", kind: "muscu" },
-    full_b: { label: "FULL B", long: "Musculation — Corps complet B", kind: "muscu" },
-    full_c: { label: "FULL C", long: "Musculation — Corps complet C", kind: "muscu" },
-    upper_a: { label: "HAUT A", long: "Musculation — Haut du corps A", kind: "muscu" },
-    upper_b: { label: "HAUT B", long: "Musculation — Haut du corps B", kind: "muscu" },
-    lower_a: { label: "BAS A", long: "Musculation — Bas du corps A", kind: "muscu" },
-    lower_b: { label: "BAS B", long: "Musculation — Bas du corps B", kind: "muscu" },
-    push_b: { label: "PUSH B", long: "Musculation — Push B (pecs, épaules, triceps)", kind: "muscu" },
-    pull_b: { label: "PULL B", long: "Musculation — Pull B (dos, trapèzes, biceps)", kind: "muscu" },
-    legs_b: { label: "LEGS B", long: "Musculation — Jambes B & abdominaux", kind: "muscu" },
+    full_a: { label: "FULL A", long: "Séance athlétique — Corps complet A", kind: "muscu" },
+    full_b: { label: "FULL B", long: "Séance athlétique — Corps complet B", kind: "muscu" },
+    full_c: { label: "FULL C", long: "Séance athlétique — Corps complet C", kind: "muscu" },
+    upper_a: { label: "HAUT A", long: "Séance athlétique — Haut du corps A", kind: "muscu" },
+    upper_b: { label: "HAUT B", long: "Séance athlétique — Haut du corps B", kind: "muscu" },
+    lower_a: { label: "BAS A", long: "Séance athlétique — Bas du corps A", kind: "muscu" },
+    lower_b: { label: "BAS B", long: "Séance athlétique — Bas du corps B", kind: "muscu" },
+    push_b: { label: "PUSH B", long: "Séance athlétique — Push B (pecs, épaules, triceps)", kind: "muscu" },
+    pull_b: { label: "PULL B", long: "Séance athlétique — Pull B (dos, trapèzes, biceps)", kind: "muscu" },
+    legs_b: { label: "LEGS B", long: "Séance athlétique — Jambes B & abdominaux", kind: "muscu" },
     sport: { label: "Sport", long: "Sport pratiqué", kind: "foot" },
     rest: { label: "Repos", long: "Repos complet", kind: "rest" },
     impro: { label: "IMPRO", long: "Séance improvisée sur mesure", kind: "muscu", hidden: true }
   };
 
-  window.BP_DATA = { FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES };
+
+  // ---------- Programme personnel (sans questionnaire), version athlétique ----------
+  // Lundi push · mardi pull · jeudi jambes · samedi renfo + marche. Sans sauts ni squat profond tenu (genoux ménagés).
+  // Mêmes exercices que l'ancien programme quand c'est possible, pour garder l'historique des charges.
+  const S_ = (id, sets, rmin, rmax, rest, blk, extra) => Object.assign({ id, sets, rmin, rmax, rest }, blk ? { blk } : {}, extra || {});
+  const LEGACY_PLAN = {
+    push: [S_("mob_tspine", 1, 8, 8, 15, "mob"), S_("mob_shoulder", 1, 10, 10, 15, "mob"),
+      S_("pow_plyopu", 3, 5, 5, 75, "pow"),
+      S_("incline_bb", 3, 6, 8, 120), S_("ohp_db", 3, 8, 10, 90), S_("cable_fly", 2, 10, 15, 45), S_("lat_uni", 2, 10, 12, 45), S_("rope_ext", 2, 10, 12, 45),
+      S_("agi_bear", 2, 30, 30, 30, "agi"),
+      S_("calm_breath", 1, 60, 60, 0, "calm")],
+    pull: [S_("mob_tspine", 1, 8, 8, 15, "mob"), S_("mob_9090", 1, 6, 6, 15, "mob"),
+      S_("pow_swing", 3, 10, 10, 60, "pow"),
+      S_("pullup", 3, 6, 10, 120), S_("tbar_row", 3, 6, 8, 90), S_("db_row", 2, 8, 12, 60), S_("face_pull", 2, 12, 15, 45), S_("alt_curl", 2, 10, 12, 45), S_("hammer_seated", 1, 10, 12, 45),
+      S_("agi_farmer", 2, 40, 40, 45, "agi"),
+      S_("calm_breath", 1, 60, 60, 0, "calm")],
+    legs: [S_("mob_ankle", 1, 10, 10, 15, "mob"), S_("mob_9090", 1, 6, 6, 15, "mob"),
+      S_("pow_bridge", 3, 8, 8, 60, "pow"),
+      S_("leg_press", 3, 10, 12, 90), S_("rdl", 3, 8, 10, 90), S_("sl_rdl", 2, 8, 10, 45), S_("hip_thrust", 2, 10, 12, 60), S_("leg_curl", 1, 12, 15, 60), S_("calf", 2, 15, 20, 45), S_("core_side", 2, 30, 30, 30),
+      S_("calm_hipflex", 1, 40, 40, 10, "calm")],
+    renfo: [S_("mob_wgs", 1, 5, 5, 15, "mob"), S_("mob_ankle", 1, 10, 10, 15, "mob"),
+      S_("pushup", 3, 8, 15, 60), S_("inv_row", 3, 8, 12, 60), S_("glute_bridge", 3, 12, 15, 45), S_("dead_bug", 2, 10, 10, 30), S_("core_hollow", 2, 20, 20, 30), S_("plank", 2, 45, 45, 30),
+      S_("agi_bear", 2, 30, 30, 30, "agi"),
+      S_("calm_hipflex", 1, 40, 40, 10, "calm"), S_("calm_breath", 1, 60, 60, 0, "calm")]
+  };
+  window.BP_DATA = { FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, LEGACY_PLAN };
 })();

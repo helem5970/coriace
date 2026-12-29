@@ -221,8 +221,8 @@
   function TrainingPlan({ st, date, sub, setSub, openWorkout }) {
     const { core, days } = st;
     const legacy = B.isLegacy(core);
-    const opts = legacy && !core.weekSet ? [["push", "Lundi · PUSH"], ["pull", "Mardi · PULL"], ["legs", "Jeudi · LEGS"]]
-      : [1, 2, 3, 4, 5, 6, 0].map(d => [(core.weekSet && core.weekSet[d]) || (core.plan && core.plan.week ? core.plan.week[d] : ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" })[d]), d]).filter(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu").reduce((acc, [t, d]) => { const o = acc.find(x => x[0] === t); if (o) o[1] = o[1].replace(" · ", " + " + B.WD[d].slice(0, 3) + " · "); else acc.push([t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1, 3) + " · " + B.DAY_TYPES[t].label]); return acc; }, []);
+    const opts = legacy && !core.weekSet ? [["push", "Lundi · PUSH"], ["pull", "Mardi · PULL"], ["legs", "Jeudi · LEGS"], ["renfo", "Samedi · RENFO"]]
+      : [1, 2, 3, 4, 5, 6, 0].map(d => [(core.weekSet && core.weekSet[d]) || (core.plan && core.plan.week ? core.plan.week[d] : ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: B.isLegacy(core) ? "renfo" : "cardio", 0: "repos" })[d]), d]).filter(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu").reduce((acc, [t, d]) => { const o = acc.find(x => x[0] === t); if (o) o[1] = o[1].replace(" · ", " + " + B.WD[d].slice(0, 3) + " · "); else acc.push([t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1, 3) + " · " + B.DAY_TYPES[t].label]); return acc; }, []);
     const [dayT0, setDayT] = useState(opts.some(o => o[0] === B.dayType(date, core)) ? B.dayType(date, core) : (opts[0] || ["push"])[0]);
     const dayT = opts.some(o => o[0] === dayT0) ? dayT0 : (opts[0] || ["push"])[0];
     const [sheet, setSheet] = useState(null);
@@ -249,11 +249,11 @@
         ${groups.map(g => html`<div key=${g.name} class="card"><h4>${g.name}</h4>
           ${g.ex.map(e => { const h = B.history(days, e.id); const last = h[h.length - 1]; return html`<button key=${e.id} class="exrow" onClick=${() => setSheet(e.id)}>
             <${window.BPMedia.ExThumb} id=${e.id} photo=${e.photo}/>
-            <div class="grow"><b>${e.name}</b><span>${plan.sets[e.id]}${plan.sets[e.id] !== e.sets ? " (au lieu de " + e.sets + ")" : ""} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? sideTxt(e) : ""} · repos ${e.restTxt || e.rest + " s"}${e.superset ? " · superset possible" : ""}</span>
+            <div class="grow"><b>${e.name}</b><span>${plan.sets[e.id]}${plan.sets[e.id] !== e.sets ? " (au lieu de " + e.sets + ")" : ""} × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} ${e.unit === "sec" ? "s" : "rép."}${e.perArm ? sideTxt(e) : ""}${e.rest || e.restTxt ? " · repos " + (e.restTxt || e.rest + " s") : ""}${e.superset ? " · superset possible" : ""}</span>
               <small>${last ? "Dernière fois : " + last.sets.map(s => (s.w != null && s.w !== "" ? B.r1(s.w) + " kg × " : "") + (s.reps || "?")).join(" · ") : "Aucune performance enregistrée"}</small></div>
             <${Icon} n="right" s=${18}/></button>`; })}
         </div>`)}
-        <p class="muted small">${legacy ? "Total programme : PUSH 20 séries · PULL 18 séries · LEGS 18 séries. " : ""}Charges non pré-remplies : tu les saisis à la première séance.</p>
+        <p class="muted small">${legacy ? "Total : " + [["push", "PUSH"], ["pull", "PULL"], ["legs", "LEGS"], ["renfo", "RENFO"]].map(([t, l]) => l + " " + B.exFor(t).reduce((a, e) => a + e.sets, 0) + " séries").join(" · ") + ". " : ""}Charges non pré-remplies : à la première séance de chaque exercice, un repère de départ s’affiche, à ajuster selon ton ressenti.</p>
       ` : null}
       ${sub === "week" ? html`<${WeekPlan} core=${core}/>` : null}
       ${sub === "foot" ? html`<${FootCardio} st=${st} date=${date}/>` : null}
@@ -263,8 +263,8 @@
   }
 
   function WeekPlan({ core }) {
-    const rows = B.isLegacy(core) && !core.weekSet ? [["push", "Lundi", "PUSH"], ["pull", "Mardi", "PULL"], ["recup", "Mercredi", "Récupération"], ["legs", "Jeudi", "LEGS + abdos"], ["foot", "Vendredi", "Football"], ["cardio", "Samedi", "Cardio facultatif"], ["repos", "Dimanche", "Repos ou match"]]
-      : [1, 2, 3, 4, 5, 6, 0].map(d => { const t = (core.weekSet && core.weekSet[d]) || (core.plan && core.plan.week ? core.plan.week[d] : ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" })[d]); return [t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1), B.DAY_TYPES[t].label, d]; }).filter((r, i, arr) => arr.findIndex(x => x[0] === r[0]) === i || B.DAY_TYPES[r[0]].kind !== "muscu");
+    const rows = B.isLegacy(core) && !core.weekSet ? [["push", "Lundi", "PUSH"], ["pull", "Mardi", "PULL"], ["recup", "Mercredi", "Récupération"], ["legs", "Jeudi", "LEGS + abdos"], ["foot", "Vendredi", "Football"], ["renfo", "Samedi", "Renfo + marche"], ["repos", "Dimanche", "Repos ou match"]]
+      : [1, 2, 3, 4, 5, 6, 0].map(d => { const t = (core.weekSet && core.weekSet[d]) || (core.plan && core.plan.week ? core.plan.week[d] : ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: B.isLegacy(core) ? "renfo" : "cardio", 0: "repos" })[d]); return [t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1), B.DAY_TYPES[t].label, d]; }).filter((r, i, arr) => arr.findIndex(x => x[0] === r[0]) === i || B.DAY_TYPES[r[0]].kind !== "muscu");
     return html`<div class="card"><h4>Planning hebdomadaire</h4>
       <p class="muted small">Renseigne tes horaires réels : aucun horaire n'est imposé.${B.isLegacy(core) ? "" : " Une même séance prévue deux fois par semaine partage ses horaires."}</p>
       ${rows.map(([t, d, l], ri) => { const s = schedFor(core, t); const isM = B.DAY_TYPES[t].kind === "muscu"; return html`<div key=${t + ri} class="wkrow">
