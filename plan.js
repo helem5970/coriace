@@ -105,7 +105,7 @@
     let s = learn + 1;
     while (s <= weeks) {
       const e = Math.min(weeks, s + deload - 2);
-      out.push({ from: s, to: e, txt: "Progression : +1 répétition ou +2,5 % de charge dès que le haut de la fourchette est atteint" });
+      out.push({ from: s, to: e, txt: "Progression : +1 répétition par séance, puis +2,5 kg (+5 kg au-delà de 60 kg) quand toutes les séries atteignent le haut de la fourchette" });
       if (e + 1 <= weeks) out.push({ from: e + 1, to: e + 1, txt: "Semaine allégée : une série de moins par exercice pour récupérer" });
       s = e + 2;
     }
@@ -158,7 +158,7 @@
     pull_b: ["hpull", "vpull2", "vpull", "rear", "biceps2", "biceps", "traps"],
     legs_b: ["hinge", "squat2", "glute", "quadiso", "hamcurl", "calves", "abs2"]
   };
-  const SPLITS = (n, level) => n <= 1 ? ["full_a"] : n === 2 ? ["full_a", "full_b"] : n === 3 ? (level === "debutant" ? ["full_a", "full_b", "full_c"] : ["push", "pull", "legs"])
+  const SPLITS = (n, level) => n <= 1 ? ["full_a"] : n === 2 ? ["full_a", "full_b"] : n === 3 ? (level === "avance" ? ["upper_a", "lower_a", "full_c"] : ["full_a", "full_b", "full_c"])
     : n === 4 ? ["upper_a", "lower_a", "upper_b", "lower_b"] : n === 5 ? ["push", "pull", "legs", "upper_a", "lower_b"] : ["push", "pull", "legs", "push_b", "pull_b", "legs_b"];
   // Durée d'une série ≈ 45 s d'effort (ou la durée du gainage) + le repos ; 8 min d'échauffement
   // Même calcul de durée que l'écran de séance (échauffement, séries, repos, transitions)
@@ -207,14 +207,25 @@
     if (main && rank === 0 && lvl !== "debutant") o.warm = "2 séries d'échauffement légères avant (10 puis 5 répétitions)";
     return Object.assign(o, variant(e, p, o));
   }
+  const ARM = { biceps: "bi", biceps2: "bi", triceps: "tri", triceps2: "tri" };
   // Remplit une séance dans le temps disponible : exercices par priorité, puis séries en plus si la séance est courte
   function buildSession(t, p) {
-    const used = new Set(), list = [], budget = (+p.sessionMin || 60) * 1.05;
+    const arm = new Map(), used = new Set(), list = [], budget = (+p.sessionMin || 60) * 1.05;
     const sm = +p.sessionMin || 60, min = sm <= 30 ? 3 : sm <= 45 ? 4 : p.level === "debutant" ? 4 : 5;
     for (const slot of TEMPLATES[t]) {
       const e = pick(slot, p, used); if (!e) continue;
       const x = params(e, p, list.filter(y => !EX[y.id].iso).length);
-      if (list.length >= min - 1 && estMin(list.concat([x])) > budget) { if (list.length >= 4) break; else continue; }
+      if (list.length >= min - 1 && estMin(list.concat([x])) > budget) {
+        // Bras prévus mais séance pleine : 2 séries de biceps / triceps, prises sur les séries en trop des autres exercices
+        const kind = ARM[slot];
+        if (kind && !list.some(y => arm.get(y) === kind)) {
+          x.sets = 2;
+          for (let k = 0; k < 4 && estMin(list.concat([x])) > budget; k++) { const c = list.slice(1).filter(y => y.sets > 2).sort((a, b) => b.sets - a.sets)[0]; if (!c) break; c.sets--; }
+          if (estMin(list.concat([x])) <= budget * 1.03) { arm.set(x, kind); used.add(e.id); list.push(x); }
+        }
+        continue;
+      }
+      if (ARM[slot]) arm.set(x, ARM[slot]);
       used.add(e.id); list.push(x);
     }
     // Séance trop courte (peu de matériel) : une série de plus sur les exercices de base, sans dépasser 5

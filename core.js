@@ -292,7 +292,9 @@
     const main = EXERCISES.filter(e => !e.iso).map(e => history(days, e.id)).filter(h => h.length >= 4);
     const stuck = main.filter(h => { const v = h.map(x => bestOf(x.sets).v); const last3 = Math.max(...v.slice(-3)), before = Math.max(...v.slice(0, -3)); return last3 <= before; });
     if (main.length >= 3 && stuck.length >= Math.ceil(main.length / 2)) why.push("tes charges stagnent sur " + stuck.length + " exercices de base sur " + main.length);
-    if (wk >= 5 && wk % 5 === 0) why.push("tu es à la semaine " + wk + " du programme");
+    const ans = (c && c.profile && c.profile.answers) || {}, learn = ans.level === "debutant" ? 2 : 1, per = ans.level === "avance" ? 5 : 6;
+    const dlWeek = isLegacy(c) ? wk >= 5 && wk % 5 === 0 : wk > learn && (wk - learn) % per === 0;
+    if (dlWeek) why.push("tu es à la semaine " + wk + " du programme");
     const recent = Object.keys(days).filter(k => k <= date && k > addDays(date, -7)).map(k => recoveryScore(days[k].sleep)).filter(v => v != null);
     if (recent.length >= 4 && recent.reduce((a, b) => a + b, 0) / recent.length < 50) why.push("ta récupération est faible depuis une semaine");
     return why.length ? why : null;
@@ -317,7 +319,7 @@
     if (ex.unit === "reps" && ex.equip && !ex.equip.includes("salle") && !ex.equip.includes("hal") && allTop) return { text: "Toutes les séries au maximum : passe à une variante plus difficile ou ralentis la descente (3 s).", up: true };
     const w = Math.max(...last.map(s => num(s.w) || 0));
     if (allTop && w > 0) {
-      const inc = ex.iso ? (w < 20 ? 1 : 2.5) : (w < 40 ? 2.5 : 5);
+      const inc = ex.iso ? (w < 20 ? 1 : 2.5) : (w < (isLegacy() ? 40 : 60) ? 2.5 : 5);
       return { text: "Toutes les séries au maximum de répétitions : propose " + r1(w + inc) + " kg (+" + r1(inc) + ") si la technique est restée propre.", up: true, w: w + inc };
     }
     return { text: "Garde " + r1(w) + " kg et vise +1 répétition sur une série.", up: false, w };
