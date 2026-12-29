@@ -80,7 +80,7 @@
     return html`<div class="app">
       <aside class="side">
         <div class="brand"><b>CORIACE</b><span>TA PERCEPTION CRÉE TA RÉALITÉ</span></div>
-        <nav>${TABS.map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i}/><span>${l}</span></button>`)}</nav>
+        <nav>${TABS.filter(t => !["calendar", "style", "sleep", "supplements"].includes(t[0])).map(([k, l, i]) => html`<button key=${k} class=${tab === k ? "on" : ""} onClick=${() => go(k)}><${Icon} n=${i}/><span>${l}</span></button>`)}</nav>
       </aside>
       <div class="main">
         <header class="top">
