@@ -189,8 +189,9 @@
     const planned = B.sumM((day.food || []).filter(i => !i.validated).map(B.logMacro));
     const mi = B.menuIndex(date);
     const menu = core.menuPlan[mi];
+    const ev = B.eveningPlan(core, day, date);
     const logMeal = (mid, validated) => S.setDay(date, d => {
-      const m = B.getMeal(mid, core); const slot = KIND_TO_SLOT[m.kind] || "col";
+      const m = B.mealFor(mid, core, ev); const slot = KIND_TO_SLOT[m.kind] || "col";
       m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated, src: m.name }); });
     });
     const s = sub || "journal";
@@ -210,9 +211,9 @@
           </div>
           <div class="card">
             <h4>Menu prévu · jour ${mi + 1}/14${B.isLegacy(core) ? " (" + B.DAY_TYPES[B.DAYS[mi].t].label + ")" : ""}</h4>
-            ${menu.map((mid, i) => { const m = B.getMeal(mid, core); if (!m) return null; const mm = B.mealMacro(mid, core); const slot = KIND_TO_SLOT[m.kind]; const inSlot = (day.food || []).filter(x => x.validated && x.meal === slot); const logged = inSlot.length > 0, same = inSlot.some(x => x.src === m.name); return html`<div key=${i} class="meal">
+            ${menu.map((mid, i) => { const m = B.mealFor(mid, core, ev); if (!m) return null; const mm = B.mealForMacro(mid, core, ev); const adj = ev[mid]; const slot = KIND_TO_SLOT[m.kind]; const inSlot = (day.food || []).filter(x => x.validated && x.meal === slot); const logged = inSlot.length > 0, same = inSlot.some(x => x.src === m.name); return html`<div key=${i} class="meal">
               <button class="meal-img" onClick=${() => setSheet({ t: "recipe", mid })} aria-label=${"Voir la recette " + m.name}><${V.Plate} items=${m.items} size=${64} seed=${i + mid.length}/></button>
-              <div class="grow"><small>${SLOTN[slot]}</small><b>${m.name}</b><${M4} m=${mm}/></div>
+              <div class="grow"><small>${SLOTN[slot]}</small><b>${m.name}</b><${M4} m=${mm}/>${adj && !logged ? html`<small class="adj">${adj.skip ? "À sauter ce soir : calories du jour atteintes" : "Ajusté : " + B.r0(adj.kcal) + " kcal au lieu de " + B.r0(adj.orig)}</small>` : null}</div>
               <div class="meal-a">${logged ? html`<span class="pill acc">${same ? "Ajouté" : "Remplacé"}</span>` : html`<button class="btn sm" onClick=${() => logMeal(mid, true)}>Valider</button><button class="btn ghost sm" onClick=${() => logMeal(mid, false)} title="Ajoute comme prévu pour ajuster les portions">Prévu</button>`}</div>
             </div>`; })}
           </div>

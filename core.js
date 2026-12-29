@@ -95,6 +95,42 @@
   const getMeal = (mid, core) => swapMeal(getMeal0(mid, core), core || curCore());
   const getMeal0 = (mid, core) => MEALS[mid] ? (core && core.menuScale && core.menuScale !== 1 ? Object.assign({}, MEALS[mid], { items: scaleItems(MEALS[mid].items, core.menuScale) }) : MEALS[mid]) : (core && core.recipes[mid] && Object.assign({ kind: "perso", prep: null, steps: [], alt: "" }, core.recipes[mid]));
   const logMacro = item => macroOf(item.per100, item.grams);
+  // ---------- Soirée ajustée : dîner + collation du soir recalculés selon les calories qui restent ----------
+  // Uniquement à la baisse, chaque jour. Les autres repas encore prévus sont réservés à leur valeur normale.
+  // Les aliments riches en protéines baissent moins que le reste ; la collation du soir saute en premier ; le dîner ne descend jamais sous 60 %.
+  const K_SLOT = { pdj: "pdj", dej: "dej", col: "col", din: "din", col2: "col2", perso: "col" };
+  const isProt = id => { const f = FOODS[id]; return !!f && f.kcal > 0 && f.p * 4 / f.kcal >= 0.35; };
+  const shrink = (items, ratio, core) => {
+    const kc = it => itemsMacro([it], core).kcal;
+    const isVeg = id => { const f = FOODS[id]; return !!f && f.kcal < 45; };          // légumes : portion gardée (peu de calories, ils calent)
+    const grp = id => isVeg(id) ? "v" : isProt(id) ? "p" : "o";
+    const sumG = k => items.filter(([id]) => grp(id) === k).reduce((a, it) => a + kc(it), 0);
+    const V = sumG("v"), P = sumG("p"), O = sumG("o");
+    const target = (V + P + O) * ratio, kp = Math.min(1, ratio + (1 - ratio) * 0.7);
+    let ko = O > 0 ? (target - V - P * kp) / O : 1; if (ko < 0.3) ko = 0.3; if (ko > 1) ko = 1;
+    const kpF = O > 0 ? kp : Math.max(0.3, (target - V) / (P || 1));
+    return items.map(it => { const gr = grp(it[0]); return gr === "v" ? it : scaleItems([it], gr === "p" ? Math.min(1, kpF) : ko)[0]; });
+  };
+  const eveningPlan = (core, day, date) => {
+    const out = {}; const goal = core && core.goals && +core.goals.kcal; if (!goal || !core.menuPlan) return out;
+    const menu = core.menuPlan[menuIndex(date || (day && day.date) || today())] || [];
+    const food = (day && day.food) || []; const done = new Set(food.filter(i => i.validated).map(i => i.meal));
+    const list = menu.map(mid => { const m = getMeal(mid, core); return m && { mid, m, slot: K_SLOT[m.kind] || "col", kcal: itemsMacro(m.items, core).kcal }; }).filter(x => x && !done.has(x.slot));
+    const eve = list.filter(x => x.slot === "din" || x.slot === "col2"); if (!eve.length) return out;
+    const reserved = list.filter(x => x.slot !== "din" && x.slot !== "col2").reduce((a, x) => a + x.kcal, 0);
+    const left = Math.round(goal - consumed(day).kcal - reserved), need = eve.reduce((a, x) => a + x.kcal, 0);
+    if (need <= left) return out;                                        // ça rentre : rien ne change
+    let keep = eve.slice();
+    const snack = keep.find(x => x.slot === "col2"), din = keep.find(x => x.slot === "din");
+    if (snack && din && Math.max(0, left) < need * 0.6) { keep = keep.filter(x => x !== snack); out[snack.mid] = { skip: true, left, orig: snack.kcal }; }
+    const kt = keep.reduce((a, x) => a + x.kcal, 0);
+    let ratio = kt > 0 ? Math.max(0, left) / kt : 1; const floor = ratio < 0.6; if (ratio < 0.6) ratio = 0.6; if (ratio > 1) ratio = 1;
+    keep.forEach(x => { if (ratio >= 0.99) return; const items = shrink(x.m.items, ratio, core); out[x.mid] = { items, left, orig: x.kcal, kcal: itemsMacro(items, core).kcal, floor }; });
+    return out;
+  };
+  // Repas tel qu'il faut le servir ce jour-là (ajusté si besoin)
+  const mealFor = (mid, core, plan) => { const m = getMeal(mid, core); const a = plan && plan[mid]; if (!m || !a || a.skip || !a.items) return m; return Object.assign({}, m, { items: a.items, adjusted: a }); };
+  const mealForMacro = (mid, core, plan) => { const m = mealFor(mid, core, plan); return m ? itemsMacro(m.items, core) : sumM([]); };
   const consumed = day => sumM((day && day.food || []).filter(i => i.validated).map(logMacro));
 
   // ---------- Énergie ----------
@@ -441,7 +477,7 @@
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
   window.BP = { mealTimes, DIS_FRUITS, DIS_VEG, schedFor, myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
-    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
+    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,
     food, allFoods, macroOf, sumM, itemsMacro, mealMacro, getMeal, logMacro, consumed,
     weightAt, bmr, metKcal, metActive, footMET, durationOf, activities, energy, deficitColor, deficitLabel,

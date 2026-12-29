@@ -229,10 +229,11 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const pdjAt = sched.breakfast ? at(sched.breakfast, wakeM + 30) : morningTrain ? Math.max(wakeM, Math.min(wakeM + 30, trainAt - 30)) : wakeM + 30;
     const mealAt = B.mealTimes(core, type);
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
+    const ev = B.eveningPlan(core, day, date);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
 
     const logMeal = (mid, forSlot) => S.setDay(date, d => {
-      const m = B.getMeal(mid, core), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
+      const m = B.mealFor(mid, core, ev), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
       m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); });
     });
 
@@ -278,9 +279,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
     // 2. Chaque repas du menu, à son heure
     menu.forEach(mid => {
-      const m = B.getMeal(mid, core); if (!m) return;
+      const m = B.mealFor(mid, core, ev); if (!m) return;
       const slot = KIND_TO_SLOT[m.kind] || "col", t = mealAt[m.kind] != null ? mealAt[m.kind] : 13 * 60;
-      const eaten = ate(slot), isDone = eaten.length > 0, mm = B.mealMacro(mid, core);
+      const eaten = ate(slot), isDone = eaten.length > 0, mm = B.mealForMacro(mid, core, ev), adj = !isDone && ev[mid];
       const kc = eaten.reduce((a, x) => a + B.logMacro(x).kcal, 0);
       slides.push({ k: "m_" + mid + "_" + slot, t, tone: "t-food", done: isDone, body: html`
         <small class="s-kick">${B.fromMin(t)} · ${SLOTN[slot] || "Repas"}</small>
@@ -288,7 +289,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${(() => { const same = eaten.some(x => x.src === m.name); const other = isDone && !same;
           const what = other ? (eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" && eaten[0].src !== "En-cas" ? eaten[0].src : eaten.map(x => x.name).slice(0, 3).join(", ")) : m.name;
           return html`<h2 class="s-mid">${what}</h2>
-          <p class="s-p">${other ? html`<s>Prévu : ${m.name}</s>` : html`Prévu : ${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines`}</p>`; })()}
+          <p class="s-p">${other ? html`<s>Prévu : ${m.name}</s>` : html`Prévu : ${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines`}</p>
+          ${adj ? html`<p class="s-adj">${adj.skip ? "Il te reste " + fr(Math.max(0, adj.left)) + " kcal pour la soirée : garde-les pour le dîner et saute cette collation aujourd'hui. Si tu as vraiment faim, prends-la quand même : c'est un écart, pas un drame." : "Portions ajustées : " + fr(adj.kcal) + " kcal au lieu de " + fr(adj.orig) + ", pour rester dans les " + fr(Math.max(0, adj.left)) + " kcal qui te restent." + (adj.floor ? " Le dîner ne descend pas plus bas : mieux vaut un petit dépassement qu'un dîner sauté." : "")}</p>` : null}`; })()}
         ${isDone ? html`<${Done}>${SLOTN[slot] && /ollation/.test(SLOTN[slot]) ? "Collation validée" : "Repas validé"} · ${fr(kc)} kcal<//>`
         : altFor === slot ? html`<p class="s-p"><b>Autres idées pour ce ${(SLOTN[slot] || "repas").toLowerCase()}</b>, proches du prévu :</p>
           <div class="s-alts">${alts(mid, m.kind).map(a => html`<button key=${a.id} class="s-alt" onClick=${e => { stop(e); logMeal(a.id, slot); setAltFor(null); }}>
@@ -509,12 +511,13 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [kg, setKg] = useState("");
     const [dare, setDare] = useState(null);
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
+    const ev = B.eveningPlan(core, day, date);
     const kcalOf = list => list.reduce((a, x) => a + B.logMacro(x).kcal, 0);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
     const at = (t, d) => { const m = B.toMin(t); return m != null ? m : d; };
     const mealAt = B.mealTimes(core, type);
     const logMeal = (mid, forSlot) => S.setDay(date, d => {
-      const m = B.getMeal(mid, core), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
+      const m = B.mealFor(mid, core, ev), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
       m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); });
     });
     const unlog = slot => S.setDay(date, d => { d.food = d.food.filter(x => !(x.validated && x.meal === slot)); });
@@ -530,9 +533,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
     // La journée, dans l'ordre des heures
     const rows = [];
-    menu.forEach(mid => { const m = B.getMeal(mid, core); if (!m) return; const slot = KIND_TO_SLOT[m.kind] || "col"; const eaten = ate(slot); const mm = B.mealMacro(mid, core);
+    menu.forEach(mid => { const m = B.mealFor(mid, core, ev); if (!m) return; const slot = KIND_TO_SLOT[m.kind] || "col"; const eaten = ate(slot); const mm = B.mealForMacro(mid, core, ev); const adj = !eaten.length && ev[mid];
       const dish = eaten.length && !eaten.some(x => x.src === m.name) ? ((eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" ? eaten[0].src : eaten.map(x => x.name).slice(0, 2).join(", "))) : null;
-      rows.push({ k: slot, t: mealAt[slot] || 990, done: eaten.length > 0, ph: (eaten.find(x => x.photo) || {}).photo, title: SLOTN[slot], sub: dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal",
+      rows.push({ k: slot, t: mealAt[slot] || 990, done: eaten.length > 0, ph: (eaten.find(x => x.photo) || {}).photo, title: SLOTN[slot], sub: dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : adj && adj.skip ? m.name + " · à sauter ce soir (calories atteintes)" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal" + (adj ? " · ajusté" : ""),
         act: eaten.length ? null : "Mangé", onAct: () => logMeal(mid), onOpen: () => setSheet({ mid, slot }), onUndo: () => unlog(slot) }); });
     if (T.kind === "muscu") { const ta = at(sched.training, 1080);
       rows.push({ k: "sport", t: ta, done: trained, title: "Séance " + T.label, sub: (sched.training ? sched.training + " · " : "") + B.sessionTarget() + " min", act: trained ? null : day.active ? "Reprendre" : "Go", onAct: () => openWorkout(day.active ? day.active.type : type), onOpen: () => openWorkout(day.active ? day.active.type : type) }); }
@@ -616,7 +619,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${lines.slice(0, 4).map(l => html`<div key=${l.id} class=${"td-wl" + (l.up ? " up" : "")}><b>${l.up ? "↑ " : "= "}${l.name}</b><small>${l.txt}</small></div>`)}
         <div class="row gap"><button class="btn grow" onClick=${() => S.setCore(cc => { cc.weekSeen = Object.assign({}, cc.weekSeen, { [nextMon]: true }); })}>C'est parti</button>
           <button class="btn ghost" onClick=${() => go("shopping")}>🛒 Courses</button></div></div>`; })();
-    const sm = sheet && sheet.mid ? B.getMeal(sheet.mid, core) : null, smm = sm ? B.mealMacro(sheet.mid, core) : null;
+    const sm = sheet && sheet.mid ? B.mealFor(sheet.mid, core, ev) : null, smm = sm ? B.mealForMacro(sheet.mid, core, ev) : null;
     const smsKey = k => "coriace_sms_" + k;
     const [sms, setSms] = useState(null);
     useEffect(() => {
@@ -658,7 +661,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${sheet.alts ? html`<small>${SLOTN[sheet.slot]} · autres plats</small><h2>Choisis ton plat</h2>
           ${alts(sheet.mid, sm.kind).map(a => html`<button key=${a.id} class="td-alt" onClick=${() => { logMeal(a.id, sheet.slot); setSheet(null); }}><span><b>${a.m.name}</b><small>${fr(a.mm.kcal)} kcal · ${fr(a.mm.p)} g de protéines</small></span><i>Je mange ça</i></button>`)}
           <button class="btn ghost wide" onClick=${() => setSheet({ mid: sheet.mid, slot: sheet.slot })}>Retour</button>`
-        : html`${(() => { const ea = ate(sheet.slot), other = ea.length && !ea.every(x => x.src === sm.name); return other ? html`<small>${SLOTN[sheet.slot]} · ce que tu as mangé</small><${Eaten} list=${ea}/>` : html`<small>${SLOTN[sheet.slot]}</small><h2>${sm.name}</h2><p class="muted">${fr(smm.kcal)} kcal · P ${fr(smm.p)} g · G ${fr(smm.g)} g · L ${fr(smm.l)} g</p>
+        : html`${(() => { const ea = ate(sheet.slot), other = ea.length && !ea.every(x => x.src === sm.name); return other ? html`<small>${SLOTN[sheet.slot]} · ce que tu as mangé</small><${Eaten} list=${ea}/>` : html`<small>${SLOTN[sheet.slot]}</small><h2>${sm.name}</h2><p class="muted">${fr(smm.kcal)} kcal · P ${fr(smm.p)} g · G ${fr(smm.g)} g · L ${fr(smm.l)} g</p>${(() => { const a = !ate(sheet.slot).length && ev[sheet.mid]; return a ? html`<p class="s-adj s-adj-sh">${a.skip ? "Il te reste " + fr(Math.max(0, a.left)) + " kcal pour la soirée : garde-les pour le dîner et saute cette collation aujourd'hui. Si tu as vraiment faim, prends-la quand même : c'est un écart, pas un drame." : "Portions ajustées : " + fr(a.kcal) + " kcal au lieu de " + fr(a.orig) + ", pour rester dans les " + fr(Math.max(0, a.left)) + " kcal qui te restent." + (a.floor ? " Le dîner ne descend pas plus bas : mieux vaut un petit dépassement qu'un dîner sauté." : "")}</p>` : null; })()}
           <ul class="td-ing">${sm.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>`; })()}
           ${ate(sheet.slot).length ? html`<button class="btn ghost wide" onClick=${() => { unlog(sheet.slot); setSheet(null); }}>Annuler : je ne l'ai pas mangé</button>` : html`<button class="btn wide" onClick=${() => { logMeal(sheet.mid); setSheet(null); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ça</button>`}
           <button class="btn ghost wide" onClick=${() => { const sl = sheet.slot; setSheet(null); setPhoto(sl); }}>📷 J'ai mangé autre chose</button>
