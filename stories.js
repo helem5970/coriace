@@ -375,6 +375,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <${Gauge} v=${water} max=${g.water} label="Eau" unit="ml"/>
       <div class="s-row"><button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.water = (d.water || 0) + 250; }); }}>+ 250 ml</button>
         <button class="s-cta ghost" onClick=${e => { stop(e); S.setDay(date, d => { d.water = (d.water || 0) + 500; }); }}>+ 500 ml</button></div>
+      ${water ? html`<button class="s-undo" onClick=${e => { stop(e); S.setDay(date, d => { d.water = Math.max(0, (d.water || 0) - 250); }); }}>Je me suis trompé : − 250 ml</button>` : null}
       <${Gauge} v=${c.p} max=${g.p} label="Protéines du jour" unit="g"/>` });
 
     // 5. Petites tâches, puis 6. coucher
@@ -636,7 +637,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         return html`<div class=${"td-ring" + lvl} style=${{ "--p": pct, "--x": Math.max(x, ov > 0 ? 2 : 0) }}><div><b>${ov ? "+" : ""}${fr(Math.abs(left))}</b><span>${left >= 0 ? "kcal restantes" : "kcal au-dessus"}</span></div></div>
         ${ov >= 50 && !(isTodayFn(date) && nowM >= 20 * 60 + 30) ? html`<p class=${"td-over" + lvl}>${kv.ring}</p>` : null}`; })()}
       <div class="td-chips"><span>P ${fr(c.p)}/${fr(g.p)} g</span>
-        <button onClick=${() => S.setDay(date, d => { d.water = (d.water || 0) + 250; })} aria-label="Ajouter un verre d'eau">💧 ${String(Math.round(water / 100) / 10).replace(".", ",")}/${String(Math.round((g.water || 2500) / 100) / 10).replace(".", ",")} L <b>+</b></button>
+        <span class="td-water"><button class="tw-m" onClick=${() => S.setDay(date, d => { d.water = Math.max(0, (d.water || 0) - 250); })} disabled=${!water} aria-label="Retirer un verre d'eau">−</button><span>💧 ${String(Math.round(water / 100) / 10).replace(".", ",")}/${String(Math.round((g.water || 2500) / 100) / 10).replace(".", ",")} L</span><button class="tw-p" onClick=${() => S.setDay(date, d => { d.water = (d.water || 0) + 250; })} aria-label="Ajouter un verre d'eau">+</button></span>
         <span>${doneN}/${rows.length} fait</span></div>
       ${tip ? html`<p class="td-tip"><b>${"Le mot " + B.coachOf(core)}</b>${tip}</p>` : null}
 
