@@ -544,7 +544,14 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const usual = { bed: sched.bed || "23:00", wake: sched.wake || "07:00" };
     if (isTodayFn(date) && !(day.sleep && day.sleep.wake) && nowM < 14 * 60)
       rows.push({ k: "nuit", t: at(usual.wake, 420) - 1, done: false, title: "Ta nuit", sub: usual.bed + " → " + usual.wake + " ?", act: "OK", onAct: () => S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, usual); }), onOpen: () => go("sleep") });
-    const sup = core.suppList || [];
+    // Pré-workout : seulement les jours de salle, 30 à 45 min avant la séance ; jamais dans la ligne du matin
+    const isPre = x => /pr[ée][\s-]?(work ?out|training|entra[iî]nement)|booster/i.test(x.name || "") || x.id === "pre" || x.id === "preworkout";
+    const allSup = core.suppList || [], preSup = allSup.filter(isPre);
+    if (preSup.length && T.kind === "muscu") {
+      const tkP = x => !!(day.supps && day.supps[x.id]), ta = at(sched.training, 1080), doneP = preSup.every(tkP);
+      const setP = v => S.setDay(date, d => { d.supps = Object.assign({}, d.supps); preSup.forEach(x => { d.supps[x.id] = v; }); });
+      rows.push({ k: "supp_pre", t: ta - 45, done: doneP, title: "Pré-workout", sub: "Entre " + B.fromMin(Math.max(0, ta - 45)) + " et " + B.fromMin(Math.max(0, ta - 30)) + " · 30 à 45 min avant la salle", act: doneP ? null : "Pris", onAct: () => setP(true), onUndo: () => setP(false), onOpen: () => go("supplements") }); }
+    const sup = allSup.filter(x => !isPre(x));
     if (sup.length) { const tk = x => x.id === "creatine" ? !!(day.creatine && day.creatine.taken) : !!(day.supps && day.supps[x.id]);
       const setAll = v => S.setDay(date, d => { d.supps = Object.assign({}, d.supps); sup.forEach(x => { if (x.id === "creatine") d.creatine = Object.assign({}, d.creatine, { taken: v }); else d.supps[x.id] = v; }); });
       const allT = sup.every(tk);
