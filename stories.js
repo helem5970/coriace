@@ -641,6 +641,22 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <div class="td-h"><div><small>${B.fmtLong(date)}</small><h1>${nowM < 720 ? "Bonjour" : nowM < 1080 ? "Salut" : "Bonsoir"}${name ? " " + name : ""}</h1></div>
         <button class="td-streak" onClick=${async () => { const t = dareText(streak); try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; } setDare(t); }} aria-label="Ma série : défier mes potes">🔥 ${streak} j${sk.usedThisWeek ? " 🛡️" : ""}</button></div>
       ${sk.jokers.includes(B.addDays(date, -1)) && isTodayFn(date) ? html`<p class="td-joker">🛡️ Hier, ton joker de la semaine a sauvé ta série. Le prochain jour raté avant lundi la remettra à zéro.</p>` : null}
+      ${(() => { if (!isTodayFn(date)) return null; const rv = B.calReview(core, (st.measures && st.measures.list) || [], days, date); if (!rv) return null;
+        const decide = (ok) => S.setCore(cc => { const today = B.today();
+          if (ok && rv.to !== rv.from) { const dk = rv.to - rv.from; const ng = Object.assign({}, cc.goals, { kcal: rv.to, g: Math.max(50, Math.round(cc.goals.g + dk / 4)) }); cc.goals = ng;
+            cc.goalsHistory = (cc.goalsHistory || []).concat([{ date: today, goals: Object.assign({}, ng), note: "Bilan des 2 semaines validé (" + (dk > 0 ? "+" : "") + dk + " kcal/jour)" }]); }
+          cc.calReview = { date: today, decision: ok ? "ok" : "keep", from: rv.from, to: rv.to }; });
+        const f1 = v => String(v).replace(".", ","), sign = rv.rate > 0 ? "−" : "+";
+        const why = { slow: "Ta perte ralentit. C'est normal : plus tu es léger, moins tu dépenses. Pour continuer à perdre du gras :", fast: "Tu perds plus vite que prévu. Trop vite, on risque de perdre du muscle. Pour protéger ton muscle :", perf: "Tes charges baissent alors que tu perds du poids : il te manque un peu d'énergie. Pour garder ta force :", slowgain: "Ton poids ne monte presque pas : pour construire du muscle, il faut un peu plus d'énergie :", fastgain: "Ton poids monte vite : une partie risque d'être du gras. Pour une prise plus propre :", drift: "Ton poids s'éloigne de ta zone de maintien. Pour le stabiliser :", target: "Tu es dans ta zone de poids visé. On garde ton apport actuel.", floor: "Ta perte ralentit, mais ton apport est déjà au minimum conseillé : on ne descend pas plus bas. Bouge un peu plus (marche) plutôt que de manger moins.", "": "Tout est dans les clous : ton poids évolue au bon rythme. On ne touche à rien." }[rv.reason];
+        return html`<div class="td-review">
+          <small class="s-kick">Bilan des 2 semaines</small>
+          <p class="tr-num">Moyenne de tes pesées : <b>${f1(rv.aP)} kg</b> → <b>${f1(rv.aN)} kg</b> <span>(${sign}${f1(Math.abs(rv.rate))} % par semaine)</span></p>
+          ${rv.withData >= 3 ? html`<p class="tr-perf">${rv.perfDown ? "Tes charges : en baisse sur la plupart des exercices de base." : "Tes charges : stables ou en hausse."}</p>` : null}
+          <p>${why}</p>
+          ${rv.to !== rv.from ? html`<p class="tr-prop">Proposition : <b>${fr(rv.from)}</b> → <b>${fr(rv.to)} kcal</b> par jour</p>
+            <div class="s-row"><button class="s-cta" onClick=${() => decide(true)}>Valider</button><button class="s-cta ghost" onClick=${() => decide(false)}>Garder mes calories</button></div>`
+          : html`<button class="s-cta ghost" onClick=${() => decide(false)}>Compris</button>`}
+        </div>`; })()}
       ${dare ? html`<div class="s-dare"><p>${dare}</p><div class="s-row"><a class="s-cta" href=${"https://wa.me/?text=" + encodeURIComponent(dare)} target="_blank" rel="noopener">WhatsApp</a>
         <button class="s-cta ghost" onClick=${() => { try { navigator.clipboard.writeText(dare); } catch (e) { } setDare(null); }}>Copier</button></div></div>` : null}
       ${(() => { const ov = left < 0 ? -left : 0, r = g.kcal ? ov / g.kcal : 0, x = Math.min(100, r * 100), lvl = !ov ? "" : r > 0.15 ? " over hi" : r > 0.05 ? " over mid" : " over";

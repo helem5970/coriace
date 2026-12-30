@@ -321,6 +321,43 @@
     return { date, focus, minutes, level, list, notes, est: Math.round(est()) };
   };
 
+  // Bilan des 2 semaines : l'apport calorique suit la vraie courbe de poids et les performances.
+  // Seulement une PROPOSITION : rien ne change sans validation. Moyennes de pesées sur 14 jours (au moins 2 pesées par période).
+  const calReview = (core, mlist, days, date) => {
+    if (!core || !core.goals || !+core.goals.kcal || !core.profile) return null;
+    const last = core.calReview; if (last && last.date > addDays(date, -14)) return null;
+    if (date < addDays(start(), 14)) return null;
+    const ws = (mlist || []).filter(m => m.weight != null && m.date <= date);
+    const inR = (a, b) => ws.filter(m => m.date > a && m.date <= b).map(m => +m.weight);
+    const now = inR(addDays(date, -14), date), prev = inR(addDays(date, -28), addDays(date, -14));
+    if (now.length < 2 || prev.length < 2) return null;
+    const avg = a => a.reduce((x, y) => x + y, 0) / a.length, aN = avg(now), aP = avg(prev);
+    const rate = (aP - aN) / aP / 2 * 100;                                   // % du poids par semaine (positif = perte)
+    const ans = core.profile.answers || {}, tMax = +core.goals.targetMax, tMin = +core.goals.targetMin;
+    let goal = ans.goal || (tMax && aN > tMax + 0.3 ? "perte" : tMin && aN < tMin - 0.3 ? "prise" : "maintien");
+    // Performances : meilleure charge estimée (1RM) des exercices de base, 2 dernières semaines contre les 2 d'avant
+    let withData = 0, down = 0;
+    EXERCISES.filter(e => !e.iso).forEach(e => { const h = history(days, e.id);
+      const b = (a, z) => Math.max(0, ...h.filter(x => x.date > a && x.date <= z).map(x => bestOf(x.sets).v));
+      const n = b(addDays(date, -14), date), pv = b(addDays(date, -28), addDays(date, -14));
+      if (n > 0 && pv > 0) { withData++; if (n < pv * 0.97) down++; } });
+    const perfDown = withData >= 3 && down >= Math.ceil(withData / 2);
+    const from = +core.goals.kcal, step = 150;
+    const floor = Math.max(Math.round(bmr(aN, core) * 1.1 / 10) * 10, core.profile.sex === "F" ? 1200 : 1500);
+    let kind = "ok", reason = "";
+    if (goal === "perte" || goal === "seche" || goal === "recompo") {
+      const slow = goal === "recompo" ? 0.1 : 0.25;
+      if (tMax && aN <= tMax) { kind = "ok"; reason = "target"; }
+      else if (rate > 1 || (perfDown && rate > slow)) { kind = "up"; reason = rate > 1 ? "fast" : "perf"; }
+      else if (rate < slow && !perfDown) { kind = "down"; reason = "slow"; }
+    } else if (goal === "prise") {
+      const gain = -rate;
+      if (gain < 0.1) { kind = "up"; reason = "slowgain"; } else if (gain > 0.5) { kind = "down"; reason = "fastgain"; }
+    } else if (Math.abs(rate) > 0.3) { kind = rate > 0 ? "up" : "down"; reason = "drift"; }
+    let to = kind === "up" ? from + step : kind === "down" ? from - step : from;
+    if (to < floor) { to = Math.max(floor, from); if (to === from && kind === "down") { kind = "ok"; reason = "floor"; } }
+    return { kind, reason, from, to, aN: Math.round(aN * 10) / 10, aP: Math.round(aP * 10) / 10, rate: Math.round(rate * 100) / 100, perfDown, withData, goal };
+  };
   // Semaine de décharge : proposée seulement, jamais appliquée sans validation
   const deloadCheck = (days, date) => {
     const c = curCore(); if (c && c.deload && c.deload.to >= addDays(date, -21)) return null; // déjà fait récemment
@@ -477,7 +514,7 @@
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
   window.BP = { mealTimes, DIS_FRUITS, DIS_VEG, schedFor, myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
-    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
+    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, calReview, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,
     food, allFoods, macroOf, sumM, itemsMacro, mealMacro, getMeal, logMacro, consumed,
     weightAt, bmr, metKcal, metActive, footMET, durationOf, activities, energy, deficitColor, deficitLabel,
