@@ -231,6 +231,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
     const ev = B.eveningPlan(core, day, date);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
+    const [skipOpen, setSkipOpen] = useState(false);
 
     const logMeal = (mid, forSlot) => S.setDay(date, d => {
       const m = B.mealFor(mid, core, ev), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
@@ -339,7 +340,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <button class="s-link" onClick=${e => { stop(e); setEditT(null); }}>Annuler</button>` : extra && !active ? improUI() : html`
       <p class="s-p">${ex.length} exercices · environ ${B.sessionTarget()} min</p>
       <ul class="s-exl">${ex.slice(0, 4).map(e => html`<li key=${e.id}>${window.BPMedia && window.BPMedia.ExThumb ? html`<${window.BPMedia.ExThumb} id=${e.id}/>` : null}<div><b>${e.name}</b><span>${e.sets} séries × ${e.rmin === e.rmax ? e.rmin : e.rmin + "–" + e.rmax} rép.${B.EX[e.id] && B.EX[e.id].perArm ? " / bras" : ""}</span></div></li>`)}${ex.length > 4 ? html`<li class="s-more">+ ${ex.length - 4} autre${ex.length - 4 > 1 ? "s" : ""}</li>` : null}</ul>
-      ${trained ? html`<${Done}>Séance faite. Bien joué !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(type); }}><${Icon} n="play" s=${18}/> ${active ? "Reprendre la séance" : "Commencer la séance"}</button>`}
+      ${trained ? html`<${Done}>Séance faite. Bien joué !<//>` : day.skip ? html`<${Done}>Séance non faite · ${skipLabel(day.skip.reason)}<//><button class="s-link" onClick=${e => { stop(e); S.setDay(date, d => { delete d.skip; }); }}>Finalement, je la fais</button>`
+        : skipOpen ? html`<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipOpen(false)}/>` : html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(type); }}><${Icon} n="play" s=${18}/> ${active ? "Reprendre la séance" : "Commencer la séance"}</button>
+        ${!active ? html`<button class="s-link" onClick=${e => { stop(e); setSkipOpen(true); }}>Je ne fais pas ma séance aujourd'hui</button>` : null}`}
       <button class="s-link" onClick=${e => { stop(e); setEditT({ wake, start: B.fromMin(trainAt), end: B.fromMin(trainEnd) }); }}>${sched.training ? "Changer mes horaires d'entraînement" : "Définir mes horaires d'entraînement"}</button>
       ${!trained && !active ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Pas le temps ou envie d'autre chose ? Séance improvisée</button>` : null}${footLink}`}` : html`
       <small class="s-kick">${T.kind === "foot" || T.kind === "cardio" ? B.fromMin(trainAt) + " · " : ""}Sport</small><h1 class="s-big">${T.label}</h1>
@@ -498,8 +501,23 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     </div>`, document.body);
   }
 
+  // Séance non faite : on la note avec une raison (la journée est complète, le coach ne relance plus)
+  const SKIP_R = [["blessure", "Blessure / douleur"], ["fatigue", "Fatigue"], ["malade", "Malade"], ["temps", "Pas le temps"], ["autre", "Autre raison"]];
+  const skipLabel = k => (SKIP_R.find(r => r[0] === k) || [k, k])[1];
+  function SkipPicker({ date, type, onClose }) {
+    const [r, setR] = useState(null), [note, setNote] = useState("");
+    return html`<div class="td-skip" onClick=${e => e.stopPropagation()}>
+      <b>Pourquoi tu ne fais pas ta séance aujourd'hui ?</b>
+      <div class="td-skip-r">${SKIP_R.map(([k, l]) => html`<button key=${k} class=${"chip" + (r === k ? " on" : "")} onClick=${() => setR(k)}>${l}</button>`)}</div>
+      ${r ? html`<input class="td-skip-n" placeholder=${r === "blessure" ? "Où ? (ex. cheville droite, au foot)" : "Un mot si tu veux (facultatif)"} value=${note} maxLength=${120} onInput=${e => setNote(e.target.value)}/>` : null}
+      ${r === "blessure" ? html`<p class="td-skip-h">Repos de la zone touchée. Si la douleur est forte, gonfle, ou ne baisse pas en quelques jours, consulte (médecin ou kiné). À la reprise, commence plus léger.</p>` : r === "fatigue" ? html`<p class="td-skip-h">Un jour de repos de temps en temps, c'est normal. Si la fatigue revient souvent, regarde ton sommeil et tes calories.</p>` : r === "malade" ? html`<p class="td-skip-h">Repos et hydratation. Reprends quand tu n'as plus de fièvre, avec une séance plus légère.</p>` : null}
+      <div class="s-row"><button class="s-cta" disabled=${!r} onClick=${() => { if (!r) return; S.setDay(date, d => { d.skip = { reason: r, note: note.trim(), type }; }); onClose(); }}>Noter</button>
+        <button class="s-cta ghost" onClick=${onClose}>Annuler</button></div></div>`;
+  }
+
   function Today({ st, date, go, openWorkout }) {
     const { core, days } = st;
+    const [skipAsk, setSkipAsk] = useState(false);
     const day = days[date] || B.emptyDay(date);
     const g = core.goals, c = B.consumed(day);
     const type = B.dayType(date, core), T = B.DAY_TYPES[type];
@@ -538,7 +556,10 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       rows.push({ k: slot, t: mealAt[slot] || 990, done: eaten.length > 0, ph: (eaten.find(x => x.photo) || {}).photo, title: SLOTN[slot], sub: dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : adj && adj.skip ? m.name + " · à sauter ce soir (calories atteintes)" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal" + (adj ? " · ajusté" : ""),
         act: eaten.length ? null : "Mangé", onAct: () => logMeal(mid), onOpen: () => setSheet({ mid, slot }), onUndo: () => unlog(slot) }); });
     if (T.kind === "muscu") { const ta = at(sched.training, 1080);
-      rows.push({ k: "sport", t: ta, done: trained, title: "Séance " + T.label, sub: (sched.training ? sched.training + " · " : "") + B.sessionTarget() + " min", act: trained ? null : day.active ? "Reprendre" : "Go", onAct: () => openWorkout(day.active ? day.active.type : type), onOpen: () => openWorkout(day.active ? day.active.type : type) }); }
+      const sk = !trained && day.skip;
+      rows.push({ k: "sport", t: ta, done: trained || !!sk, title: "Séance " + T.label, sub: sk ? "Non faite · " + skipLabel(sk.reason) + (sk.note ? " (" + sk.note + ")" : "") : (sched.training ? sched.training + " · " : "") + B.sessionTarget() + " min",
+        act: trained || sk ? null : day.active ? "Reprendre" : "Go", act2: trained || sk || day.active ? null : "Pas fait", onAct2: () => setSkipAsk(true),
+        onAct: () => openWorkout(day.active ? day.active.type : type), onUndo: sk ? () => S.setDay(date, d => { delete d.skip; }) : null, onOpen: () => sk ? setSkipAsk(false) : openWorkout(day.active ? day.active.type : type) }); }
     else if (T.kind === "foot" || day.football) rows.push({ k: "foot", t: at(sched.foot, 1140), done: !!day.football, title: "Football", sub: sched.foot ? "à " + sched.foot : "Note ton match", act: day.football ? null : "Noter", onAct: () => go("training", "foot"), onOpen: () => go("training", "foot") });
     // Ta nuit : un appui le matin (heures habituelles), sinon on touche pour modifier
     const usual = { bed: sched.bed || "23:00", wake: sched.wake || "07:00" };
@@ -608,7 +629,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const Row = r => html`<div key=${r.k} class=${"td-row" + (r.done ? " ok" : "")}>
         <button class="td-ck" aria-label=${r.done ? r.title + " : fait" + (r.onUndo ? ", toucher pour annuler" : "") : r.title + " : marquer comme fait"} onClick=${() => r.done ? r.onUndo && r.onUndo() : r.onAct()}>${r.done ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
         <button class=${"td-t" + (r.ph ? " has-ph" : "")} onClick=${r.onOpen}>${r.ph ? html`<${PhotoMini} id=${r.ph}/>` : null}<span><b>${r.title}</b><small>${r.sub}</small></span></button>
-        ${r.act ? html`<button class="td-act" onClick=${r.onAct}>${r.act}</button>` : null}</div>`;
+        ${r.act2 ? html`<button class="td-act ghost" onClick=${r.onAct2}>${r.act2}</button>` : null}${r.act ? html`<button class="td-act" onClick=${r.onAct}>${r.act}</button>` : null}</div>`;
     const SECT = [["m", "Matin", 0, 660], ["mi", "Midi", 660, 990], ["s", "Soir", 990, 2000]];
     // Récap du soir : la récompense de la journée
     const allDoneDay = rows.length && doneN === rows.length;
@@ -647,6 +668,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <div class="td-h"><div><small>${B.fmtLong(date)}</small><h1>${nowM < 720 ? "Bonjour" : nowM < 1080 ? "Salut" : "Bonsoir"}${name ? " " + name : ""}</h1></div>
         <button class="td-streak" onClick=${async () => { const t = dareText(streak); try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; } setDare(t); }} aria-label="Ma série : défier mes potes">🔥 ${streak} j${sk.usedThisWeek ? " 🛡️" : ""}</button></div>
       ${sk.jokers.includes(B.addDays(date, -1)) && isTodayFn(date) ? html`<p class="td-joker">🛡️ Hier, ton joker de la semaine a sauvé ta série. Le prochain jour raté avant lundi la remettra à zéro.</p>` : null}
+      ${skipAsk ? html`<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipAsk(false)}/>` : null}
       ${(() => { if (!isTodayFn(date)) return null; const rv = B.calReview(core, (st.measures && st.measures.list) || [], days, date); if (!rv) return null;
         const decide = (ok) => S.setCore(cc => { const today = B.today();
           if (ok && rv.to !== rv.from) { const dk = rv.to - rv.from; const ng = Object.assign({}, cc.goals, { kcal: rv.to, g: Math.max(50, Math.round(cc.goals.g + dk / 4)) }); cc.goals = ng;
