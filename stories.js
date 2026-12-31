@@ -574,8 +574,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       const setP = v => S.setDay(date, d => { d.supps = Object.assign({}, d.supps); preSup.forEach(x => { d.supps[x.id] = v; }); });
       rows.push({ k: "supp_pre", t: ta - 45, done: doneP, title: "Pré-workout", sub: "Entre " + B.fromMin(Math.max(0, ta - 45)) + " et " + B.fromMin(Math.max(0, ta - 30)) + " · 30 à 45 min avant la salle", act: doneP ? null : "Pris", onAct: () => setP(true), onUndo: () => setP(false), onOpen: () => go("supplements") }); }
     // Après une séance du matin : protéines dans l'heure (skyr ou yaourt protéiné). Le soir s'ajuste ensuite pour rester dans le total.
-    if (T.kind === "muscu" && mealAt.morning && mealAt.trainEnd != null && mealAt.dej - mealAt.trainEnd >= 120) {
-      const POST = "Après la séance", postDone = (day.food || []).some(x => x.validated && x.src === POST);
+    const POST = "Après la séance", postDone = (day.food || []).some(x => x.validated && x.src === POST);
+    // Séance marquée « non faite » : pas de prise d'après-séance (sauf si déjà prise), la journée reste celle du menu
+    if (T.kind === "muscu" && mealAt.morning && mealAt.trainEnd != null && mealAt.dej - mealAt.trainEnd >= 120 && (postDone || !(day.skip && !trained))) {
       rows.push({ k: "post", t: mealAt.trainEnd + 15, done: postDone, title: POST, sub: "Skyr ou yaourt protéiné · 150 g ≈ 16 g de protéines", act: postDone ? null : "Pris",
         onAct: () => S.setDay(date, d => { const f = B.food("skyr", core); d.food.push({ id: B.uid(), foodId: "skyr", name: f.name, grams: 150, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: "encas", validated: true, src: POST }); }),
         onUndo: () => S.setDay(date, d => { d.food = d.food.filter(x => x.src !== POST); }), onOpen: () => go("nutrition") }); }
