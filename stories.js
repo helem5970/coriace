@@ -505,8 +505,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   const SKIP_R = [["blessure", "Blessure / douleur"], ["fatigue", "Fatigue"], ["malade", "Malade"], ["temps", "Pas le temps"], ["autre", "Autre raison"]];
   const skipLabel = k => (SKIP_R.find(r => r[0] === k) || [k, k])[1];
   function SkipPicker({ date, type, onClose }) {
-    const [r, setR] = useState(null), [note, setNote] = useState("");
-    return html`<div class="td-skip" onClick=${e => e.stopPropagation()}>
+    const [r, setR] = useState(null), [note, setNote] = useState(""), ref = useRef(null);
+    useEffect(() => { try { ref.current && ref.current.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { } }, []);
+    return html`<div class="td-skip" ref=${ref} onClick=${e => e.stopPropagation()}>
       <b>Pourquoi tu ne fais pas ta séance aujourd'hui ?</b>
       <div class="td-skip-r">${SKIP_R.map(([k, l]) => html`<button key=${k} class=${"chip" + (r === k ? " on" : "")} onClick=${() => setR(k)}>${l}</button>`)}</div>
       ${r ? html`<input class="td-skip-n" placeholder=${r === "blessure" ? "Où ? (ex. cheville droite, au foot)" : "Un mot si tu veux (facultatif)"} value=${note} maxLength=${120} onInput=${e => setNote(e.target.value)}/>` : null}
@@ -668,7 +669,6 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <div class="td-h"><div><small>${B.fmtLong(date)}</small><h1>${nowM < 720 ? "Bonjour" : nowM < 1080 ? "Salut" : "Bonsoir"}${name ? " " + name : ""}</h1></div>
         <button class="td-streak" onClick=${async () => { const t = dareText(streak); try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === "AbortError") return; } setDare(t); }} aria-label="Ma série : défier mes potes">🔥 ${streak} j${sk.usedThisWeek ? " 🛡️" : ""}</button></div>
       ${sk.jokers.includes(B.addDays(date, -1)) && isTodayFn(date) ? html`<p class="td-joker">🛡️ Hier, ton joker de la semaine a sauvé ta série. Le prochain jour raté avant lundi la remettra à zéro.</p>` : null}
-      ${skipAsk ? html`<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipAsk(false)}/>` : null}
       ${(() => { if (!isTodayFn(date)) return null; const rv = B.calReview(core, (st.measures && st.measures.list) || [], days, date); if (!rv) return null;
         const decide = (ok) => S.setCore(cc => { const today = B.today();
           if (ok && rv.to !== rv.from) { const dk = rv.to - rv.from; const ng = Object.assign({}, cc.goals, { kcal: rv.to, g: Math.max(50, Math.round(cc.goals.g + dk / 4)) }); cc.goals = ng;
@@ -703,7 +703,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         const allDone = rs.every(r => r.done), past = !isTodayFn(date) || nowM >= a1;
         const fold = allDone && past && !open[sk2];
         return html`<div key=${sk2} class="td-sec"><div class="td-sh"><b>${lab}</b><small>${rs.filter(r => r.done).length}/${rs.length}</small></div>
-          ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(Row)}</div>`; })}
+          ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(r => r.k === "sport" && skipAsk ? html`<div key="sport-w">${Row(r)}<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipAsk(false)}/></div>` : Row(r))}</div>`; })}
       <div class="td-more"><button class="td-pill" onClick=${() => setPhoto("snack")}>+ En-cas${ate("encas").length ? " · " + fr(kcalOf(ate("encas"))) + " kcal" : ""}</button>
         <button class="td-pill" onClick=${() => setPhoto("encas")}>📷 J'ai mangé autre chose</button>
         ${window.claude ? html`<button class="td-pill td-coach" onClick=${() => window.dispatchEvent(new Event("coriace-coach"))}><${Icon} n="chat" s=${14}/> ${B.coachName(core)}</button>` : null}</div>
