@@ -524,6 +524,7 @@
     const withPh = measures.list.filter(m => m.photos && Object.keys(m.photos).length).sort((a, b) => a.date < b.date ? -1 : 1);
     const dates = withPh.filter(m => m.photos[pose]).map(m => m.date);
     const [A, setA] = useState(null), [Bd, setBd] = useState(null), [cut, setCut] = useState(50);
+    const [mode, setMode] = useState("side");
     const a = A || dates[0], b = Bd || dates[dates.length - 1];
     const ref = d => { const m = measures.list.find(x => x.date === d && x.photos && x.photos[pose]); return m ? photoSrc(m.photos[pose]) : null; };
     const POSES = [["front", "Face"], ["side", "Profil"], ["back", "Dos"]];
@@ -545,6 +546,7 @@
           if (!S.savePhoto(refId, url)) throw new Error("Mémoire locale pleine : supprime d'anciennes photos ou active le stockage dans ton espace Claude.");
         }
         S.setMeasures(m => { let x = m.list.find(y => y.date === date0); if (!x) { x = { id: B.uid(), date: date0, photos: {} }; m.list.push(x); } x.photos = Object.assign({}, x.photos, { [p]: refId }); });
+        if (date0 >= B.today()) S.setCore(c => { const ev = (c.photoNext && c.photoNext.every) || 28; c.photoNext = { every: ev, last: date0, date: B.addDays(date0, ev) }; });
       } catch (e) { setErr(e.message || String(e)); }
       setBusy(false);
     };
@@ -559,6 +561,14 @@
         </div>`; })}</div>
         ${busy ? html`<p class="muted">Traitement…</p>` : null}${err ? html`<p class="err">${err}</p>` : null}
       </div>
+      ${(() => { const pn = B.photoNext(st); if (!pn) return null; const dd = B.diffDays(B.today(), pn.date);
+        const setEv = ev => S.setCore(c => { const last = (c.photoNext && c.photoNext.last) || pn.last; c.photoNext = { every: ev, last, date: B.addDays(last, ev) }; });
+        return html`<div class="card ph-next"><h4>Prochaines photos</h4>
+          <p class="ph-next-d"><b>${B.fmtLong(pn.date)}</b> · ${dd > 1 ? "dans " + dd + " jours" : dd === 1 ? "demain" : dd === 0 ? "aujourd'hui" : "en retard de " + (-dd) + " jour" + (dd < -1 ? "s" : "")}</p>
+          <p class="muted small">Tu auras un rappel sur l'accueil 2 jours avant. Pour bien voir ton évolution, refais les 3 photos dans les mêmes conditions.</p>
+          <div class="row between wrap gap"><span class="small">Tous les</span><${Seg} value=${String(pn.every)} onChange=${v => setEv(+v)} options=${[["14", "2 sem."], ["21", "3 sem."], ["28", "4 sem."], ["42", "6 sem."]]}/></div>
+          <ul class="bul small"><li>Le matin, à jeun, après les toilettes.</li><li>Même endroit, même lumière (face à une fenêtre), même tenue.</li><li>Téléphone à hauteur de poitrine, à 2 m, bras le long du corps.</li></ul>
+        </div>`; })()}
       <div class="card"><div class="row between wrap gap"><h4>Avant / après</h4><${Seg} value=${pose} onChange=${p => { setPose(p); setA(null); setBd(null); }} options=${POSES}/></div>
         ${(() => { const l = POSES.find(x => x[0] === pose)[1];
           const pickOld = f => { if (!f) return; const d = B.ymd ? B.ymd(new Date(f.lastModified)) : new Date(f.lastModified - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); setOld({ file: f, date: d < date ? d : B.addDays(date, -1) }); };
@@ -568,8 +578,15 @@
             : html`<label class="btn ghost sm ph-add"><input type="file" accept="image/*" hidden onChange=${e => { pickOld(e.target.files[0]); e.target.value = ""; }}/>+ Ajouter une ancienne photo « ${l} »</label>`; })()}
         ${dates.length < 2 ? html`<${Empty}>Ajoute une photo « ${POSES.find(x => x[0] === pose)[1]} » d'une autre date (bouton ci-dessus) pour voir ton avant / après.<//>` : html`
           <div class="grid g2 tight"><${Select} id="ph-a" label="Avant" value=${a} onChange=${setA} options=${dates.map(d => [d, B.fmtShort(d)])}/><${Select} id="ph-b" label="Après" value=${b} onChange=${setBd} options=${dates.map(d => [d, B.fmtShort(d)])}/></div>
-          <div class="cmp"><img src=${ref(a)} alt="Avant"/><div class="cmp-b" style=${{ clipPath: `inset(0 0 0 ${cut}%)` }}><img src=${ref(b)} alt="Après"/></div><i style=${{ left: cut + "%" }}></i></div>
+          <div class="row between wrap gap"><small class="muted">${B.fmtShort(a)} → ${B.fmtShort(b)} · ${Math.abs(B.diffDays(a, b))} jours d'écart</small><${Seg} value=${mode} onChange=${setMode} options=${[["slide", "Curseur"], ["side", "Côte à côte"]]}/></div>
+          ${mode === "side" ? html`<div class="cmp-side"><figure><img src=${ref(a)} alt="Avant"/><figcaption>Avant · ${B.fmtShort(a)}</figcaption></figure><figure><img src=${ref(b)} alt="Après"/><figcaption>Après · ${B.fmtShort(b)}</figcaption></figure></div>`
+          : html`<div class="cmp"><img src=${ref(a)} alt="Avant"/><div class="cmp-b" style=${{ clipPath: `inset(0 0 0 ${cut}%)` }}><img src=${ref(b)} alt="Après"/></div><i style=${{ left: cut + "%" }}></i></div>
           <input type="range" min="0" max="100" value=${cut} onInput=${e => setCut(+e.target.value)} aria-label="Curseur avant/après" class="range"/>`}
+          ${(() => { const wA = (measures.list.filter(m => m.date <= a && m.weight != null).sort((x, y) => x.date < y.date ? 1 : -1)[0] || {}).weight, wB = (measures.list.filter(m => m.date <= b && m.weight != null).sort((x, y) => x.date < y.date ? 1 : -1)[0] || {}).weight;
+            const tA = (measures.list.filter(m => m.date <= a && m.waist != null).sort((x, y) => x.date < y.date ? 1 : -1)[0] || {}).waist, tB = (measures.list.filter(m => m.date <= b && m.waist != null).sort((x, y) => x.date < y.date ? 1 : -1)[0] || {}).waist;
+            const f = (x, y, u) => x != null && y != null ? B.r1(x) + " → " + B.r1(y) + " " + u + " (" + (y - x > 0 ? "+" : "") + B.r1(y - x) + ")" : null;
+            const l = [f(wA, wB, "kg") && "Poids : " + f(wA, wB, "kg"), f(tA, tB, "cm") && "Tour de taille : " + f(tA, tB, "cm")].filter(Boolean);
+            return l.length ? html`<p class="small ph-delta">${l.join(" · ")}</p>` : null; })()}`}
       </div></div>`;
   }
 

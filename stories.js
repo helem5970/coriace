@@ -79,9 +79,16 @@
     throw new Error("image");
   };
   const PROMPT = `Tu es diététicien. Regarde la ou les photos de ce repas et estime ce qu'il contient. S'il y a plusieurs photos, elles montrent le même repas (plusieurs assiettes, ou le même plat sous plusieurs angles) : additionne les aliments différents, mais ne compte jamais deux fois le même aliment vu sur deux photos.
+Méthode, étape par étape :
+1. Repère chaque composant visible (féculent, protéine, légumes, sauce, pain, boisson, dessert).
+2. Estime les portions avec des repères : une assiette plate mesure environ 26 cm, une fourchette 19 cm, une canette 33 cl, un poing fermé ≈ 250 ml, une paume ≈ 100 g de viande. Indique des grammes cuits.
+3. Tiens compte du mode de cuisson (frit, pané, grillé, vapeur) et ajoute les ingrédients cachés probables comme aliments séparés marqués "cache": true : huile ou beurre de cuisson, sauce, vinaigrette, sucre, fromage fondu. Sois réaliste, ni trop bas ni trop haut : un plat de restaurant contient souvent 1 à 2 cuillères à soupe de matière grasse.
+4. Vérifie la cohérence : kcal ≈ 4 × protéines + 4 × glucides + 9 × lipides.
+5. Donne une fourchette totale (kcal_min, kcal_max) qui reflète ton incertitude.
+6. S'il reste une incertitude qui change vraiment le total (plus de 80 kcal), pose au maximum 3 questions très courtes avec 2 à 4 réponses courtes chacune (ex. « Cuisson ? » : « À l'huile », « Sans matière grasse »). Sinon, "questions": [].
 Réponds uniquement avec un objet JSON de cette forme :
-{"plat": "nom court du plat", "aliments": [{"nom": "aliment", "grammes": 150, "kcal": 200, "proteines": 20, "glucides": 10, "lipides": 8}], "confiance": "faible" | "moyenne" | "bonne", "remarque": "phrase courte"}
-Les valeurs kcal/proteines/glucides/lipides sont pour la quantité en grammes indiquée (pas pour 100 g). Estime les portions visibles de façon réaliste.
+{"plat": "nom court du plat", "aliments": [{"nom": "aliment", "grammes": 150, "kcal": 200, "proteines": 20, "glucides": 10, "lipides": 8, "cache": false}], "kcal_min": 550, "kcal_max": 750, "questions": [{"q": "question courte", "options": ["réponse 1", "réponse 2"]}], "confiance": "faible" | "moyenne" | "bonne", "remarque": "phrase courte"}
+Les valeurs kcal/proteines/glucides/lipides sont pour la quantité en grammes indiquée (pas pour 100 g).
 Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le dans "remarque".`;
 
   function PhotoMeal({ date, slot: slot0, onClose }) {
@@ -95,6 +102,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [res, setRes] = useState(null);      // { plat, items:[{nom,g,g0,kcal,p,c,l}], confiance, remarque }
     const [err, setErr] = useState("");
     const [man, setMan] = useState({ nom: "", kcal: "", p: "" });
+    const [ans, setAns] = useState({}), [portion, setPortion] = useState(1);   // réponses aux questions de l'analyse ; part mangée
     useEffect(() => { let live = true; getSampler().then(s => live && setSampler(() => s)); return () => { live = false; }; }, []);
     const onFile = async ev => {
       const fs = Array.from(ev.target.files || []).slice(0, MAXP - imgs.length); ev.target.value = ""; if (!fs.length) return;
@@ -105,18 +113,25 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const analyse = async () => {
       setSt("busy"); setErr("");
       try {
-        const extra = desc.trim() ? "\n\nPrécisions données par l'utilisateur (ingrédients invisibles sur la photo, quantités, marques) : « " + desc.trim().slice(0, 500) + " ». Tiens-en compte en priorité sur ce que tu crois voir." : "";
+        const qa = res && res.qs ? res.qs.filter((q, i) => ans[i]).map((q, i0) => q.q + " " + ans[res.qs.indexOf(q)]).join(" ; ") : "";
+        const desc2 = [desc.trim(), qa].filter(Boolean).join(" ; ");
+        const extra = desc2 ? "\n\nPrécisions données par l'utilisateur (ingrédients invisibles sur la photo, quantités, marques, réponses à tes questions) : « " + desc2.slice(0, 700) + " ». Tiens-en compte en priorité sur ce que tu crois voir, et ne repose pas une question déjà répondue." : "";
         const v = await sampler.json(PROMPT + extra, { images: imgs.map(x => x.full), modelTier: "default" });
-        const items = (v && Array.isArray(v.aliments) ? v.aliments : []).map(a => { const g0 = Math.max(1, Math.round(+a.grammes || 100)); return { nom: String(a.nom || "Aliment"), g: g0, g0, kcal: +a.kcal || 0, p: +a.proteines || 0, c: +a.glucides || 0, l: +a.lipides || 0 }; });
-        setRes({ plat: String(v && v.plat || "Mon plat"), items, confiance: String(v && v.confiance || ""), remarque: String(v && v.remarque || "") });
+        const items = (v && Array.isArray(v.aliments) ? v.aliments : []).map(a => { const g0 = Math.max(1, Math.round(+a.grammes || 100)); const p = Math.max(0, +a.proteines || 0), c = Math.max(0, +a.glucides || 0), l = Math.max(0, +a.lipides || 0);
+          let kcal = Math.max(0, +a.kcal || 0); const km = 4 * p + 4 * c + 9 * l; if (km > 0 && (kcal <= 0 || Math.abs(kcal - km) > Math.max(25, km * 0.2))) kcal = km;   // chiffres incohérents : on garde les macros
+          return { nom: String(a.nom || "Aliment"), g: g0, g0, kcal, p, c, l, cache: !!a.cache }; });
+        const qs = (v && Array.isArray(v.questions) ? v.questions : []).filter(q => q && q.q && Array.isArray(q.options) && q.options.length >= 2).slice(0, 3).map(q => ({ q: String(q.q).slice(0, 80), options: q.options.slice(0, 4).map(o => String(o).slice(0, 40)) }));
+        const kmin = +v.kcal_min > 0 ? Math.round(+v.kcal_min) : null, kmax = +v.kcal_max > 0 ? Math.round(+v.kcal_max) : null;
+        setRes({ plat: String(v && v.plat || "Mon plat"), items, kmin, kmax, qs, confiance: String(v && v.confiance || ""), remarque: String(v && v.remarque || "") }); setAns({}); setPortion(1);
         setSt("result");
       } catch (e) {
         setErr(e && e.code === "not_granted" ? "Analyse refusée : tu peux saisir le plat à la main." : e && e.code === "rate_limited" ? "Trop de demandes pour l'instant : réessaie dans un moment, ou saisis le plat à la main." : "L'analyse n'a pas marché. Réessaie, ou saisis le plat à la main.");
         setSt("ready");
       }
     };
-    const k = it => it.g / it.g0;
-    const tot = res ? res.items.reduce((a, it) => ({ kcal: a.kcal + it.kcal * k(it), p: a.p + it.p * k(it) }), { kcal: 0, p: 0 }) : null;
+    const k = it => it.g / it.g0 * portion;
+    const tot = res ? res.items.reduce((a, it) => ({ kcal: a.kcal + it.kcal * k(it), p: a.p + it.p * k(it), c: a.c + it.c * k(it), l: a.l + it.l * k(it) }), { kcal: 0, p: 0, c: 0, l: 0 }) : null;
+    const base0 = res ? res.items.reduce((a, it) => a + it.kcal, 0) : 0;   // total tel qu'estimé, pour recaler la fourchette
     // Verdict : comparaison avec le repas prévu à ce créneau (ou, à défaut, avec ce qui reste dans la journée). N'invente rien : seulement les chiffres de l'appli.
     const verdict = (() => {
       if (!tot || !res.items.length) return null;
@@ -147,7 +162,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       S.setDay(date, d => { entries.forEach(x => d.food.push(Object.assign({ id: B.uid(), foodId: null, meal: slot, validated: true, src: "Photo", dish: dishName, photo: pid, photos: pids.length > 1 ? pids : undefined }, x))); });
       onClose(true);
     };
-    const addAnalysed = () => save(res.items.filter(it => it.g > 0).map(it => ({ name: it.nom, grams: it.g, per100: { kcal: it.kcal / it.g0 * 100, p: it.p / it.g0 * 100, g: it.c / it.g0 * 100, l: it.l / it.g0 * 100, f: 0 } })), res.plat);
+    const addAnalysed = () => save(res.items.filter(it => it.g * portion > 0).map(it => ({ name: it.nom, grams: Math.round(it.g * portion), per100: { kcal: it.kcal / it.g0 * 100, p: it.p / it.g0 * 100, g: it.c / it.g0 * 100, l: it.l / it.g0 * 100, f: 0 } })), res.plat);
     const addManual = () => { const kc = +String(man.kcal).replace(",", "."), pr = +String(man.p).replace(",", ".") || 0; if (!(kc > 0)) return setErr("Indique au moins les calories."); save([{ name: man.nom || "Mon plat", grams: 100, per100: { kcal: kc, p: pr, g: 0, l: 0, f: 0 } }], man.nom || "Mon plat"); };
     const setG = (i, v) => setRes(Object.assign({}, res, { items: res.items.map((it, j) => j === i ? Object.assign({}, it, { g: Math.max(0, Math.round(+v || 0)) }) : it) }));
     const manual = html`<div class="s-man"><label>Nom du plat<input value=${man.nom} onInput=${e => setMan(Object.assign({}, man, { nom: e.target.value }))} placeholder="Ex. : kebab, salade…"/></label>
@@ -174,15 +189,20 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${manual}` : null}
       ${st === "result" ? html`
         <h3 class="s-res-t">${res.plat}</h3>
-        ${res.items.length ? html`<div class="s-items">${res.items.map((it, i) => html`<div key=${i} class="s-it"><span>${it.nom}</span>
-            <label><input inputmode="numeric" aria-label=${"Grammes de " + it.nom} value=${it.g} onInput=${e => setG(i, e.target.value)}/> g</label><b>${fr(it.kcal * k(it))} kcal</b></div>`)}</div>
-          <p class="s-p"><b>Total : ${fr(tot.kcal)} kcal · ${fr(tot.p)} g de protéines</b></p>` : null}
+        ${res.items.length ? html`<div class="s-items">${res.items.map((it, i) => html`<div key=${i} class=${"s-it" + (it.g === 0 ? " off" : "")}><span>${it.nom}${it.cache ? html` <em class="s-cache">caché</em>` : null}</span>
+            <label><input inputmode="numeric" aria-label=${"Grammes de " + it.nom} value=${it.g} onInput=${e => setG(i, e.target.value)}/> g</label><b>${fr(it.kcal * k(it))} kcal</b>
+            <button class="s-itx" aria-label=${(it.g ? "Retirer " : "Remettre ") + it.nom} onClick=${() => setG(i, it.g ? 0 : it.g0)}>${it.g ? "×" : "↺"}</button></div>`)}</div>
+          <div class="s-portion"><small>J'en ai mangé :</small>${[[0.5, "la moitié"], [0.75, "les 3/4"], [1, "tout"], [1.25, "un peu plus"]].map(([v, l]) => html`<button key=${v} class=${"s-pill" + (portion === v ? " on" : "")} onClick=${() => setPortion(v)}>${l}</button>`)}</div>
+          <p class="s-p"><b>Total : ${fr(tot.kcal)} kcal · ${fr(tot.p)} g de protéines</b>${res.kmin && res.kmax && base0 > 0 ? html`<br/><small class="muted">Fourchette probable : ${fr(res.kmin * tot.kcal / base0)} à ${fr(res.kmax * tot.kcal / base0)} kcal</small>` : null}</p>
+          <div class="s-macros"><span>Protéines <b>${fr(tot.p)} g</b></span><span>Glucides <b>${fr(tot.c)} g</b></span><span>Lipides <b>${fr(tot.l)} g</b></span></div>` : null}
+        ${res.qs && res.qs.length ? html`<div class="s-qs"><small>Pour être plus précis :</small>${res.qs.map((q, i) => html`<div key=${i} class="s-q"><span>${q.q}</span><div>${q.options.map(o => html`<button key=${o} class=${"s-pill" + (ans[i] === o ? " on" : "")} onClick=${() => setAns(Object.assign({}, ans, { [i]: ans[i] === o ? undefined : o }))}>${o}</button>`)}</div></div>`)}
+          ${Object.values(ans).some(Boolean) ? html`<button class="s-cta ghost" onClick=${analyse}>Recalculer avec mes réponses</button>` : null}</div>` : null}
         ${verdict ? html`<div class=${"s-verdict " + (verdict.ok ? "ok" : "warn")} role="status"><b><${Icon} n=${verdict.ok ? "check" : "x"} s=${16} w=${3}/> ${verdict.title}</b>
           ${verdict.ref ? html`<span>${verdict.ref}</span>` : null}${verdict.lines.map((l, i) => html`<span key=${i}>${l}</span>`)}</div>` : null}
         <p class="s-hint">Estimation de Claude${res.confiance ? " (confiance " + res.confiance + ")" : ""}${res.remarque ? " : " + res.remarque : "."} Corrige les grammes si besoin.</p>
         ${res.items.length ? html`<button class="s-cta" onClick=${addAnalysed}><${Icon} n="check" s=${18} w=${3}/> Ajouter à ma journée</button>` : null}
         <label class="s-desc">Une erreur ? Précise ici (ex. : « 2 œufs, pas 3 », « + 30 g de fromage râpé »)<textarea class="inp" rows="2" maxlength="500" value=${desc} onInput=${e => setDesc(e.target.value)}></textarea></label>
-        ${desc.trim() ? html`<button class="s-cta ghost" onClick=${analyse}>Réanalyser avec mes précisions</button>` : null}
+        ${desc.trim() && !Object.values(ans).some(Boolean) ? html`<button class="s-cta ghost" onClick=${analyse}>Réanalyser avec mes précisions</button>` : null}
         <button class="s-cta ghost" onClick=${() => setSt("ready")}>Saisir à la main</button>` : null}
     </div>`;
   }
@@ -610,6 +630,11 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const usual = { bed: sched.bed || "23:00", wake: sched.wake || "07:00" };
     if (isTodayFn(date) && !(day.sleep && day.sleep.wake) && nowM < 14 * 60)
       rows.push({ k: "nuit", t: at(usual.wake, 420) - 1, done: false, title: "Ta nuit", sub: usual.bed + " → " + usual.wake + " ?", act: "OK", onAct: () => S.setDay(date, d => { d.sleep = Object.assign({}, d.sleep, usual); }), onOpen: () => go("sleep") });
+    // Photos du corps : rappel 2 jours avant la date prévue, jusqu'à ce que les photos soient prises
+    { const pn = isTodayFn(date) && B.photoNext(st); const phToday = ((st.measures && st.measures.list) || []).some(m => m.date === date && m.photos && Object.keys(m.photos).length);
+      if (pn && (phToday ? pn.last === date : B.diffDays(date, pn.date) <= 2)) { const dd = B.diffDays(date, pn.date);
+        rows.push({ k: "photos", t: at(usual.wake, 420) + 12, done: phToday, title: "Photos du corps", sub: phToday ? "Faites · prochaines le " + B.fmtShort(pn.date) : dd > 0 ? (dd === 1 ? "Demain" : "Dans " + dd + " jours") + " · face, profil, dos" : dd === 0 ? "Aujourd'hui · face, profil, dos, même lumière" : "En retard de " + (-dd) + " j · face, profil, dos",
+          act: phToday || dd > 0 ? null : "Prendre", onAct: () => go("progress", "photos"), onOpen: () => go("progress", "photos") }); } }
     // Pré-workout : seulement les jours de salle, 30 à 45 min avant la séance ; jamais dans la ligne du matin
     const isPre = x => /pr[ée][\s-]?(work ?out|training|entra[iî]nement)|booster/i.test(x.name || "") || x.id === "pre" || x.id === "preworkout";
     const allSup = core.suppList || [], preSup = allSup.filter(isPre);

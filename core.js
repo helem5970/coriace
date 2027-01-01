@@ -494,6 +494,10 @@
     ["wake", "bed", "breakfast", "lunch", "snack", "dinner"].forEach(k => { if (!s[k]) { const o = Object.keys(sc).map(x => sc[x]).find(x => x && x[k]); if (o) s[k] = o[k]; } });
     return s; };
   // Heures des repas calculées depuis TES horaires (lever, séance, coucher), sauf si tu as fixé une heure toi-même
+  // Photos du corps : prochaine date (réglée à chaque nouvelle série de photos, toutes les 4 semaines par défaut)
+  const photoNext = st => { const c = st.core || {}, L = ((st.measures && st.measures.list) || []).filter(m => m.photos && Object.keys(m.photos).length).map(m => m.date).sort();
+    if (!L.length) return null; const last = L[L.length - 1], pn = c.photoNext || {}, every = pn.every || 28;
+    if (pn.date && pn.last && pn.last >= last) return { date: pn.date, every, last: pn.last }; return { date: addDays(last, every), every, last }; };
   // Heures du jour : celles du planning, sauf un repas déplacé ce jour-là (day.mealTime)
   const dayMealTimes = (core, type, day) => { const mt = Object.assign({}, mealTimes(core, type)); const o = (day && day.mealTime) || {}; Object.keys(o).forEach(k => { const v = toMin(o[k]); if (v != null) mt[k] = v; }); return mt; };
   const mealTimes = (core, type) => { const sc = schedFor(core, type), T = DAY_TYPES[type] || {}; const m = t => toMin(t);
@@ -525,7 +529,7 @@
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
   window.BP = { mealTimes, DIS_FRUITS, DIS_VEG, schedFor, myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
-    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, TYPE_BY_WD, dayMealTimes, calReview, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
+    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, TYPE_BY_WD, dayMealTimes, photoNext, calReview, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,
     food, allFoods, macroOf, sumM, itemsMacro, mealMacro, getMeal, logMacro, consumed,
     weightAt, bmr, metKcal, metActive, footMET, durationOf, activities, energy, deficitColor, deficitLabel,
