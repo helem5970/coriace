@@ -190,6 +190,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   // ---------- La journée ----------
   function Stories({ st, date, go, openWorkout, checks }) {
     const { core, days } = st;
+    const [sms2, setSms2] = useState(null);
+    useEffect(() => { const f = e => setSms2(e.detail); window.addEventListener("coriace-sms", f); return () => window.removeEventListener("coriace-sms", f); }, []);
     const day = days[date] || B.emptyDay(date);
     const g = core.goals, c = B.consumed(day);
     const type = B.dayType(date, core), T = B.DAY_TYPES[type];
@@ -227,7 +229,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const morningTrain = T.kind !== "rest" && trainAt >= wakeM && trainAt - wakeM <= 4 * 60;
     // Séance du matin : le petit-déjeuner passe avant (au moins 30 min avant si possible)
     const pdjAt = sched.breakfast ? at(sched.breakfast, wakeM + 30) : morningTrain ? Math.max(wakeM, Math.min(wakeM + 30, trainAt - 30)) : wakeM + 30;
-    const mealAt = B.mealTimes(core, type);
+    const mealAt = B.dayMealTimes(core, type, day);
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
     const ev = B.eveningPlan(core, day, date);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true || (day.extras || []).length > 0;
@@ -282,7 +284,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     menu.forEach(mid => {
       const m = B.mealFor(mid, core, ev); if (!m) return;
       const slot = KIND_TO_SLOT[m.kind] || "col", t = mealAt[m.kind] != null ? mealAt[m.kind] : 13 * 60;
-      const eaten = ate(slot), isDone = eaten.length > 0, mm = B.mealForMacro(mid, core, ev), adj = !isDone && ev[mid];
+      const eaten = ate(slot), skM = !eaten.length && (day.mealSkip || {})[slot], isDone = eaten.length > 0 || !!skM, mm = B.mealForMacro(mid, core, ev), adj = !isDone && ev[mid];
       const kc = eaten.reduce((a, x) => a + B.logMacro(x).kcal, 0);
       slides.push({ k: "m_" + mid + "_" + slot, t, tone: "t-food", done: isDone, body: html`
         <small class="s-kick">${B.fromMin(t)} · ${SLOTN[slot] || "Repas"}</small>
@@ -291,8 +293,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
           const what = other ? (eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" && eaten[0].src !== "En-cas" ? eaten[0].src : eaten.map(x => x.name).slice(0, 3).join(", ")) : m.name;
           return html`<h2 class="s-mid">${what}</h2>
           <p class="s-p">${other ? html`<s>Prévu : ${m.name}</s>` : html`Prévu : ${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines`}</p>
-          ${adj ? html`<p class="s-adj">${adj.skip ? "Il te reste " + fr(Math.max(0, adj.left)) + " kcal pour la soirée : garde-les pour le dîner et saute cette collation aujourd'hui. Si tu as vraiment faim, prends-la quand même : c'est un écart, pas un drame." : "Portions ajustées : " + fr(adj.kcal) + " kcal au lieu de " + fr(adj.orig) + ", pour rester dans les " + fr(Math.max(0, adj.left)) + " kcal qui te restent." + (adj.floor ? " Le dîner ne descend pas plus bas : mieux vaut un petit dépassement qu'un dîner sauté." : "")}</p>` : null}`; })()}
-        ${isDone ? html`<${Done}>${SLOTN[slot] && /ollation/.test(SLOTN[slot]) ? "Collation validée" : "Repas validé"} · ${fr(kc)} kcal<//>`
+          ${adj ? html`<p class="s-adj">${adj.skip ? "Il te reste " + fr(Math.max(0, adj.left)) + " kcal pour la soirée : garde-les pour le dîner et saute cette collation aujourd'hui. Si tu as vraiment faim, prends-la quand même : c'est un écart, pas un drame." : adj.up ? "Repas sauté plus tôt : portions un peu plus copieuses, " + fr(adj.kcal) + " kcal au lieu de " + fr(adj.orig) + ", pour rattraper une partie du manque sans te forcer." : "Portions ajustées : " + fr(adj.kcal) + " kcal au lieu de " + fr(adj.orig) + ", pour rester dans les " + fr(Math.max(0, adj.left)) + " kcal qui te restent." + (adj.floor ? " Le dîner ne descend pas plus bas : mieux vaut un petit dépassement qu'un dîner sauté." : "")}</p>` : null}`; })()}
+        ${skM ? html`<${Done}>Pas mangé aujourd'hui<//><button class="s-link" onClick=${e => { stop(e); S.setDay(date, d => { const o = Object.assign({}, d.mealSkip || {}); delete o[slot]; d.mealSkip = o; }); }}>Finalement, je le mange</button>`
+        : isDone ? html`<${Done}>${SLOTN[slot] && /ollation/.test(SLOTN[slot]) ? "Collation validée" : "Repas validé"} · ${fr(kc)} kcal<//>`
         : altFor === slot ? html`<p class="s-p"><b>Autres idées pour ce ${(SLOTN[slot] || "repas").toLowerCase()}</b>, proches du prévu :</p>
           <div class="s-alts">${alts(mid, m.kind).map(a => html`<button key=${a.id} class="s-alt" onClick=${e => { stop(e); logMeal(a.id, slot); setAltFor(null); }}>
             <span><b>${a.m.name}</b><small>${fr(a.mm.kcal)} kcal · ${fr(a.mm.p)} g de protéines · ${a.m.prep} min</small></span><i>Je mange ça</i></button>`)}</div>
@@ -300,7 +303,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
           <button class="s-link" onClick=${e => { stop(e); setAltFor(null); }}>Retour au plat prévu</button>` : html`
           <button class="s-cta" onClick=${e => { stop(e); logMeal(mid); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ce repas</button>
           <div class="s-row"><button class="s-cta ghost" onClick=${e => { stop(e); setAltFor(slot); }}>Autre plat</button>
-          <button class="s-cta ghost" onClick=${e => { stop(e); setPhoto(slot); }}><${Icon} n="camera" s=${18}/> Photo / à la main</button></div>`}
+          <button class="s-cta ghost" onClick=${e => { stop(e); setPhoto(slot); }}><${Icon} n="camera" s=${18}/> Photo / à la main</button></div>
+          <button class="s-link" onClick=${e => { stop(e); S.setDay(date, d => { d.mealSkip = Object.assign({}, d.mealSkip || {}, { [slot]: true }); }); }}>Je ne le mange pas aujourd'hui</button>`}
         <${Gauge} v=${c.kcal} max=${g.kcal} label="Calories du jour" unit="kcal"/>` });
     });
     if (!menu.length) slides.push({ k: "repas", t: at(sched.lunch, 750), tone: "t-food", done: ate("dej").length > 0, body: html`
@@ -440,7 +444,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
 
     return html`<section class=${"stories " + s.tone} onClick=${tap}
         onTouchStart=${e => { sx.current = photo || e.target.closest("input,select") ? null : e.touches[0].clientX; }} onTouchEnd=${e => { if (sx.current == null) return; const dx = e.changedTouches[0].clientX - sx.current; sx.current = null; if (Math.abs(dx) > 50) { e.preventDefault(); move(dx < 0 ? 1 : -1); } }}
-        aria-roledescription="carrousel" aria-label="Ta journée, du réveil au coucher">
+        aria-roledescription="carrousel" aria-label="Ta journée, du réveil au coucher">${sms2 ? html`<${CoachSms} who=${B.coachName(core)} text=${sms2} kind="tip" onClose=${() => setSms2(null)}/>` : null}
       <div class="s-bars">${slides.map((x, j) => html`<button key=${x.k} aria-label=${"Écran " + (j + 1) + (x.done ? " (fait)" : "")} class=${(j <= i ? "on" : "") + (x.done ? " ok" : "")} onClick=${e => { stop(e); setI(j); }}></button>`)}</div>
       <div class="s-body" key=${s.k}>${s.body}</div>
       <div class="s-foot"><button class="s-nav" aria-label="Écran précédent" disabled=${i === 0} onClick=${e => { stop(e); move(-1); }}>‹</button>
@@ -496,7 +500,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   function CoachSms({ who, text, kind, extra, onClose }) {
     const [typing, setTyping] = useState(true);
     useEffect(() => { const a = setTimeout(() => setTyping(false), 1100), b = setTimeout(onClose, extra ? 14000 : 11000); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
-    return ReactDOM.createPortal(html`<div class=${"sms" + (kind === "quote" ? " quote" : "")} role="status" onClick=${onClose}>
+    return ReactDOM.createPortal(html`<div class=${"sms" + (kind === "quote" ? " quote" : "")} role="status" onClick=${e => { e.stopPropagation(); onClose(); }}>
       <div class="sms-av" data-l=${who.charAt(0)}>${who.charAt(0)}</div>
       <div class="sms-b"><div class="sms-h"><b>${who}</b><small>${kind === "quote" ? "ta citation du soir" : "maintenant"}</small></div>
         ${typing ? html`<div class="sms-typing"><i></i><i></i><i></i></div>` : (kind === "quote" ? html`<p>« ${text} »</p>` : html`<p>${text}</p>${extra ? html`<p class="sms-x">${extra}</p>` : null}`)}</div>
@@ -506,6 +510,36 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   // Séance non faite : on la note avec une raison (la journée est complète, le coach ne relance plus)
   const SKIP_R = [["blessure", "Blessure / douleur"], ["fatigue", "Fatigue"], ["malade", "Malade"], ["temps", "Pas le temps"], ["annule", "Match / séance annulé"], ["autre", "Autre raison"]];
   const skipLabel = k => (SKIP_R.find(r => r[0] === k) || [k, k])[1];
+  // Déplacer un repas ce jour-là (appui long sur la ligne, ou « Changer l'heure »)
+  function MovePicker({ slot, label, cur, base, moved, onPick, onClose }) {
+    const [t, setT] = useState(cur); const ref = useRef(null);
+    useEffect(() => { if (ref.current && ref.current.scrollIntoView) ref.current.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
+    const shift = d => { const m = B.toMin(t); if (m == null) return; setT(B.fromMin(Math.max(0, Math.min(1439, m + d)))); };
+    return html`<div class="td-skip td-move" ref=${ref}>
+      <b>Déplacer : ${label}</b><small class="muted">Pour aujourd'hui seulement. Ta journée se remet dans l'ordre.</small>
+      <div class="chips">${[[-60, "−1 h"], [-30, "−30 min"], [30, "+30 min"], [60, "+1 h"]].map(([d, l]) => html`<button key=${d} class="chip" onClick=${() => shift(d)}>${l}</button>`)}</div>
+      <label class="td-move-t">Nouvelle heure <input type="time" value=${t} onInput=${e => setT(e.target.value)}/></label>
+      <div class="s-row"><button class="btn" onClick=${() => onPick(t === base ? null : t)}>Déplacer à ${t}</button><button class="btn ghost" onClick=${onClose}>Annuler</button></div>
+      ${moved ? html`<button class="s-link" onClick=${() => onPick(null)}>Remettre à l'heure prévue (${base})</button>` : null}
+    </div>`;
+  }
+  // Petit mot du coach quand une séance ou un foot n'est pas fait : encourager, et un conseil simple selon la raison
+  const CHEER = {
+    blessure: ["Bien de l'avoir noté. Mets la zone au repos et reste à l'écoute : si ça ne passe pas en quelques jours, un kiné ou un médecin. Le haut du corps ou la marche restent souvent possibles si ça ne tire pas.",
+      "Une blessure, ça se soigne, ça ne se force pas. Repos de la zone, glace si ça gonfle, et on reprend plus léger quand ça va mieux. Prends soin de toi."],
+    malade: ["Soigne-toi d'abord : dors, bois beaucoup, mange simple. Le corps récupère mieux au repos qu'à la salle. On reprend dès que tu te sens mieux.",
+      "Malade = repos, c'est le bon choix. Pas de rattrapage à faire : quand tu vas mieux, tu reprends ton programme normalement."],
+    fatigue: ["Un jour off quand tu es cuit, c'est intelligent, pas paresseux. Couche-toi tôt ce soir, et demain tu repars plus fort.",
+      "Écouter sa fatigue, c'est aussi s'entraîner. Une petite marche de 15 min si tu as envie, sinon repos total et bonne nuit."],
+    temps: ["Pas le temps aujourd'hui, ça arrive. Même 10 min de pompes, squats ou marche comptent. Sinon on se rattrape à la prochaine.",
+      "Journée chargée ? Pas grave. Garde tes repas et ton sommeil bien calés, c'est déjà une grosse partie du boulot."],
+    annule: ["Match annulé ? Profites-en pour une marche ou 15 min de mobilité, et garde l'énergie pour la prochaine.",
+      "Annulé, ce n'est pas toi qui lâches. Repos actif ce soir, et on est prêts pour la suite."],
+    autre: ["Noté. Un jour sans, ça ne casse rien : c'est la régularité sur les semaines qui compte. On se retrouve à la prochaine.",
+      "Pas de souci. L'important, c'est de revenir à la prochaine séance. Je compte sur toi."]
+  };
+  const skipCheer = (r, foot, date) => { const L = CHEER[r] || CHEER.autre; const t = L[(new Date(date).getDate() + (foot ? 1 : 0)) % L.length];
+    return foot && r === "temps" ? "Pas de foot aujourd'hui, ça arrive. Une petite marche ou 10 min de mobilité, et tu seras frais pour le prochain match." : t; };
   function SkipPicker({ date, type, onClose }) {
     const [r, setR] = useState(null), [note, setNote] = useState(""), ref = useRef(null);
     useEffect(() => { try { ref.current && ref.current.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { } }, []);
@@ -514,7 +548,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <div class="td-skip-r">${SKIP_R.map(([k, l]) => html`<button key=${k} class=${"chip" + (r === k ? " on" : "")} onClick=${() => setR(k)}>${l}</button>`)}</div>
       ${r ? html`<input class="td-skip-n" placeholder=${r === "blessure" ? "Où ? (ex. cheville droite, au foot)" : "Un mot si tu veux (facultatif)"} value=${note} maxLength=${120} onInput=${e => setNote(e.target.value)}/>` : null}
       ${r === "blessure" ? html`<p class="td-skip-h">Repos de la zone touchée. Si la douleur est forte, gonfle, ou ne baisse pas en quelques jours, consulte (médecin ou kiné). À la reprise, commence plus léger.</p>` : r === "fatigue" ? html`<p class="td-skip-h">Un jour de repos de temps en temps, c'est normal. Si la fatigue revient souvent, regarde ton sommeil et tes calories.</p>` : r === "malade" ? html`<p class="td-skip-h">Repos et hydratation. Reprends quand tu n'as plus de fièvre, avec une séance plus légère.</p>` : null}
-      <div class="s-row"><button class="s-cta" disabled=${!r} onClick=${() => { if (!r) return; S.setDay(date, d => { d.skip = { reason: r, note: note.trim(), type }; }); onClose(); }}>Noter</button>
+      <div class="s-row"><button class="s-cta" disabled=${!r} onClick=${() => { if (!r) return; S.setDay(date, d => { d.skip = { reason: r, note: note.trim(), type }; }); onClose(); const txt = skipCheer(r, (B.DAY_TYPES[type] || {}).kind === "foot", date); setTimeout(() => window.dispatchEvent(new CustomEvent("coriace-sms", { detail: txt })), 350); }}>Noter</button>
         <button class="s-cta ghost" onClick=${onClose}>Annuler</button></div></div>`;
   }
 
@@ -536,12 +570,15 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const kcalOf = list => list.reduce((a, x) => a + B.logMacro(x).kcal, 0);
     const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true || (day.extras || []).length > 0;
     const at = (t, d) => { const m = B.toMin(t); return m != null ? m : d; };
-    const mealAt = B.mealTimes(core, type);
+    const mealAt = B.dayMealTimes(core, type, day);
     const logMeal = (mid, forSlot) => S.setDay(date, d => {
       const m = B.mealFor(mid, core, ev), slot = forSlot || KIND_TO_SLOT[m.kind] || "col";
       m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: slot, validated: true, src: m.name }); });
     });
     const unlog = slot => S.setDay(date, d => { d.food = d.food.filter(x => !(x.validated && x.meal === slot)); });
+    const skipMeal = (slot, on) => S.setDay(date, d => { const o = Object.assign({}, d.mealSkip || {}); if (on) o[slot] = true; else delete o[slot]; d.mealSkip = o; });
+    const moveMeal = (slot, t) => S.setDay(date, d => { const o = Object.assign({}, d.mealTime || {}); if (t) o[slot] = t; else delete o[slot]; d.mealTime = o; });
+    const [moveAsk, setMoveAsk] = useState(null);
     const alts = (mid, kind) => { const ref = B.mealMacro(mid, core);
       return Object.keys(B.MEALS).filter(id => id !== mid && B.MEALS[id].kind === kind && window.BPPlan.mealOk(id, core.profile)).map(id => ({ id, m: B.getMeal(id, core), mm: B.mealMacro(id, core) }))
         .filter(a => a.m && a.m.items.length).sort((a, b) => Math.abs(a.mm.kcal - ref.kcal) - Math.abs(b.mm.kcal - ref.kcal)).slice(0, 3); };
@@ -556,8 +593,10 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const rows = [];
     menu.forEach(mid => { const m = B.mealFor(mid, core, ev); if (!m) return; const slot = KIND_TO_SLOT[m.kind] || "col"; const eaten = ate(slot); const mm = B.mealForMacro(mid, core, ev); const adj = !eaten.length && ev[mid];
       const dish = eaten.length && !eaten.some(x => x.src === m.name) ? ((eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" ? eaten[0].src : eaten.map(x => x.name).slice(0, 2).join(", "))) : null;
-      rows.push({ k: slot, t: mealAt[slot] || 990, done: eaten.length > 0, ph: (eaten.find(x => x.photo) || {}).photo, title: SLOTN[slot], sub: dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : adj && adj.skip ? m.name + " · à sauter ce soir (calories atteintes)" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal" + (adj ? " · ajusté" : ""),
-        act: eaten.length ? null : "Mangé", onAct: () => logMeal(mid), onOpen: () => setSheet({ mid, slot }), onUndo: () => unlog(slot) }); });
+      const skM = !eaten.length && (day.mealSkip || {})[slot], tm = mealAt[slot] || 990, moved = (day.mealTime || {})[slot];
+      rows.push({ k: slot, t: tm, done: eaten.length > 0 || !!skM, ph: (eaten.find(x => x.photo) || {}).photo, title: SLOTN[slot], meal: true, sub: skM ? "Pas mangé aujourd'hui" : (moved ? "🕐 " + moved + " · " : "") + (dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : adj && adj.skip ? m.name + " · à sauter ce soir (calories atteintes)" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal" + (adj ? " · ajusté" : "")),
+        act: eaten.length || skM ? null : "Mangé", act2: eaten.length || skM || !(isTodayFn(date) ? tm <= nowM : date < B.today()) ? null : "Sauté", onAct2: () => skipMeal(slot, true),
+        onAct: () => logMeal(mid), onOpen: () => setSheet({ mid, slot }), onHold: () => setMoveAsk(slot), onUndo: () => skM ? skipMeal(slot, false) : unlog(slot) }); });
     if (T.kind === "muscu") { const ta = at(sched.training, 1080);
       const sk = !trained && day.skip;
       rows.push({ k: "sport", t: ta, done: trained || !!sk, title: "Séance " + T.label, sub: sk ? "Non faite · " + skipLabel(sk.reason) + (sk.note ? " (" + sk.note + ")" : "") : (sched.training ? sched.training + " · " : "") + B.sessionTarget() + " min",
@@ -638,9 +677,12 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       : nowM >= 900 && water < waterGoal / 2 ? "Seulement " + String(Math.round(water / 100) / 10).replace(".", ",") + " L d'eau : un grand verre maintenant."
       : doneN > 0 && nextRow ? doneN + "/" + rows.length + " déjà fait 👊 Prochain : " + nextRow.title.toLowerCase() + " vers " + B.fromMin(nextRow.t) + "."
       : TIPS[doy % TIPS.length];
-    const Row = r => html`<div key=${r.k} class=${"td-row" + (r.done ? " ok" : "")}>
+    const holdRef = useRef(null);
+    const Row = r => html`<div key=${r.k} class=${"td-row" + (r.done ? " ok" : "") + (r.meal ? " hold" : "")}>
         <button class="td-ck" aria-label=${r.done ? r.title + " : fait" + (r.onUndo ? ", toucher pour annuler" : "") : r.title + " : marquer comme fait"} onClick=${() => r.done ? r.onUndo && r.onUndo() : r.onAct()}>${r.done ? html`<${Icon} n="check" s=${18} w=${3}/>` : null}</button>
-        <button class=${"td-t" + (r.ph ? " has-ph" : "")} onClick=${r.onOpen}>${r.ph ? html`<${PhotoMini} id=${r.ph}/>` : null}<span><b>${r.title}</b><small>${r.sub}</small></span></button>
+        <button class=${"td-t" + (r.ph ? " has-ph" : "")} onClick=${e => { if (holdRef.current === "fired") { holdRef.current = null; return; } r.onOpen(); }} onContextMenu=${r.onHold ? e => e.preventDefault() : null}
+          onPointerDown=${r.onHold ? () => { clearTimeout(holdRef.t); holdRef.current = null; holdRef.t = setTimeout(() => { holdRef.current = "fired"; try { navigator.vibrate && navigator.vibrate(15); } catch (e) { } r.onHold(); }, 550); } : null}
+          onPointerUp=${r.onHold ? () => clearTimeout(holdRef.t) : null} onPointerLeave=${r.onHold ? () => clearTimeout(holdRef.t) : null} onPointerCancel=${r.onHold ? () => clearTimeout(holdRef.t) : null}>${r.ph ? html`<${PhotoMini} id=${r.ph}/>` : null}<span><b>${r.title}</b><small>${r.sub}</small></span></button>
         ${r.act2 ? html`<button class="td-act ghost" onClick=${r.onAct2}>${r.act2}</button>` : null}${r.act ? html`<button class="td-act" onClick=${r.onAct}>${r.act}</button>` : null}</div>`;
     const SECT = [["m", "Matin", 0, 660], ["mi", "Midi", 660, 990], ["s", "Soir", 990, 2000]];
     // Récap du soir : la récompense de la journée
@@ -668,6 +710,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const sm = sheet && sheet.mid ? B.mealFor(sheet.mid, core, ev) : null, smm = sm ? B.mealForMacro(sheet.mid, core, ev) : null;
     const smsKey = k => "coriace_sms_" + k;
     const [sms, setSms] = useState(null);
+    useEffect(() => { const f = e => setSms({ kind: "tip", text: e.detail }); window.addEventListener("coriace-sms", f); return () => window.removeEventListener("coriace-sms", f); }, []);
     useEffect(() => {
       if (!isTodayFn(date)) return;
       let seen = {}; try { seen = JSON.parse(localStorage.getItem(smsKey("seen")) || "{}"); } catch (e) {}
@@ -714,7 +757,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         const allDone = rs.every(r => r.done), past = !isTodayFn(date) || nowM >= a1;
         const fold = allDone && past && !open[sk2];
         return html`<div key=${sk2} class="td-sec"><div class="td-sh"><b>${lab}</b><small>${rs.filter(r => r.done).length}/${rs.length}</small></div>
-          ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(r => (r.k === "sport" || r.k === "foot") && skipAsk ? html`<div key="sport-w">${Row(r)}<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipAsk(false)}/></div>` : Row(r))}</div>`; })}
+          ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(r => (r.k === "sport" || r.k === "foot") && skipAsk ? html`<div key="sport-w">${Row(r)}<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipAsk(false)}/></div>` : r.k === moveAsk ? html`<div key=${"mv-" + r.k}>${Row(r)}<${MovePicker} slot=${r.k} label=${r.title} cur=${B.fromMin(r.t)} base=${B.fromMin(B.mealTimes(core, type)[r.k])} moved=${!!(day.mealTime || {})[r.k]} onPick=${t => { moveMeal(r.k, t); setMoveAsk(null); }} onClose=${() => setMoveAsk(null)}/></div>` : Row(r))}</div>`; })}
       <div class="td-more"><button class="td-pill" onClick=${() => setPhoto("snack")}>+ En-cas${ate("encas").length ? " · " + fr(kcalOf(ate("encas"))) + " kcal" : ""}</button>
         <button class="td-pill" onClick=${() => setPhoto("encas")}>📷 J'ai mangé autre chose</button>
         ${window.claude ? html`<button class="td-pill td-coach" onClick=${() => window.dispatchEvent(new Event("coriace-coach"))}><${Icon} n="chat" s=${14}/> ${B.coachName(core)}</button>` : null}</div>
@@ -723,15 +766,35 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${sheet.alts ? html`<small>${SLOTN[sheet.slot]} · autres plats</small><h2>Choisis ton plat</h2>
           ${alts(sheet.mid, sm.kind).map(a => html`<button key=${a.id} class="td-alt" onClick=${() => { logMeal(a.id, sheet.slot); setSheet(null); }}><span><b>${a.m.name}</b><small>${fr(a.mm.kcal)} kcal · ${fr(a.mm.p)} g de protéines</small></span><i>Je mange ça</i></button>`)}
           <button class="btn ghost wide" onClick=${() => setSheet({ mid: sheet.mid, slot: sheet.slot })}>Retour</button>`
-        : html`${(() => { const ea = ate(sheet.slot), other = ea.length && !ea.every(x => x.src === sm.name); return other ? html`<small>${SLOTN[sheet.slot]} · ce que tu as mangé</small><${Eaten} list=${ea}/>` : html`<small>${SLOTN[sheet.slot]}</small><h2>${sm.name}</h2><p class="muted">${fr(smm.kcal)} kcal · P ${fr(smm.p)} g · G ${fr(smm.g)} g · L ${fr(smm.l)} g</p>${(() => { const a = !ate(sheet.slot).length && ev[sheet.mid]; return a ? html`<p class="s-adj s-adj-sh">${a.skip ? "Il te reste " + fr(Math.max(0, a.left)) + " kcal pour la soirée : garde-les pour le dîner et saute cette collation aujourd'hui. Si tu as vraiment faim, prends-la quand même : c'est un écart, pas un drame." : "Portions ajustées : " + fr(a.kcal) + " kcal au lieu de " + fr(a.orig) + ", pour rester dans les " + fr(Math.max(0, a.left)) + " kcal qui te restent." + (a.floor ? " Le dîner ne descend pas plus bas : mieux vaut un petit dépassement qu'un dîner sauté." : "")}</p>` : null; })()}
+        : html`${(() => { const ea = ate(sheet.slot), other = ea.length && !ea.every(x => x.src === sm.name); return other ? html`<small>${SLOTN[sheet.slot]} · ce que tu as mangé</small><${Eaten} list=${ea}/>` : html`<small>${SLOTN[sheet.slot]}</small><h2>${sm.name}</h2><p class="muted">${fr(smm.kcal)} kcal · P ${fr(smm.p)} g · G ${fr(smm.g)} g · L ${fr(smm.l)} g</p>${(() => { const a = !ate(sheet.slot).length && ev[sheet.mid]; return a ? html`<p class="s-adj s-adj-sh">${a.skip ? "Il te reste " + fr(Math.max(0, a.left)) + " kcal pour la soirée : garde-les pour le dîner et saute cette collation aujourd'hui. Si tu as vraiment faim, prends-la quand même : c'est un écart, pas un drame." : a.up ? "Repas sauté plus tôt : portions un peu plus copieuses, " + fr(a.kcal) + " kcal au lieu de " + fr(a.orig) + ", pour rattraper une partie du manque sans te forcer." : "Portions ajustées : " + fr(a.kcal) + " kcal au lieu de " + fr(a.orig) + ", pour rester dans les " + fr(Math.max(0, a.left)) + " kcal qui te restent." + (a.floor ? " Le dîner ne descend pas plus bas : mieux vaut un petit dépassement qu'un dîner sauté." : "")}</p>` : null; })()}
           <ul class="td-ing">${sm.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>`; })()}
           ${ate(sheet.slot).length ? html`<button class="btn ghost wide" onClick=${() => { unlog(sheet.slot); setSheet(null); }}>Annuler : je ne l'ai pas mangé</button>` : html`<button class="btn wide" onClick=${() => { logMeal(sheet.mid); setSheet(null); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ça</button>`}
           <button class="btn ghost wide" onClick=${() => { const sl = sheet.slot; setSheet(null); setPhoto(sl); }}>📷 J'ai mangé autre chose</button>
-          ${ate(sheet.slot).length ? null : html`<button class="btn ghost wide" onClick=${() => setSheet({ alts: true, mid: sheet.mid, slot: sheet.slot })}>🔁 Me proposer un autre plat</button>`}`}
+          ${ate(sheet.slot).length ? null : html`<button class="btn ghost wide" onClick=${() => setSheet({ alts: true, mid: sheet.mid, slot: sheet.slot })}>🔁 Me proposer un autre plat</button>`}
+          <button class="btn ghost wide" onClick=${() => { const sl = sheet.slot; setSheet(null); setMoveAsk(sl); }}>🕐 Changer l'heure</button>
+          ${ate(sheet.slot).length ? null : (day.mealSkip || {})[sheet.slot] ? html`<button class="btn ghost wide" onClick=${() => { skipMeal(sheet.slot, false); setSheet(null); }}>Finalement, je le mange</button>` : html`<button class="btn ghost wide" onClick=${() => { skipMeal(sheet.slot, true); setSheet(null); }}>🚫 Je ne le mange pas</button>`}`}
       </div></div>` : null}
       ${photo === "snack" ? html`<${Snack} date=${date} onClose=${() => setPhoto(null)} onOther=${() => setPhoto("encas")}/>` : photo ? html`<${PhotoMeal} date=${date} slot=${photo} onClose=${() => setPhoto(null)}/>` : null}
     </section>`;
   }
+
+  // ---------- Voix du coach (tout reste dans le téléphone : reconnaissance et synthèse du navigateur) ----------
+  const VLANG = { fr: "fr-FR", en: "en-US", es: "es-ES", de: "de-DE", pt: "pt-PT", ar: "ar-SA" };
+  const vLang = () => VLANG[(window.I18N && window.I18N.lang) || "fr"] || "fr-FR";
+  const V_FEM = /am[ée]lie|audrey|aur[ée]lie|marie|virginie|julie|hortense|denise|c[ée]line|l[ée]a\b|chantal|sylvie|[ée]lo[iï]se|vivienne|brigitte|female|femme|femenin|weiblich|samantha|karen|moira|tessa|monica|m[oó]nica|paulina|anna|helena|joana|luciana|catarina|mariam|laila|zira|hazel|susan|victoria|fiona|allison|ava\b|serena|flo\b|sandy|shelley|petra|marlene|vicki|paloma|elvira|francisca|raquel|hoda|salma|zariyah/i;
+  const V_MAL = /thomas|nicolas|daniel|paul\b|henri|claude|mathieu|antoine|alain|guillaume|r[ée]my|\bmale\b|homme|masculin|m[aä]nnlich|alex\b|jorge|diego|juan|markus|yannick|hans|maged|tarik|aaron|arthur|gordon|rishi|oliver|george|david|mark\b|james|conrad|killian|alvaro|duarte|cristiano|hamed|naayf|eddy|reed|rocko/i;
+  const V_NOV = /bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|albert|junior|ralph|kathy|fred\b|grandma|grandpa|jacques/i;
+  const pickVoice = fem => { const ss = window.speechSynthesis; if (!ss) return null; const L = vLang(), p2 = L.slice(0, 2);
+    const vs = ss.getVoices().filter(v => (v.lang || "").replace("_", "-").toLowerCase().startsWith(p2) && !V_NOV.test(v.name));
+    const gOf = v => V_FEM.test(v.name) ? "F" : V_MAL.test(v.name) ? "M" : null;
+    const score = v => (gOf(v) === (fem ? "F" : "M") ? 100 : gOf(v) ? -100 : 0) + ((v.lang || "").replace("_", "-") === L ? 20 : 0) + (/enhanced|premium|am[ée]lior|natural|neural|online/i.test(v.name) ? 15 : 0) + (/eddy|reed|rocko|flo\b|sandy|shelley/i.test(v.name) ? -30 : 0) + (v.localService ? 3 : 0);
+    const best = vs.sort((a, b) => score(b) - score(a))[0]; return best ? { v: best, match: gOf(best) === (fem ? "F" : "M") } : null; };
+  const sayClean = t => String(t || "").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").replace(/\s+/g, " ").trim();
+  const speak = (text, fem, onEnd) => { const ss = window.speechSynthesis; if (!ss || !window.SpeechSynthesisUtterance) { onEnd && onEnd(); return; }
+    try { ss.cancel(); const u = new SpeechSynthesisUtterance(sayClean(text)); const pv = pickVoice(fem); u.lang = pv ? pv.v.lang : vLang(); if (pv) u.voice = pv.v;
+      u.pitch = pv && pv.match ? 1 : fem ? 1.2 : 0.8; u.rate = 1.02; u.onend = () => onEnd && onEnd(); u.onerror = () => onEnd && onEnd(); ss.speak(u); } catch (e) { onEnd && onEnd(); } };
+  const unlockSpeech = () => { try { const ss = window.speechSynthesis; if (ss && !unlockSpeech.done) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; ss.speak(u); unlockSpeech.done = true; } } catch (e) { } };
+  try { window.speechSynthesis && window.speechSynthesis.getVoices(); } catch (e) { }
 
   function Coach({ st, date, home }) {
     const [sampler, setSampler] = useState(null);
@@ -741,6 +804,19 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
     const end = useRef(null);
     const [aiDone, setAiDone] = useState(false);
+    const SRc = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const [voiceOn, setVoiceOn] = useState(() => { try { return localStorage.getItem("coriace_voice") === "1"; } catch (e) { return false; } });
+    const [listening, setListening] = useState(false), [micErr, setMicErr] = useState(null); const recRef = useRef(null), byVoice = useRef(false);
+    const fem = B.COACH_F.includes(B.coachName(st.core));
+    const toggleVoice = () => { const v = !voiceOn; setVoiceOn(v); try { localStorage.setItem("coriace_voice", v ? "1" : "0"); } catch (e) { } if (v) { unlockSpeech(); speak("C'est " + B.coachName(st.core) + ". Je te réponds à voix haute.", fem); } else try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { } };
+    const listen = () => { if (!SRc) return; if (listening && recRef.current) { try { recRef.current.stop(); } catch (e) { } return; }
+      unlockSpeech(); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { }
+      let fin = ""; const rec = new SRc(); recRef.current = rec; rec.lang = vLang(); rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1; setMicErr(null);
+      rec.onresult = e => { let t = ""; for (let k = 0; k < e.results.length; k++) { t += e.results[k][0].transcript; if (e.results[k].isFinal) fin = t; } setQ(t); };
+      rec.onerror = e => { setMicErr(e && (e.error === "not-allowed" || e.error === "service-not-allowed") ? "Micro bloqué ici. Autorise le micro, ou utilise la dictée du clavier (le 🎤 du clavier de l'iPhone)." : e && e.error === "no-speech" ? "Je n'ai rien entendu. Réessaie." : null); };
+      rec.onend = () => { setListening(false); recRef.current = null; if (fin.trim()) { byVoice.current = true; send(fin); } };
+      try { rec.start(); setListening(true); } catch (e) { setMicErr("Micro indisponible ici. Utilise la dictée du clavier (🎤)."); } };
+    useEffect(() => () => { try { recRef.current && recRef.current.abort(); window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { } }, []);
     useEffect(() => { let live = true; getAI().then(s => { if (!live) return; setSampler(() => s); setAiDone(true); }); return () => { live = false; }; }, []);
     useEffect(() => { if (end.current) end.current.scrollIntoView({ block: "end" }); }, [msgs, busy]);
     if (!window.claude || !window.claude.use || !aiDone) return null;
@@ -760,42 +836,85 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
           return "Journée prévue : lever " + B.fromMin(mt.wake) + (mt.train != null ? ", séance " + B.fromMin(mt.train) : "") + ", " + Object.keys(K).map(k => K[k] + " " + B.fromMin(mt[k]) + (eat(k) ? " (fait)" : " (pas encore)")).join(", ") + ", coucher " + B.fromMin(mt.bed)
             + ". Séance du jour " + ((day.workouts || []).length || (day.checks && day.checks.sport) ? "faite" : "pas encore faite") + "."; })(),
         "Activités déjà ajoutées aujourd'hui : " + (((st.days[B.today()] || {}).extras || []).map(x => x.label + " " + x.time).join(", ") || "aucune"),
+        (() => { const d0 = st.days[B.today()] || {}; return "État du jour : repas sautés " + (Object.keys(d0.mealSkip || {}).join(", ") || "aucun") + " ; repas déplacés " + (Object.entries(d0.mealTime || {}).map(([k, v]) => k + " à " + v).join(", ") || "aucun") + " ; séance marquée non faite : " + (d0.skip ? d0.skip.reason : "non") + " ; eau " + (d0.water || 0) + " ml ; aliments notés : " + ((d0.food || []).filter(x => x.validated).map(x => x.name + " " + Math.round(x.grams) + " g (" + x.meal + ")").slice(0, 14).join(", ") || "aucun"); })(),
+        "Repas (codes) : pdj petit-déj, dej déjeuner, col collation, din dîner, col2 collation du soir, encas en-cas. Aliments connus (id:nom) : " + Object.keys(B.FOODS || {}).map(k => k + ":" + B.FOODS[k].name + (B.FOODS[k].unit ? " [1 " + B.FOODS[k].unit[1] + " = " + B.FOODS[k].unit[0] + " g]" : "")).join(", "),
         "Séances des 7 derniers jours : " + (last || "aucune notée")].join("\n");
     };
     const RULES = "Tu es " + B.coachName(st.core) + ", le coach de l'appli Coriace. Si on te demande ton nom, c'est " + B.coachName(st.core) + ". Réponds en français, tutoiement, comme un SMS de pote : 2 ou 3 phrases courtes maximum (40 mots), simples, sans jargon, sans liste, sans titres, sans astérisques ni mise en forme. Une seule idée et une action concrète. Plus long seulement si on te le demande. " +
       "Base-toi sur le contexte ci-dessous. Ne modifie jamais les objectifs : si un changement semble utile, propose-le et dis que c'est à l'utilisateur de le valider dans l'appli. " +
       "N'invente pas de charges ni de chiffres que tu n'as pas : dis comment les trouver. Pour une douleur, une blessure ou un doute médical, conseille la prudence et un professionnel de santé. " +
-      "Si l'utilisateur te dit qu'il a fait aujourd'hui une séance, un sport ou une activité qui n'est pas encore noté, réponds normalement puis ajoute À LA FIN, seul sur la dernière ligne : [[AJOUT {\"quoi\":\"description courte avec ses mots\",\"type\":\"muscu|cardio|foot|marche|autre\",\"min\":durée en minutes ou null,\"heure\":\"HH:MM\" ou null}]]. Mets seulement ce qu'il a dit (heure et durée null s'il ne les donne pas), jamais de séries ni de charges. Une seule ligne AJOUT par activité, et seulement pour aujourd'hui. " +
+      "Tu peux agir sur la journée d'AUJOURD'HUI quand l'utilisateur le dit ou le demande (ajouter, enlever, remettre, déplacer). Dans ce cas, réponds normalement (une phrase suffit) puis ajoute À LA FIN, seul sur la dernière ligne : [[ACTIONS [ ... ]]] avec une liste JSON d'objets parmi : " +
+      "{\"a\":\"activite\",\"quoi\":\"description courte\",\"type\":\"muscu|cardio|foot|marche|autre\",\"min\":minutes ou null,\"heure\":\"HH:MM\" ou null} ; {\"a\":\"activite_retirer\",\"quoi\":\"…\"} ; " +
+      "{\"a\":\"seance_pas_faite\",\"raison\":\"blessure|fatigue|malade|temps|annule|autre\",\"note\":\"…\"} ; {\"a\":\"seance_remettre\"} ; " +
+      "{\"a\":\"repas_mange\",\"repas\":\"pdj|dej|col|din|col2\"} (le plat prévu) ; {\"a\":\"repas_annuler\",\"repas\":…} (enlève ce qui est noté pour ce repas) ; {\"a\":\"repas_saute\",\"repas\":…} ; {\"a\":\"repas_remettre\",\"repas\":…} ; {\"a\":\"repas_heure\",\"repas\":…,\"heure\":\"HH:MM\" ou null pour revenir à l'heure prévue} ; " +
+      "{\"a\":\"aliment\",\"id\":\"id de la liste des aliments\",\"g\":grammes ou null,\"n\":nombre d'unités ou null,\"repas\":\"pdj|dej|col|din|col2|encas\"} ; {\"a\":\"aliment_retirer\",\"nom\":\"…\"} ; " +
+      "{\"a\":\"eau\",\"ml\":250 (négatif pour enlever)} ; {\"a\":\"complements\",\"pris\":true|false} ; {\"a\":\"preworkout\",\"pris\":true|false}. " +
+      "N'utilise une action que pour ce que l'utilisateur a dit ou demandé, jamais de toi-même. Pour un aliment absent de la liste, n'invente pas de valeurs : propose la photo ou l'ajout à la main. Tu ne peux pas changer les objectifs, les charges, les séries, les mesures, les photos ni le programme de la semaine : dis où le faire dans l'appli. " +
       "Pour l'appli : séance improvisée sur l'écran Séance, « Machine prise ? Remplacer cet exo » pendant la séance, « + En-cas » sur l'accueil, bilan dans Progression › Semaine.\n\nContexte :\n";
+    // Actions du coach sur la journée d'aujourd'hui. Chaque lot peut être annulé d'un coup (on garde la journée d'avant).
+    const applyActs = list => {
+      const today = B.today(), core = st.core, before = JSON.stringify(st.days[today] || B.emptyDay(today)), labels = [];
+      const nowT = B.fromMin(new Date().getHours() * 60 + new Date().getMinutes()), hm = h => /^\d{1,2}:\d{2}$/.test(h || "") ? h.padStart(5, "0") : null;
+      const SL = ["pdj", "dej", "col", "din", "col2"], N = SLOTN, low = x => String(x || "").toLowerCase();
+      const menu = (core.menuPlan && core.menuPlan[B.menuIndex(today)]) || [];
+      const typeT = B.dayType(today, core), allSup = core.suppList || [], isPre = x => /pr[ée][\s-]?(work ?out|training|entra[iî]nement)|booster/i.test(x.name || "") || x.id === "pre" || x.id === "preworkout";
+      S.setDay(today, d => {
+        d.food = d.food || []; const ev = B.eveningPlan(core, d, today);
+        list.forEach(a => { const rp = SL.includes(a.repas) ? a.repas : null;
+          if (a.a === "activite" && a.quoi) { const it = { id: B.uid(), label: String(a.quoi).slice(0, 60).replace(/^./, c => c.toUpperCase()), type: ["muscu", "cardio", "foot", "marche", "autre"].includes(a.type) ? a.type : "autre", min: +a.min > 0 && +a.min <= 600 ? Math.round(+a.min) : null, time: hm(a.heure) || nowT, src: "coach" };
+            d.extras = (d.extras || []).concat([it]); labels.push("Ajouté : " + it.label + " · " + it.time + (it.min ? " · " + it.min + " min" : "")); }
+          else if (a.a === "activite_retirer") { const L0 = d.extras || [], q = low(a.quoi), hit = L0.filter(x => !q || low(x.label).includes(q) || q.includes(low(x.label)));
+            if (hit.length) { d.extras = L0.filter(x => !hit.includes(x)); labels.push("Retiré : " + hit.map(x => x.label).join(", ")); } }
+          else if (a.a === "seance_pas_faite") { d.skip = { reason: SKIP_R.some(r => r[0] === a.raison) ? a.raison : "autre", note: String(a.note || "").slice(0, 120), type: typeT }; labels.push((B.DAY_TYPES[typeT] || {}).kind === "foot" ? "Pas de foot noté" : "Séance notée non faite"); }
+          else if (a.a === "seance_remettre") { if (d.skip) { delete d.skip; labels.push("Séance remise dans ta journée"); } }
+          else if (a.a === "repas_mange" && rp) { const mid = menu.find(m0 => { const mm = B.getMeal(m0, core); return mm && (KIND_TO_SLOT[mm.kind] || "col") === rp; });
+            if (mid && !d.food.some(x => x.validated && x.meal === rp)) { const m = B.mealFor(mid, core, ev); m.items.forEach(([id, gg]) => { const f = B.food(id, core); d.food.push({ id: B.uid(), foodId: id, name: f.name, grams: gg, per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: rp, validated: true, src: m.name }); });
+              if (d.mealSkip) delete d.mealSkip[rp]; labels.push(N[rp] + " noté : " + m.name); } }
+          else if (a.a === "repas_annuler" && rp) { const n0 = d.food.length; d.food = d.food.filter(x => !(x.validated && x.meal === rp)); if (d.food.length < n0) labels.push(N[rp] + " enlevé"); }
+          else if (a.a === "repas_saute" && rp) { d.mealSkip = Object.assign({}, d.mealSkip || {}, { [rp]: true }); labels.push(N[rp] + " : pas mangé"); }
+          else if (a.a === "repas_remettre" && rp) { if (d.mealSkip && d.mealSkip[rp]) { d.mealSkip = Object.assign({}, d.mealSkip); delete d.mealSkip[rp]; labels.push(N[rp] + " remis"); } }
+          else if (a.a === "repas_heure" && rp) { const o = Object.assign({}, d.mealTime || {}), h = hm(a.heure); if (h) o[rp] = h; else delete o[rp]; d.mealTime = o; labels.push(N[rp] + (h ? " déplacé à " + h : " remis à l'heure prévue")); }
+          else if (a.a === "aliment" && a.id && B.food(a.id, core)) { const f = B.food(a.id, core); const gg = +a.g > 0 ? +a.g : +a.n > 0 && f.unit ? +a.n * f.unit[0] : +a.n > 0 ? null : null;
+            if (gg && gg <= 2000) { const ml = ["pdj", "dej", "col", "din", "col2", "encas"].includes(a.repas) ? a.repas : "encas";
+              d.food.push({ id: B.uid(), foodId: a.id, name: f.name, grams: Math.round(gg), per100: { kcal: f.kcal, p: f.p, g: f.g, l: f.l, f: f.f || 0 }, meal: ml, validated: true, src: "Coach" }); labels.push("Ajouté : " + f.name + " " + Math.round(gg) + " g (" + (N[ml] || "En-cas").toLowerCase() + ")"); } }
+          else if (a.a === "aliment_retirer" && a.nom) { const q = low(a.nom), idx = d.food.map((x, k) => [x, k]).filter(([x]) => x.validated && (low(x.name).includes(q) || q.includes(low(x.name)) || x.foodId === a.nom)).map(([, k]) => k).pop();
+            if (idx != null) { labels.push("Retiré : " + d.food[idx].name); d.food.splice(idx, 1); } }
+          else if (a.a === "eau" && +a.ml) { d.water = Math.max(0, Math.min(8000, (d.water || 0) + Math.round(+a.ml))); labels.push((+a.ml > 0 ? "+" : "−") + Math.abs(Math.round(+a.ml)) + " ml d'eau"); }
+          else if (a.a === "complements") { const v = !!a.pris; d.supps = Object.assign({}, d.supps); allSup.filter(x => !isPre(x)).forEach(x => { if (x.id === "creatine") d.creatine = Object.assign({}, d.creatine, { taken: v }); else d.supps[x.id] = v; }); labels.push(v ? "Compléments pris" : "Compléments remis à faire"); }
+          else if (a.a === "preworkout") { const v = !!a.pris; d.supps = Object.assign({}, d.supps); allSup.filter(isPre).forEach(x => { d.supps[x.id] = v; }); if (allSup.some(isPre)) labels.push(v ? "Pré-workout pris" : "Pré-workout remis à faire"); }
+        });
+      });
+      return { labels, before, date: today };
+    };
+    const undoActs = (i, a) => { S.setDay(a.date, d => { Object.keys(d).forEach(k => delete d[k]); Object.assign(d, JSON.parse(a.before)); }); setMsgs(ms => ms.map((mm, j) => j === i ? Object.assign({}, mm, { acts: Object.assign({}, mm.acts, { undone: true }) }) : mm)); };
     const send = async text => {
       const t = (text || q).trim(); if (!t || busy) return;
       const next = msgs.concat([{ role: "user", content: t }]); setMsgs(next); setQ(""); setBusy(true); setErr(null);
       const conv = next.slice(-8).map((m, i, a) => i === 0 ? { role: "user", content: RULES + ctx() + "\n\nQuestion : " + m.content } : m);
       if (conv[0].role !== "user") conv.shift();
       try {
-        const r = await sampler(conv, { modelTier: "default", cache: false, onText: ({ text }) => setMsgs(next.concat([{ role: "assistant", content: text.replace(/\[\[AJOUT[\s\S]*$/, "").trim() }])) });
-        const added = [];
-        const clean = String(r.text || "").replace(/\[\[AJOUT\s*(\{[\s\S]*?\})\s*\]\]/g, (all, js) => { try { const a = JSON.parse(js); if (a && a.quoi) added.push(a); } catch (e) { } return ""; }).trim();
-        const today = B.today(), nowT = B.fromMin(new Date().getHours() * 60 + new Date().getMinutes());
-        const items = added.slice(0, 3).map(a => ({ id: B.uid(), label: String(a.quoi).slice(0, 60).replace(/^./, c => c.toUpperCase()), type: ["muscu", "cardio", "foot", "marche", "autre"].includes(a.type) ? a.type : "autre",
-          min: +a.min > 0 && +a.min <= 600 ? Math.round(+a.min) : null, time: /^\d{1,2}:\d{2}$/.test(a.heure || "") ? a.heure.padStart(5, "0") : nowT, src: "coach" }));
-        if (items.length) S.setDay(today, d => { d.extras = (d.extras || []).concat(items); });
-        setMsgs(next.concat([{ role: "assistant", content: clean, added: items.length ? items : null }]));
+        const r = await sampler(conv, { modelTier: "default", cache: false, onText: ({ text }) => setMsgs(next.concat([{ role: "assistant", content: text.replace(/\[\[(AJOUT|ACTIONS)[\s\S]*$/, "").trim() }])) });
+        const acts = [];
+        let clean = String(r.text || "").replace(/\[\[ACTIONS\s*(\[[\s\S]*?\])\s*\]\]/g, (all, js) => { try { const a = JSON.parse(js); if (Array.isArray(a)) a.forEach(x => x && x.a && acts.push(x)); } catch (e) { } return ""; });
+        clean = clean.replace(/\[\[AJOUT\s*(\{[\s\S]*?\})\s*\]\]/g, (all, js) => { try { const a = JSON.parse(js); if (a && a.quoi) acts.push(Object.assign({ a: "activite" }, a)); } catch (e) { } return ""; }).trim();
+        const done = acts.length ? applyActs(acts.slice(0, 8)) : null;
+        setMsgs(next.concat([{ role: "assistant", content: clean, acts: done && done.labels.length ? done : null }]));
+        const viaMic = byVoice.current; byVoice.current = false;
+        if (voiceOn && clean) speak(clean, fem, () => { if (viaMic && SRc && document.querySelector(".coach")) setTimeout(listen, 250); });
       } catch (e) { setErr(e && e.code === "rate_limited" ? "Trop de questions d'un coup : réessaie dans une minute." : e && e.code === "not_granted" ? "Accès à Claude refusé pour cette appli." : "Pas de réponse pour l'instant. Réessaie."); setMsgs(next); }
       setBusy(false);
     };
     const IDEAS = ["Je peux remplacer mon dîner par quoi ?", "J'ai mal au genou, je fais quoi aujourd'hui ?", "Il me manque combien de protéines ?", "Je suis fatigué, je m'entraîne quand même ?"];
     return html`<button class=${"coach-b" + (home ? " home" : "")} onClick=${() => setOpen(true)} aria-label=${"Poser une question à " + B.coachName(st.core)}><${Icon} n="chat" s=${20}/> ${B.coachName(st.core)}</button>
       ${open ? html`<div class="coach" role="dialog" aria-label=${B.coachName(st.core)}><div class="coach-box">
-        <div class="coach-h"><b>${B.coachName(st.core)}<small> · ton coach</small></b><button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
+        <div class="coach-h"><b>${B.coachName(st.core)}<small> · ton coach</small></b>${window.speechSynthesis ? html`<button class=${"coach-vo" + (voiceOn ? " on" : "")} onClick=${toggleVoice} aria-pressed=${voiceOn} aria-label="Réponses à voix haute">${voiceOn ? "🔊 Voix" : "🔇 Voix"}</button>` : null}<button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
         <div class="coach-l">${!sampler ? html`<p class="err small">${AI_WHY()}</p>` : null}${sampler && !msgs.length ? html`<p class="muted small">Pose ta question : nutrition, séance, récup, utilisation de l'appli. Ta question et un résumé de ta journée (profil, menu, séances) sont envoyés à Claude pour répondre. Aucune photo n'est envoyée.</p>
           <div class="s-extra">${IDEAS.map(t => html`<button key=${t} class="btn ghost wide" onClick=${() => send(t)}>${t}</button>`)}</div>` : null}
           ${msgs.map((m, i) => html`<div key=${i} class=${"coach-m " + m.role}>${(m.content || "…").replace(/\*\*|__|^#+\s*|^[-*•]\s+/gm, "")}</div>
-            ${m.added ? m.added.map(x => html`<div key=${x.id} class="coach-add">✓ Ajouté à ta journée : <b>${x.label}</b> · ${x.time}${x.min ? " · " + x.min + " min" : ""}
-              <button class="s-link" onClick=${() => { S.setDay(B.today(), d => { d.extras = (d.extras || []).filter(y => y.id !== x.id); }); setMsgs(ms => ms.map((mm, j) => j === i ? Object.assign({}, mm, { added: mm.added.filter(y => y.id !== x.id) }) : mm)); }}>Annuler</button></div>`) : null}`)}
+            ${m.acts ? html`<div class=${"coach-add" + (m.acts.undone ? " undone" : "")}>${m.acts.undone ? "Annulé." : html`✓ Fait dans ta journée :<ul>${m.acts.labels.map((l, k) => html`<li key=${k}>${l}</li>`)}</ul><button class="s-link" onClick=${() => undoActs(i, m.acts)}>Annuler</button>`}</div>` : null}`)}
           ${busy && msgs[msgs.length - 1].role === "user" ? html`<div class="coach-m assistant">…</div>` : null}
-          ${err ? html`<p class="err small">${err}</p>` : null}<div ref=${end}></div></div>
-        ${sampler ? html`<form class="coach-f" onSubmit=${e => { e.preventDefault(); send(); }}><input value=${q} onInput=${e => setQ(e.target.value)} placeholder="Ta question…" aria-label="Ta question"/><button class="btn" disabled=${busy || !q.trim()}>Envoyer</button></form>` : null}
+          ${err ? html`<p class="err small">${err}</p>` : null}${micErr ? html`<p class="err small">${micErr}</p>` : null}<div ref=${end}></div></div>
+        ${sampler ? html`<form class="coach-f" onSubmit=${e => { e.preventDefault(); if (voiceOn) unlockSpeech(); send(); }}>${SRc ? html`<button type="button" class=${"coach-mic" + (listening ? " on" : "")} onClick=${listen} aria-label=${listening ? "Arrêter d'écouter" : "Parler à " + B.coachName(st.core)}><${Icon} n="mic" s=${18}/></button>` : null}<input value=${q} onInput=${e => setQ(e.target.value)} placeholder=${listening ? "Je t'écoute…" : "Ta question…"} aria-label="Ta question"/><button class="btn" disabled=${busy || !q.trim()}>Envoyer</button></form>` : null}
       </div></div>` : null}`;
   }
 

@@ -119,11 +119,16 @@
     const out = {}; const goal = core && core.goals && +core.goals.kcal; if (!goal || !core.menuPlan) return out;
     const menu = core.menuPlan[menuIndex(date || (day && day.date) || today())] || [];
     const food = (day && day.food) || []; const done = new Set(food.filter(i => i.validated).map(i => i.meal));
+    const skipped = Object.keys((day && day.mealSkip) || {}); skipped.forEach(k => done.add(k));   // repas sautés : rien à réserver
     const list = menu.map(mid => { const m = getMeal(mid, core); return m && { mid, m, slot: K_SLOT[m.kind] || "col", kcal: itemsMacro(m.items, core).kcal }; }).filter(x => x && !done.has(x.slot));
     const eve = list.filter(x => x.slot === "din" || x.slot === "col2"); if (!eve.length) return out;
     const reserved = list.filter(x => x.slot !== "din" && x.slot !== "col2").reduce((a, x) => a + x.kcal, 0);
     const left = Math.round(goal - consumed(day).kcal - reserved), need = eve.reduce((a, x) => a + x.kcal, 0);
-    if (need <= left) return out;                                        // ça rentre : rien ne change
+    if (need <= left) {                                                  // ça rentre
+      // Repas sauté dans la journée : le dîner peut grossir un peu (max +30 %) pour rattraper une partie du manque
+      const dinX = eve.find(x => x.slot === "din"); if (!dinX || !skipped.some(k => k !== "din" && k !== "col2")) return out;
+      const up = Math.min(1.3, 1 + (left - need) / dinX.kcal); if (up < 1.08) return out;
+      const items = scaleItems(dinX.m.items, up); out[dinX.mid] = { items, left, orig: dinX.kcal, kcal: itemsMacro(items, core).kcal, up: true }; return out; }
     let keep = eve.slice();
     const snack = keep.find(x => x.slot === "col2"), din = keep.find(x => x.slot === "din");
     if (snack && din && Math.max(0, left) < need * 0.6) { keep = keep.filter(x => x !== snack); out[snack.mid] = { skip: true, left, orig: snack.kcal }; }
@@ -489,6 +494,8 @@
     ["wake", "bed", "breakfast", "lunch", "snack", "dinner"].forEach(k => { if (!s[k]) { const o = Object.keys(sc).map(x => sc[x]).find(x => x && x[k]); if (o) s[k] = o[k]; } });
     return s; };
   // Heures des repas calculées depuis TES horaires (lever, séance, coucher), sauf si tu as fixé une heure toi-même
+  // Heures du jour : celles du planning, sauf un repas déplacé ce jour-là (day.mealTime)
+  const dayMealTimes = (core, type, day) => { const mt = Object.assign({}, mealTimes(core, type)); const o = (day && day.mealTime) || {}; Object.keys(o).forEach(k => { const v = toMin(o[k]); if (v != null) mt[k] = v; }); return mt; };
   const mealTimes = (core, type) => { const sc = schedFor(core, type), T = DAY_TYPES[type] || {}; const m = t => toMin(t);
     const W = m(sc.wake) != null ? m(sc.wake) : 420, Bd = m(sc.bed) != null ? m(sc.bed) : 1380;
     const tr = T.kind === "foot" ? m(sc.foot) : T.kind === "rest" ? null : m(sc.training);
@@ -518,7 +525,7 @@
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
   window.BP = { mealTimes, DIS_FRUITS, DIS_VEG, schedFor, myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
-    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, TYPE_BY_WD, calReview, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
+    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, TYPE_BY_WD, dayMealTimes, calReview, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,
     food, allFoods, macroOf, sumM, itemsMacro, mealMacro, getMeal, logMacro, consumed,
     weightAt, bmr, metKcal, metActive, footMET, durationOf, activities, energy, deficitColor, deficitLabel,

@@ -22,6 +22,7 @@
     clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2", flame: "M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-5 5-5 8-1-1-2-2-2-4-2 2-2 5-2 8 0 4 3 7 7 7z",
     more: "M5 12h.01M12 12h.01M19 12h.01", share: "M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6M12 3v12M7 8l5-5 5 5", bolt: "M13 2L4 14h7l-1 8 9-12h-7z", grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", brush: "M18.4 3.6a2 2 0 0 1 2.9 2.9L12 15.8 8.2 12zM8.2 12c-2.3 0-4 1.8-4 4 0 1.4-.6 2.6-1.7 3.4 3.3.9 8.2.4 9.5-3.6z", info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.01", camera: "M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
     chat: "M4 5h16v11H8l-4 4z",
+  mic: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8",
     walk: "M13 4a1.5 1.5 0 1 0 0-.1M10 21l2-6 3 3v3M9 12l2-4 4 2 2 3M11 8l-2 5"
   };
   const Icon = ({ n, s = 20, c = "currentColor", w = 2 }) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke=${c} stroke-width=${w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${IP[n] || IP.info}/></svg>`;
