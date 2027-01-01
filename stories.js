@@ -350,7 +350,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       ${active ? html`<button class="s-cta" onClick=${e => { stop(e); openWorkout(active.type); }}><${Icon} n="play" s=${18}/> Reprendre ta séance ${B.DAY_TYPES[active.type].label}</button>`
 
         : extra ? improUI()
-        : trained ? html`<${Done}>C'est fait !<//>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>`}
+        : trained ? html`<${Done}>C'est fait !<//>` : day.skip ? html`<${Done}>${T.kind === "foot" ? "Pas de foot" : "Pas fait"} · ${skipLabel(day.skip.reason)}<//><button class="s-link" onClick=${e => { stop(e); S.setDay(date, d => { delete d.skip; }); }}>Finalement, j'y vais</button>`
+        : skipOpen ? html`<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipOpen(false)}/>` : html`<button class="s-cta" onClick=${e => { stop(e); S.setDay(date, d => { d.checks.sport = true; }); }}><${Icon} n="check" s=${18} w=${3}/> C'est fait</button>
+          ${T.kind === "foot" ? html`<button class="s-link" onClick=${e => { stop(e); setSkipOpen(true); }}>Pas de foot aujourd'hui</button>` : null}`}
       ${!active && !extra ? html`<button class="s-link" onClick=${e => { stop(e); setExtra(true); }}>Envie d'aller à la salle ? Faire une séance improvisée</button>` : null}${footLink}` });
 
     // 3 bis. Foot pas prévu au programme (five, match…) : on l'ajoute à la journée
@@ -502,13 +504,13 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
   }
 
   // Séance non faite : on la note avec une raison (la journée est complète, le coach ne relance plus)
-  const SKIP_R = [["blessure", "Blessure / douleur"], ["fatigue", "Fatigue"], ["malade", "Malade"], ["temps", "Pas le temps"], ["autre", "Autre raison"]];
+  const SKIP_R = [["blessure", "Blessure / douleur"], ["fatigue", "Fatigue"], ["malade", "Malade"], ["temps", "Pas le temps"], ["annule", "Match / séance annulé"], ["autre", "Autre raison"]];
   const skipLabel = k => (SKIP_R.find(r => r[0] === k) || [k, k])[1];
   function SkipPicker({ date, type, onClose }) {
     const [r, setR] = useState(null), [note, setNote] = useState(""), ref = useRef(null);
     useEffect(() => { try { ref.current && ref.current.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { } }, []);
     return html`<div class="td-skip" ref=${ref} onClick=${e => e.stopPropagation()}>
-      <b>Pourquoi tu ne fais pas ta séance aujourd'hui ?</b>
+      <b>${(B.DAY_TYPES[type] || {}).kind === "foot" ? "Pourquoi pas de foot aujourd'hui ?" : "Pourquoi tu ne fais pas ta séance aujourd'hui ?"}</b>
       <div class="td-skip-r">${SKIP_R.map(([k, l]) => html`<button key=${k} class=${"chip" + (r === k ? " on" : "")} onClick=${() => setR(k)}>${l}</button>`)}</div>
       ${r ? html`<input class="td-skip-n" placeholder=${r === "blessure" ? "Où ? (ex. cheville droite, au foot)" : "Un mot si tu veux (facultatif)"} value=${note} maxLength=${120} onInput=${e => setNote(e.target.value)}/>` : null}
       ${r === "blessure" ? html`<p class="td-skip-h">Repos de la zone touchée. Si la douleur est forte, gonfle, ou ne baisse pas en quelques jours, consulte (médecin ou kiné). À la reprise, commence plus léger.</p>` : r === "fatigue" ? html`<p class="td-skip-h">Un jour de repos de temps en temps, c'est normal. Si la fatigue revient souvent, regarde ton sommeil et tes calories.</p>` : r === "malade" ? html`<p class="td-skip-h">Repos et hydratation. Reprends quand tu n'as plus de fièvre, avec une séance plus légère.</p>` : null}
@@ -561,7 +563,10 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       rows.push({ k: "sport", t: ta, done: trained || !!sk, title: "Séance " + T.label, sub: sk ? "Non faite · " + skipLabel(sk.reason) + (sk.note ? " (" + sk.note + ")" : "") : (sched.training ? sched.training + " · " : "") + B.sessionTarget() + " min",
         act: trained || sk ? null : day.active ? "Reprendre" : "Go", act2: trained || sk || day.active ? null : "Pas fait", onAct2: () => setSkipAsk(true),
         onAct: () => openWorkout(day.active ? day.active.type : type), onUndo: sk ? () => S.setDay(date, d => { delete d.skip; }) : null, onOpen: () => sk ? setSkipAsk(false) : openWorkout(day.active ? day.active.type : type) }); }
-    else if (T.kind === "foot" || day.football) rows.push({ k: "foot", t: at(sched.foot, 1140), done: !!day.football, title: "Football", sub: sched.foot ? "à " + sched.foot : "Note ton match", act: day.football ? null : "Noter", onAct: () => go("training", "foot"), onOpen: () => go("training", "foot") });
+    else if (T.kind === "foot" || day.football) { const skF = !day.football && T.kind === "foot" && day.skip;
+      rows.push({ k: "foot", t: at(sched.foot, 1140), done: !!day.football || !!skF, title: "Football", sub: skF ? "Pas de foot · " + skipLabel(skF.reason) + (skF.note ? " (" + skF.note + ")" : "") : sched.foot ? "à " + sched.foot : "Note ton match",
+        act: day.football || skF ? null : "Noter", act2: day.football || skF || T.kind !== "foot" ? null : "Pas fait", onAct2: () => setSkipAsk(true),
+        onAct: () => go("training", "foot"), onUndo: skF ? () => S.setDay(date, d => { delete d.skip; }) : null, onOpen: () => go("training", "foot") }); }
     // Ta nuit : un appui le matin (heures habituelles), sinon on touche pour modifier
     const usual = { bed: sched.bed || "23:00", wake: sched.wake || "07:00" };
     if (isTodayFn(date) && !(day.sleep && day.sleep.wake) && nowM < 14 * 60)
@@ -709,7 +714,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         const allDone = rs.every(r => r.done), past = !isTodayFn(date) || nowM >= a1;
         const fold = allDone && past && !open[sk2];
         return html`<div key=${sk2} class="td-sec"><div class="td-sh"><b>${lab}</b><small>${rs.filter(r => r.done).length}/${rs.length}</small></div>
-          ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(r => r.k === "sport" && skipAsk ? html`<div key="sport-w">${Row(r)}<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipAsk(false)}/></div>` : Row(r))}</div>`; })}
+          ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(r => (r.k === "sport" || r.k === "foot") && skipAsk ? html`<div key="sport-w">${Row(r)}<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipAsk(false)}/></div>` : Row(r))}</div>`; })}
       <div class="td-more"><button class="td-pill" onClick=${() => setPhoto("snack")}>+ En-cas${ate("encas").length ? " · " + fr(kcalOf(ate("encas"))) + " kcal" : ""}</button>
         <button class="td-pill" onClick=${() => setPhoto("encas")}>📷 J'ai mangé autre chose</button>
         ${window.claude ? html`<button class="td-pill td-coach" onClick=${() => window.dispatchEvent(new Event("coriace-coach"))}><${Icon} n="chat" s=${14}/> ${B.coachName(core)}</button>` : null}</div>

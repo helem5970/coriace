@@ -752,7 +752,7 @@
       <${Fold} t="Ce que je n'aime pas"><p class="muted small">Touche les fruits et légumes que tu ne manges pas. Tes menus et ta liste de courses les remplacent par un autre de la même famille.</p>
         <${window.UI.FoodDislikes} value=${core.profile.dislikedFoods} onChange=${v => S.setCore(c => { c.profile = Object.assign({}, c.profile, { dislikedFoods: v }); })}/><//>
       <${Fold} t="Ma semaine">
-          ${(() => { const base = d => (core.plan && core.plan.week ? core.plan.week[d] : null) || ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" })[d];
+          ${(() => { const base = d => (core.plan && core.plan.week ? core.plan.week[d] : null) || B.TYPE_BY_WD[d];
             const ws = core.weekSet || {}, cur = d => ws[d] || base(d);
             const types = []; [1, 2, 3, 4, 5, 6, 0].forEach(d => { const t = base(d); if (t && !types.includes(t)) types.push(t); });
             const kind = types.map(t => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind);

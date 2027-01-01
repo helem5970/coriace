@@ -222,7 +222,7 @@
     const { core, days } = st;
     const legacy = B.isLegacy(core);
     const opts = legacy && !core.weekSet ? [["push", "Lundi · PUSH"], ["pull", "Mardi · PULL"], ["legs", "Jeudi · LEGS"], ["renfo", "Samedi · RENFO"]]
-      : [1, 2, 3, 4, 5, 6, 0].map(d => [(core.weekSet && core.weekSet[d]) || (core.plan && core.plan.week ? core.plan.week[d] : ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: B.isLegacy(core) ? "renfo" : "cardio", 0: "repos" })[d]), d]).filter(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu").reduce((acc, [t, d]) => { const o = acc.find(x => x[0] === t); if (o) o[1] = o[1].replace(" · ", " + " + B.WD[d].slice(0, 3) + " · "); else acc.push([t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1, 3) + " · " + B.DAY_TYPES[t].label]); return acc; }, []);
+      : [1, 2, 3, 4, 5, 6, 0].map(d => [(core.weekSet && core.weekSet[d]) || (core.plan && core.plan.week ? core.plan.week[d] : (B.isLegacy(core) ? B.TYPE_BY_WD : { 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" })[d]), d]).filter(([t]) => B.DAY_TYPES[t] && B.DAY_TYPES[t].kind === "muscu").reduce((acc, [t, d]) => { const o = acc.find(x => x[0] === t); if (o) o[1] = o[1].replace(" · ", " + " + B.WD[d].slice(0, 3) + " · "); else acc.push([t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1, 3) + " · " + B.DAY_TYPES[t].label]); return acc; }, []);
     const [dayT0, setDayT] = useState(opts.some(o => o[0] === B.dayType(date, core)) ? B.dayType(date, core) : (opts[0] || ["push"])[0]);
     const dayT = opts.some(o => o[0] === dayT0) ? dayT0 : (opts[0] || ["push"])[0];
     const [sheet, setSheet] = useState(null);
@@ -263,8 +263,8 @@
   }
 
   function WeekPlan({ core }) {
-    const rows = B.isLegacy(core) && !core.weekSet ? [["push", "Lundi", "PUSH"], ["pull", "Mardi", "PULL"], ["recup", "Mercredi", "Récupération"], ["legs", "Jeudi", "LEGS + abdos"], ["foot", "Vendredi", "Football"], ["renfo", "Samedi", "Renfo + marche"], ["repos", "Dimanche", "Repos ou match"]]
-      : [1, 2, 3, 4, 5, 6, 0].map(d => { const t = (core.weekSet && core.weekSet[d]) || (core.plan && core.plan.week ? core.plan.week[d] : ({ 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: B.isLegacy(core) ? "renfo" : "cardio", 0: "repos" })[d]); return [t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1), B.DAY_TYPES[t].label, d]; }).filter((r, i, arr) => arr.findIndex(x => x[0] === r[0]) === i || B.DAY_TYPES[r[0]].kind !== "muscu");
+    const rows = B.isLegacy(core) && !core.weekSet ? [["push", "Lundi", "PUSH"], ["pull", "Mardi", "PULL"], ["foot", "Mercredi et dimanche", "Football"], ["legs", "Jeudi", "LEGS + gainage"], ["recup", "Vendredi", "Récupération"], ["renfo", "Samedi", "Renfo + marche"]]
+      : [1, 2, 3, 4, 5, 6, 0].map(d => { const t = (core.weekSet && core.weekSet[d]) || (core.plan && core.plan.week ? core.plan.week[d] : (B.isLegacy(core) ? B.TYPE_BY_WD : { 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "cardio", 0: "repos" })[d]); return [t, B.WD[d][0].toUpperCase() + B.WD[d].slice(1), B.DAY_TYPES[t].label, d]; }).filter((r, i, arr) => arr.findIndex(x => x[0] === r[0]) === i || B.DAY_TYPES[r[0]].kind !== "muscu");
     return html`<div class="card"><h4>Planning hebdomadaire</h4>
       <p class="muted small">Renseigne tes horaires réels : aucun horaire n'est imposé.${B.isLegacy(core) ? "" : " Une même séance prévue deux fois par semaine partage ses horaires."}</p>
       ${rows.map(([t, d, l], ri) => { const s = schedFor(core, t); const isM = B.DAY_TYPES[t].kind === "muscu"; return html`<div key=${t + ri} class="wkrow">
@@ -355,7 +355,7 @@
             <button class="wr-c" onClick=${() => go(false)}><i><${Icon} n="dumbbell" s=${26}/></i><b>Séance complète</b><span>${nSets(plan)} séries · ≈ ${Math.round(plan.minutes)} min</span></button>
             <button class="wr-c ex" onClick=${() => go(true)} disabled=${plan.minutes <= B.expressCap()}><i><${Icon} n="bolt" s=${26}/></i><b>Version express</b><span>${nSets(ex)} séries · ≈ ${Math.round(ex.minutes)} min</span></button>
           </div>
-          ${B.isLegacy() && type === "legs" ? html`<${Note} kind="warn">Jambes : vise RIR 3 (football le lendemain). Tu pourras noter douleur au genou et fatigue à chaque exercice.<//>` : null}
+          ${B.isLegacy() && type === "legs" ? html`<${Note} kind="warn">Jambes : vise RIR 3 pour ménager le genou. Tu pourras noter douleur au genou et fatigue à chaque exercice.<//>` : null}
         </div>
         ${cd ? html`<div class="cd-ov" role="status" aria-live="assertive"><b key=${cd.n}>${cd.n}</b><small>${cd.express ? "⚡ Version express" : "Séance complète"}</small></div>` : null}
       </div>`;

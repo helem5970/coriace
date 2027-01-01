@@ -26,9 +26,13 @@
   const progDay = s => diffDays(start(), s) + 1; // 1..84
   const weekOf = s => Math.floor((progDay(s) - 1) / 7) + 1;
   // Type de journée selon le jour de la semaine
-  const TYPE_BY_WD = { 1: "push", 2: "pull", 3: "recup", 4: "legs", 5: "foot", 6: "renfo", 0: "repos" };
+  // Programme perso : foot le mercredi et le dimanche (changé à la demande de l'utilisateur le 01/01/2027), récupération le vendredi
+  const TYPE_BY_WD = { 1: "push", 2: "pull", 3: "foot", 4: "legs", 5: "recup", 6: "renfo", 0: "foot" };
   const dayType = (s, core) => { core = core || curCore(); return (core && core.typeOverride && core.typeOverride[s]) || (core && core.weekSet && core.weekSet[parse(s).getDay()]) || (core && core.plan && core.plan.week ? core.plan.week[parse(s).getDay()] : null) || TYPE_BY_WD[parse(s).getDay()]; };
-  const menuIndex = s => ((progDay(s) - 1) % 14 + 14) % 14;
+  // Menu du jour : suit le type de journée (un jour de foot reçoit un menu « foot » avec collation d'avant-match et repas de récup)
+  const menuIndex = s => { const base = ((progDay(s) - 1) % 14 + 14) % 14; const c = curCore(); if (!c || c.plan || !DAYS[base]) return base;
+    const t = dayType(s, c); if (DAYS[base].t === t) return base; const w0 = base - base % 7;
+    for (let k = 0; k < 7; k++) { const i = w0 + k; if (DAYS[i] && DAYS[i].t === t) return i; } return base; };
   const toMin = t => { if (!t || !/^\d{1,2}:\d{2}$/.test(t)) return null; const [h, m] = t.split(":").map(Number); return h * 60 + m; };
   const fromMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ":" + pad(m % 60); };
   const hm = min => { if (min == null || isNaN(min)) return "—"; const h = Math.floor(min / 60), m = Math.round(min % 60); return h + " h " + pad(m); };
@@ -514,7 +518,7 @@
   const coachOf = core => { const n = coachName(core); return (/^[AEIOUYÉ]/.test(n) ? "d'" : "de ") + n; };
   window.BP = { mealTimes, DIS_FRUITS, DIS_VEG, schedFor, myDayTypes, quality, qualityTier, cheeseOk, coachName, coachOf, coachPick, coachList, COACH_F, streakInfo, isActive, monday,
     FOODS, MEALS, DAYS, EXERCISES, DAY_TYPES, EX, MET, CATS,
-    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, calReview, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
+    pad, ymd, parse, addDays, diffDays, today, start, isLegacy, kneeCare, curCore, scaleItems, eveningPlan, mealFor, mealForMacro, TYPE_BY_WD, calReview, get TOTAL() { return total(); }, weeks, total, get START() { return start(); }, get END() { return addDays(start(), total() - 1); }, WD, MO, fmtLong, fmtShort, fmtDM, progDay, weekOf, dayType, menuIndex, toMin, fromMin, hm,
     num, r0, r1, clamp, uid, defaultCore, seedMeasures, emptyDay,
     food, allFoods, macroOf, sumM, itemsMacro, mealMacro, getMeal, logMacro, consumed,
     weightAt, bmr, metKcal, metActive, footMET, durationOf, activities, energy, deficitColor, deficitLabel,
