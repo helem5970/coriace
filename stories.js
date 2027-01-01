@@ -230,7 +230,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const mealAt = B.mealTimes(core, type);
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
     const ev = B.eveningPlan(core, day, date);
-    const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
+    const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true || (day.extras || []).length > 0;
     const [skipOpen, setSkipOpen] = useState(false);
 
     const logMeal = (mid, forSlot) => S.setDay(date, d => {
@@ -532,7 +532,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const ate = slot => (day.food || []).filter(x => x.validated && x.meal === slot);
     const ev = B.eveningPlan(core, day, date);
     const kcalOf = list => list.reduce((a, x) => a + B.logMacro(x).kcal, 0);
-    const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true;
+    const trained = (day.workouts || []).length > 0 || !!day.football || !!(day.cardio && B.num(day.cardio.minutes)) || day.checks.sport === true || (day.extras || []).length > 0;
     const at = (t, d) => { const m = B.toMin(t); return m != null ? m : d; };
     const mealAt = B.mealTimes(core, type);
     const logMeal = (mid, forSlot) => S.setDay(date, d => {
@@ -585,6 +585,11 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       const setAll = v => S.setDay(date, d => { d.supps = Object.assign({}, d.supps); sup.forEach(x => { if (x.id === "creatine") d.creatine = Object.assign({}, d.creatine, { taken: v }); else d.supps[x.id] = v; }); });
       const allT = sup.every(tk);
       rows.push({ k: "supp", t: at(usual.wake, 420) + 40, done: allT, title: "Compléments", sub: sup.map(x => x.name).join(", "), act: allT ? null : "Pris", onAct: () => setAll(true), onUndo: () => setAll(false), onOpen: () => go("supplements") }); }
+    // Séances en plus (improvisées, ou une autre que celle prévue) et activités ajoutées (à la main ou par le coach), à leur heure
+    (day.workouts || []).forEach((w, i) => { if (w.type === type && T.kind === "muscu") return; const DT = B.DAY_TYPES[w.type] || {};
+      rows.push({ k: "wo" + i, t: B.toMin(w.start) != null ? B.toMin(w.start) : 720, done: true, title: w.type === "impro" ? "Séance improvisée" : "Séance " + (DT.label || ""), sub: (w.start ? w.start + " · " : "") + (w.durationMin ? w.durationMin + " min" : "faite"), onOpen: () => go("training") }); });
+    (day.extras || []).forEach(x => rows.push({ k: "x_" + x.id, t: B.toMin(x.time) != null ? B.toMin(x.time) : 720, done: true, title: x.label, sub: [x.time, x.min ? x.min + " min" : null, x.src === "coach" ? "ajouté par " + B.coachName(core) : null].filter(Boolean).join(" · "),
+      onUndo: () => S.setDay(date, d => { d.extras = (d.extras || []).filter(y => y.id !== x.id); }), onOpen: () => { } }));
     rows.sort((a, b) => a.t - b.t);
     const doneN = rows.filter(r => r.done).length;
 
@@ -749,11 +754,13 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
           const eat = k => (day.food || []).some(x => x.validated && x.meal === k);
           return "Journée prévue : lever " + B.fromMin(mt.wake) + (mt.train != null ? ", séance " + B.fromMin(mt.train) : "") + ", " + Object.keys(K).map(k => K[k] + " " + B.fromMin(mt[k]) + (eat(k) ? " (fait)" : " (pas encore)")).join(", ") + ", coucher " + B.fromMin(mt.bed)
             + ". Séance du jour " + ((day.workouts || []).length || (day.checks && day.checks.sport) ? "faite" : "pas encore faite") + "."; })(),
+        "Activités déjà ajoutées aujourd'hui : " + (((st.days[B.today()] || {}).extras || []).map(x => x.label + " " + x.time).join(", ") || "aucune"),
         "Séances des 7 derniers jours : " + (last || "aucune notée")].join("\n");
     };
     const RULES = "Tu es " + B.coachName(st.core) + ", le coach de l'appli Coriace. Si on te demande ton nom, c'est " + B.coachName(st.core) + ". Réponds en français, tutoiement, comme un SMS de pote : 2 ou 3 phrases courtes maximum (40 mots), simples, sans jargon, sans liste, sans titres, sans astérisques ni mise en forme. Une seule idée et une action concrète. Plus long seulement si on te le demande. " +
       "Base-toi sur le contexte ci-dessous. Ne modifie jamais les objectifs : si un changement semble utile, propose-le et dis que c'est à l'utilisateur de le valider dans l'appli. " +
       "N'invente pas de charges ni de chiffres que tu n'as pas : dis comment les trouver. Pour une douleur, une blessure ou un doute médical, conseille la prudence et un professionnel de santé. " +
+      "Si l'utilisateur te dit qu'il a fait aujourd'hui une séance, un sport ou une activité qui n'est pas encore noté, réponds normalement puis ajoute À LA FIN, seul sur la dernière ligne : [[AJOUT {\"quoi\":\"description courte avec ses mots\",\"type\":\"muscu|cardio|foot|marche|autre\",\"min\":durée en minutes ou null,\"heure\":\"HH:MM\" ou null}]]. Mets seulement ce qu'il a dit (heure et durée null s'il ne les donne pas), jamais de séries ni de charges. Une seule ligne AJOUT par activité, et seulement pour aujourd'hui. " +
       "Pour l'appli : séance improvisée sur l'écran Séance, « Machine prise ? Remplacer cet exo » pendant la séance, « + En-cas » sur l'accueil, bilan dans Progression › Semaine.\n\nContexte :\n";
     const send = async text => {
       const t = (text || q).trim(); if (!t || busy) return;
@@ -761,8 +768,14 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       const conv = next.slice(-8).map((m, i, a) => i === 0 ? { role: "user", content: RULES + ctx() + "\n\nQuestion : " + m.content } : m);
       if (conv[0].role !== "user") conv.shift();
       try {
-        const r = await sampler(conv, { modelTier: "default", cache: false, onText: ({ text }) => setMsgs(next.concat([{ role: "assistant", content: text }])) });
-        setMsgs(next.concat([{ role: "assistant", content: r.text }]));
+        const r = await sampler(conv, { modelTier: "default", cache: false, onText: ({ text }) => setMsgs(next.concat([{ role: "assistant", content: text.replace(/\[\[AJOUT[\s\S]*$/, "").trim() }])) });
+        const added = [];
+        const clean = String(r.text || "").replace(/\[\[AJOUT\s*(\{[\s\S]*?\})\s*\]\]/g, (all, js) => { try { const a = JSON.parse(js); if (a && a.quoi) added.push(a); } catch (e) { } return ""; }).trim();
+        const today = B.today(), nowT = B.fromMin(new Date().getHours() * 60 + new Date().getMinutes());
+        const items = added.slice(0, 3).map(a => ({ id: B.uid(), label: String(a.quoi).slice(0, 60).replace(/^./, c => c.toUpperCase()), type: ["muscu", "cardio", "foot", "marche", "autre"].includes(a.type) ? a.type : "autre",
+          min: +a.min > 0 && +a.min <= 600 ? Math.round(+a.min) : null, time: /^\d{1,2}:\d{2}$/.test(a.heure || "") ? a.heure.padStart(5, "0") : nowT, src: "coach" }));
+        if (items.length) S.setDay(today, d => { d.extras = (d.extras || []).concat(items); });
+        setMsgs(next.concat([{ role: "assistant", content: clean, added: items.length ? items : null }]));
       } catch (e) { setErr(e && e.code === "rate_limited" ? "Trop de questions d'un coup : réessaie dans une minute." : e && e.code === "not_granted" ? "Accès à Claude refusé pour cette appli." : "Pas de réponse pour l'instant. Réessaie."); setMsgs(next); }
       setBusy(false);
     };
@@ -772,7 +785,9 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <div class="coach-h"><b>${B.coachName(st.core)}<small> · ton coach</small></b><button class="s-x" aria-label="Fermer" onClick=${() => setOpen(false)}><${Icon} n="x" s=${18}/></button></div>
         <div class="coach-l">${!sampler ? html`<p class="err small">${AI_WHY()}</p>` : null}${sampler && !msgs.length ? html`<p class="muted small">Pose ta question : nutrition, séance, récup, utilisation de l'appli. Ta question et un résumé de ta journée (profil, menu, séances) sont envoyés à Claude pour répondre. Aucune photo n'est envoyée.</p>
           <div class="s-extra">${IDEAS.map(t => html`<button key=${t} class="btn ghost wide" onClick=${() => send(t)}>${t}</button>`)}</div>` : null}
-          ${msgs.map((m, i) => html`<div key=${i} class=${"coach-m " + m.role}>${(m.content || "…").replace(/\*\*|__|^#+\s*|^[-*•]\s+/gm, "")}</div>`)}
+          ${msgs.map((m, i) => html`<div key=${i} class=${"coach-m " + m.role}>${(m.content || "…").replace(/\*\*|__|^#+\s*|^[-*•]\s+/gm, "")}</div>
+            ${m.added ? m.added.map(x => html`<div key=${x.id} class="coach-add">✓ Ajouté à ta journée : <b>${x.label}</b> · ${x.time}${x.min ? " · " + x.min + " min" : ""}
+              <button class="s-link" onClick=${() => { S.setDay(B.today(), d => { d.extras = (d.extras || []).filter(y => y.id !== x.id); }); setMsgs(ms => ms.map((mm, j) => j === i ? Object.assign({}, mm, { added: mm.added.filter(y => y.id !== x.id) }) : mm)); }}>Annuler</button></div>`) : null}`)}
           ${busy && msgs[msgs.length - 1].role === "user" ? html`<div class="coach-m assistant">…</div>` : null}
           ${err ? html`<p class="err small">${err}</p>` : null}<div ref=${end}></div></div>
         ${sampler ? html`<form class="coach-f" onSubmit=${e => { e.preventDefault(); send(); }}><input value=${q} onInput=${e => setQ(e.target.value)} placeholder="Ta question…" aria-label="Ta question"/><button class="btn" disabled=${busy || !q.trim()}>Envoyer</button></form>` : null}
