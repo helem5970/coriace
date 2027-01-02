@@ -22,7 +22,7 @@
       <p class="s-p">Un appui = ajouté à ta journée, à l'heure qu'il est.</p>
       <div class="s-pills">${SNACKS.filter(x => B.food(x[0], core)).map(x => html`<button key=${x[0]} class="s-pill" onClick=${() => add(x)}>${x[2]}</button>`)}</div>
       ${added.length ? html`<${Done}>Ajouté : ${added.join(" · ")}<//>` : null}
-      <button class="s-cta ghost" onClick=${onOther}><${Icon} n="camera" s=${18}/> Autre chose (photo ou à la main)</button>
+      <button class="s-cta ghost" onClick=${onOther}><${Icon} n="camera" s=${18}/> Autre chose (photo, texte ou à la main)</button>
       ${added.length ? html`<button class="s-cta" onClick=${onClose}>Terminé</button>` : null}
     </div>`;
   }
@@ -78,6 +78,11 @@
     if (file && /^image\/(jpeg|png|webp)/.test(file.type) && file.size < 4.5e6) return file;
     throw new Error("image");
   };
+  // Sans photo : même méthode, à partir de la description écrite
+  const txtPrompt = () => PROMPT.replace("Regarde la ou les photos de ce repas et estime ce qu'il contient. S'il y a plusieurs photos, elles montrent le même repas (plusieurs assiettes, ou le même plat sous plusieurs angles) : additionne les aliments différents, mais ne compte jamais deux fois le même aliment vu sur deux photos.",
+    "Il n'y a pas de photo : l'utilisateur décrit son repas par écrit. Estime ce qu'il contient à partir de sa description. S'il ne donne pas de quantité, prends une portion adulte habituelle (ex. assiette de restaurant, sandwich entier) et dis-le dans la remarque.")
+    .replace("Repère chaque composant visible", "Repère chaque composant décrit").replace("Estime les portions avec des repères : une assiette plate mesure environ 26 cm, une fourchette 19 cm, une canette 33 cl, un poing fermé ≈ 250 ml, une paume ≈ 100 g de viande.", "Convertis les quantités dites (louche, cuillère, assiette, part, tranche, canette) en grammes.")
+    .replace("Si la photo ne montre pas de nourriture", "Si la description ne parle pas de nourriture");
   const PROMPT = `Tu es diététicien. Regarde la ou les photos de ce repas et estime ce qu'il contient. S'il y a plusieurs photos, elles montrent le même repas (plusieurs assiettes, ou le même plat sous plusieurs angles) : additionne les aliments différents, mais ne compte jamais deux fois le même aliment vu sur deux photos.
 Méthode, étape par étape :
 1. Repère chaque composant visible (féculent, protéine, légumes, sauce, pain, boisson, dessert).
@@ -104,6 +109,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     const [man, setMan] = useState({ nom: "", kcal: "", p: "" });
     const [ans, setAns] = useState({}), [portion, setPortion] = useState(1);   // réponses aux questions de l'analyse ; part mangée
     useEffect(() => { let live = true; getSampler().then(s => live && setSampler(() => s)); return () => { live = false; }; }, []);
+    const [tSampler, setTSampler] = useState(null), [txt, setTxt] = useState("");
+    useEffect(() => { let live = true; getAI().then(s => live && s && setTSampler(() => s)); return () => { live = false; }; }, []);
     const onFile = async ev => {
       const fs = Array.from(ev.target.files || []).slice(0, MAXP - imgs.length); ev.target.value = ""; if (!fs.length) return;
       try { const add = []; for (const f of fs) { const full = await shrink(f, 1024, 0.82), thumb = await shrink(f, 420, 0.75); add.push({ full, thumb, url: URL.createObjectURL(thumb) }); }
@@ -116,7 +123,8 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         const qa = res && res.qs ? res.qs.filter((q, i) => ans[i]).map((q, i0) => q.q + " " + ans[res.qs.indexOf(q)]).join(" ; ") : "";
         const desc2 = [desc.trim(), qa].filter(Boolean).join(" ; ");
         const extra = desc2 ? "\n\nPrécisions données par l'utilisateur (ingrédients invisibles sur la photo, quantités, marques, réponses à tes questions) : « " + desc2.slice(0, 700) + " ». Tiens-en compte en priorité sur ce que tu crois voir, et ne repose pas une question déjà répondue." : "";
-        const v = await sampler.json(PROMPT + extra, { images: imgs.map(x => x.full), modelTier: "default" });
+        const v = imgs.length ? await sampler.json(PROMPT + extra, { images: imgs.map(x => x.full), modelTier: "default" })
+          : await tSampler.json(txtPrompt() + "\n\nDescription du repas : « " + txt.trim().slice(0, 600) + " »." + extra, { modelTier: "default" });
         const items = (v && Array.isArray(v.aliments) ? v.aliments : []).map(a => { const g0 = Math.max(1, Math.round(+a.grammes || 100)); const p = Math.max(0, +a.proteines || 0), c = Math.max(0, +a.glucides || 0), l = Math.max(0, +a.lipides || 0);
           let kcal = Math.max(0, +a.kcal || 0); const km = 4 * p + 4 * c + 9 * l; if (km > 0 && (kcal <= 0 || Math.abs(kcal - km) > Math.max(25, km * 0.2))) kcal = km;   // chiffres incohérents : on garde les macros
           return { nom: String(a.nom || "Aliment"), g: g0, g0, kcal, p, c, l, cache: !!a.cache }; });
@@ -126,7 +134,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         setSt("result");
       } catch (e) {
         setErr(e && e.code === "not_granted" ? "Analyse refusée : tu peux saisir le plat à la main." : e && e.code === "rate_limited" ? "Trop de demandes pour l'instant : réessaie dans un moment, ou saisis le plat à la main." : "L'analyse n'a pas marché. Réessaie, ou saisis le plat à la main.");
-        setSt("ready");
+        setSt(imgs.length ? "ready" : "pick");
       }
     };
     const k = it => it.g / it.g0 * portion;
@@ -159,7 +167,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       const pids = [];
       for (const x of imgs) { const id = "plat_" + B.uid(); try { await window.BPMedia.put(id, x.thumb); pids.push(id); } catch (e) { } }
       pid = pids[0] || null;
-      S.setDay(date, d => { entries.forEach(x => d.food.push(Object.assign({ id: B.uid(), foodId: null, meal: slot, validated: true, src: "Photo", dish: dishName, photo: pid, photos: pids.length > 1 ? pids : undefined }, x))); });
+      S.setDay(date, d => { entries.forEach(x => d.food.push(Object.assign({ id: B.uid(), foodId: null, meal: slot, validated: true, src: imgs.length ? "Photo" : "Texte", dish: dishName, photo: pid, photos: pids.length > 1 ? pids : undefined }, x))); });
       onClose(true);
     };
     const addAnalysed = () => save(res.items.filter(it => it.g * portion > 0).map(it => ({ name: it.nom, grams: Math.round(it.g * portion), per100: { kcal: it.kcal / it.g0 * 100, p: it.p / it.g0 * 100, g: it.c / it.g0 * 100, l: it.l / it.g0 * 100, f: 0 } })), res.plat);
@@ -171,7 +179,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       <button class="s-cta ghost" onClick=${addManual}>Ajouter à la main</button></div>`;
 
     return html`<div class="s-sheet" onClick=${stop} onTouchStart=${stop} onTouchEnd=${stop}>
-      <div class="s-sheet-h"><b>Photo de mon plat · ${SLOTN[slot] || "Repas"}</b><button class="s-x" aria-label="Fermer" onClick=${() => onClose(false)}><${Icon} n="x" s=${18}/></button></div>
+      <div class="s-sheet-h"><b>${imgs.length ? "Photo de mon plat" : "Mon plat"} · ${SLOTN[slot] || "Repas"}</b><button class="s-x" aria-label="Fermer" onClick=${() => onClose(false)}><${Icon} n="x" s=${18}/></button></div>
       <div class="s-pills s-for"><small>C'est pour :</small>${["pdj", "dej", "col", "din", "col2", "encas"].map(k => html`<button key=${k} class=${"s-pill" + (slot === k ? " on" : "")} onClick=${() => setSlot(k)}>${SLOTN[k]}</button>`)}</div>
       <input ref=${inp} type="file" accept="image/*" multiple hidden onChange=${onFile}/>
       ${imgs.length ? html`<div class=${"s-photos n" + imgs.length}>${imgs.map((x, i) => html`<div key=${i} class="s-ph"><img class="s-photo" src=${x.url} alt=${"Photo " + (i + 1) + " du repas"}/>
@@ -180,8 +188,13 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
       ${err ? html`<p class="s-err">${err}</p>` : null}
       ${st === "pick" || st === "error" ? html`<p class="s-p">Tu as mangé autre chose que le menu ? Prends ton plat en photo (jusqu'à 4 photos : plusieurs assiettes ou plusieurs angles). Elles restent sur ton téléphone.</p>
         <button class="s-cta" onClick=${() => inp.current && inp.current.click()}><${Icon} n="camera" s=${18}/> Prendre la photo</button>
-        <details class="s-more"><summary>Sans photo : saisir à la main</summary>${manual}</details>` : null}
-      ${st === "ready" || st === "busy" ? html`
+        ${tSampler ? html`<div class="s-txt"><small>Pas de photo ? Décris ton plat</small>
+          <textarea class="inp" rows="3" maxlength="600" value=${txt} onInput=${e => setTxt(e.target.value)} placeholder="Ex. : assiette de couscous au poulet, 2 louches de semoule, pois chiches, un verre de jus d'orange"></textarea>
+          <button class="s-cta" disabled=${st === "busy" || txt.trim().length < 3} onClick=${analyse}>${st === "busy" ? "Calcul en cours…" : "Calculer les calories"}</button>
+          <p class="s-hint">Seul ton texte est envoyé à Claude pour l'estimation. Plus tu donnes de quantités, plus c'est précis.</p></div>` : null}
+        <details class="s-more"><summary>Saisir les calories à la main</summary>${manual}</details>` : null}
+      ${st === "busy" && !imgs.length ? html`<p class="s-p">Calcul en cours…</p>` : null}
+      ${(st === "ready" || st === "busy") && imgs.length ? html`
         ${sampler ? html`<label class="s-desc">Précisions (facultatif)<textarea class="inp" rows="2" maxlength="500" value=${desc} onInput=${e => setDesc(e.target.value)} placeholder="Ex. : pâtes avec 100 g de fromage blanc protéiné, sauce maison sans crème…"></textarea></label>
           <button class="s-cta" disabled=${st === "busy"} onClick=${analyse}>${st === "busy" ? "Analyse en cours…" : "Analyser les calories"}</button>
           <p class="s-hint">La photo est envoyée à Claude seulement pour cette analyse. Le résultat est une estimation : tu pourras corriger les quantités.</p>` :
@@ -203,7 +216,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         ${res.items.length ? html`<button class="s-cta" onClick=${addAnalysed}><${Icon} n="check" s=${18} w=${3}/> Ajouter à ma journée</button>` : null}
         <label class="s-desc">Une erreur ? Précise ici (ex. : « 2 œufs, pas 3 », « + 30 g de fromage râpé »)<textarea class="inp" rows="2" maxlength="500" value=${desc} onInput=${e => setDesc(e.target.value)}></textarea></label>
         ${desc.trim() && !Object.values(ans).some(Boolean) ? html`<button class="s-cta ghost" onClick=${analyse}>Réanalyser avec mes précisions</button>` : null}
-        <button class="s-cta ghost" onClick=${() => setSt("ready")}>Saisir à la main</button>` : null}
+        <button class="s-cta ghost" onClick=${() => setSt(imgs.length ? "ready" : "pick")}>${imgs.length ? "Saisir à la main" : "Modifier ma description"}</button>` : null}
     </div>`;
   }
 
@@ -310,7 +323,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         <small class="s-kick">${B.fromMin(t)} · ${SLOTN[slot] || "Repas"}</small>
         ${(() => { const ph = eaten.find(x => x.photo); return ph ? html`<${PhotoThumb} id=${ph.photo}/>` : html`<div class="s-plate"><${V.Plate} items=${m.items} size=${130} seed=${mid.length}/></div>`; })()}
         ${(() => { const same = eaten.some(x => x.src === m.name); const other = isDone && !same;
-          const what = other ? (eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" && eaten[0].src !== "En-cas" ? eaten[0].src : eaten.map(x => x.name).slice(0, 3).join(", ")) : m.name;
+          const what = other ? (eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" && eaten[0].src !== "Texte" && eaten[0].src !== "En-cas" ? eaten[0].src : eaten.map(x => x.name).slice(0, 3).join(", ")) : m.name;
           return html`<h2 class="s-mid">${what}</h2>
           <p class="s-p">${other ? html`<s>Prévu : ${m.name}</s>` : html`Prévu : ${fr(mm.kcal)} kcal · ${fr(mm.p)} g de protéines`}</p>
           ${adj ? html`<p class="s-adj">${adj.skip ? "Il te reste " + fr(Math.max(0, adj.left)) + " kcal pour la soirée : garde-les pour le dîner et saute cette collation aujourd'hui. Si tu as vraiment faim, prends-la quand même : c'est un écart, pas un drame." : adj.up ? "Repas sauté plus tôt : portions un peu plus copieuses, " + fr(adj.kcal) + " kcal au lieu de " + fr(adj.orig) + ", pour rattraper une partie du manque sans te forcer." : "Portions ajustées : " + fr(adj.kcal) + " kcal au lieu de " + fr(adj.orig) + ", pour rester dans les " + fr(Math.max(0, adj.left)) + " kcal qui te restent." + (adj.floor ? " Le dîner ne descend pas plus bas : mieux vaut un petit dépassement qu'un dîner sauté." : "")}</p>` : null}`; })()}
@@ -612,7 +625,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
     // La journée, dans l'ordre des heures
     const rows = [];
     menu.forEach(mid => { const m = B.mealFor(mid, core, ev); if (!m) return; const slot = KIND_TO_SLOT[m.kind] || "col"; const eaten = ate(slot); const mm = B.mealForMacro(mid, core, ev); const adj = !eaten.length && ev[mid];
-      const dish = eaten.length && !eaten.some(x => x.src === m.name) ? ((eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" ? eaten[0].src : eaten.map(x => x.name).slice(0, 2).join(", "))) : null;
+      const dish = eaten.length && !eaten.some(x => x.src === m.name) ? ((eaten.find(x => x.dish) || {}).dish || (eaten[0].src && eaten[0].src !== "Photo" && eaten[0].src !== "Texte" ? eaten[0].src : eaten.map(x => x.name).slice(0, 2).join(", "))) : null;
       const skM = !eaten.length && (day.mealSkip || {})[slot], tm = mealAt[slot] || 990, moved = (day.mealTime || {})[slot];
       rows.push({ k: slot, t: tm, done: eaten.length > 0 || !!skM, ph: (eaten.find(x => x.photo) || {}).photo, title: SLOTN[slot], meal: true, sub: skM ? "Pas mangé aujourd'hui" : (moved ? "🕐 " + moved + " · " : "") + (dish ? dish + " · " + fr(kcalOf(eaten)) + " kcal" : adj && adj.skip ? m.name + " · à sauter ce soir (calories atteintes)" : m.name + " · " + fr(eaten.length ? kcalOf(eaten) : mm.kcal) + " kcal" + (adj ? " · ajusté" : "")),
         act: eaten.length || skM ? null : "Mangé", act2: eaten.length || skM || !(isTodayFn(date) ? tm <= nowM : date < B.today()) ? null : "Sauté", onAct2: () => skipMeal(slot, true),
@@ -784,7 +797,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         return html`<div key=${sk2} class="td-sec"><div class="td-sh"><b>${lab}</b><small>${rs.filter(r => r.done).length}/${rs.length}</small></div>
           ${fold ? html`<button class="td-fold" onClick=${() => setOpen(Object.assign({}, open, { [sk2]: true }))}><${Icon} n="check" s=${16} w=${3}/> ${lab} validé · ${rs.map(r => r.title).join(", ")}</button>` : rs.map(r => (r.k === "sport" || r.k === "foot") && skipAsk ? html`<div key="sport-w">${Row(r)}<${SkipPicker} date=${date} type=${type} onClose=${() => setSkipAsk(false)}/></div>` : r.k === moveAsk ? html`<div key=${"mv-" + r.k}>${Row(r)}<${MovePicker} slot=${r.k} label=${r.title} cur=${B.fromMin(r.t)} base=${B.fromMin(B.mealTimes(core, type)[r.k])} moved=${!!(day.mealTime || {})[r.k]} onPick=${t => { moveMeal(r.k, t); setMoveAsk(null); }} onClose=${() => setMoveAsk(null)}/></div>` : Row(r))}</div>`; })}
       <div class="td-more"><button class="td-pill" onClick=${() => setPhoto("snack")}>+ En-cas${ate("encas").length ? " · " + fr(kcalOf(ate("encas"))) + " kcal" : ""}</button>
-        <button class="td-pill" onClick=${() => setPhoto("encas")}>📷 J'ai mangé autre chose</button>
+        <button class="td-pill" onClick=${() => setPhoto("encas")}>📷 J'ai mangé autre chose (photo ou texte)</button>
         ${window.claude ? html`<button class="td-pill td-coach" onClick=${() => window.dispatchEvent(new Event("coriace-coach"))}><${Icon} n="chat" s=${14}/> ${B.coachName(core)}</button>` : null}</div>
 
       ${sheet ? html`<div class="td-bg" onClick=${() => setSheet(null)}><div class="td-sheet" role="dialog" aria-modal="true" onClick=${stop}>
@@ -794,7 +807,7 @@ Si la photo ne montre pas de nourriture, renvoie "aliments": [] et explique-le d
         : html`${(() => { const ea = ate(sheet.slot), other = ea.length && !ea.every(x => x.src === sm.name); return other ? html`<small>${SLOTN[sheet.slot]} · ce que tu as mangé</small><${Eaten} list=${ea}/>` : html`<small>${SLOTN[sheet.slot]}</small><h2>${sm.name}</h2><p class="muted">${fr(smm.kcal)} kcal · P ${fr(smm.p)} g · G ${fr(smm.g)} g · L ${fr(smm.l)} g</p>${(() => { const a = !ate(sheet.slot).length && ev[sheet.mid]; return a ? html`<p class="s-adj s-adj-sh">${a.skip ? "Il te reste " + fr(Math.max(0, a.left)) + " kcal pour la soirée : garde-les pour le dîner et saute cette collation aujourd'hui. Si tu as vraiment faim, prends-la quand même : c'est un écart, pas un drame." : a.up ? "Repas sauté plus tôt : portions un peu plus copieuses, " + fr(a.kcal) + " kcal au lieu de " + fr(a.orig) + ", pour rattraper une partie du manque sans te forcer." : "Portions ajustées : " + fr(a.kcal) + " kcal au lieu de " + fr(a.orig) + ", pour rester dans les " + fr(Math.max(0, a.left)) + " kcal qui te restent." + (a.floor ? " Le dîner ne descend pas plus bas : mieux vaut un petit dépassement qu'un dîner sauté." : "")}</p>` : null; })()}
           <ul class="td-ing">${sm.items.map(([id, gg]) => { const f = B.food(id, core); return html`<li key=${id}><span>${f ? f.name : id}</span><b>${fr(gg)} g</b></li>`; })}</ul>`; })()}
           ${ate(sheet.slot).length ? html`<button class="btn ghost wide" onClick=${() => { unlog(sheet.slot); setSheet(null); }}>Annuler : je ne l'ai pas mangé</button>` : html`<button class="btn wide" onClick=${() => { logMeal(sheet.mid); setSheet(null); }}><${Icon} n="check" s=${18} w=${3}/> J'ai mangé ça</button>`}
-          <button class="btn ghost wide" onClick=${() => { const sl = sheet.slot; setSheet(null); setPhoto(sl); }}>📷 J'ai mangé autre chose</button>
+          <button class="btn ghost wide" onClick=${() => { const sl = sheet.slot; setSheet(null); setPhoto(sl); }}>📷 J'ai mangé autre chose (photo ou texte)</button>
           ${ate(sheet.slot).length ? null : html`<button class="btn ghost wide" onClick=${() => setSheet({ alts: true, mid: sheet.mid, slot: sheet.slot })}>🔁 Me proposer un autre plat</button>`}
           <button class="btn ghost wide" onClick=${() => { const sl = sheet.slot; setSheet(null); setMoveAsk(sl); }}>🕐 Changer l'heure</button>
           ${ate(sheet.slot).length ? null : (day.mealSkip || {})[sheet.slot] ? html`<button class="btn ghost wide" onClick=${() => { skipMeal(sheet.slot, false); setSheet(null); }}>Finalement, je le mange</button>` : html`<button class="btn ghost wide" onClick=${() => { skipMeal(sheet.slot, true); setSheet(null); }}>🚫 Je ne le mange pas</button>`}`}
